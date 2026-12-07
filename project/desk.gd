@@ -197,7 +197,7 @@ func refresh() -> void:
 		return
 	phase_label.text = "PROOF KITCHEN   /   SHIFT 01"
 	title_label.text = "The gray patty incident"
-	objective.text = "Give raw a glint and cooked sear marks. Torque verifies both. Work or coffee costs one turn."
+	objective.text = "Give raw a glint and cooked sear marks. Torque needs Vig’s brief to verify either cue. Work or coffee costs one turn."
 	for i in 4:
 		buttons[i].text = NAMES[i] + "   /   " + JOBS[i]
 	meter.text="Quality %d/2     Focus %d/4     Turns left %d" % [quality(),focus,7-turns]
