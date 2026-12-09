@@ -34,6 +34,9 @@ var reduced_motion := false
 var win_stage: VBoxContainer
 var pass_beat := false
 var entrance := preload("res://entrance.gd").new()
+var show_foxes := true   # the 3D fox floor under the proof; it only shows the desk's turns
+var fox_floor: Control
+var foxes_entered := false
 var speaker_face := preload("res://speaking.gd").new()
 var title_label: Label
 var objective: Label
@@ -100,6 +103,12 @@ func _ready() -> void:
 	entrance.custom_minimum_size.y = 145
 	entrance.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	entrance.hide()
+	if show_foxes:
+		fox_floor = preload("res://fox_walk/fox_floor.gd").new()
+		column.add_child(fox_floor)
+		fox_floor.set_reduced(reduced_motion)
+		visibility_changed.connect(_foxes_enter)
+		_foxes_enter.call_deferred()
 	docket = label("", 23, Color("#ffe2a3"))
 	var paper := StyleBoxFlat.new()
 	paper.bg_color = Color("#393044")
@@ -184,10 +193,12 @@ func act(i: int) -> void:
 		if i == 4:
 			turns = 0; focus = 4; brief = false; made = [false, false]; verified = [false, false]
 			message = "Fresh ticket. Same two deeply suspicious patties."
+			_foxes_home()
 		else: return
 	elif i == 4:
 		focus = mini(4, focus + 2); turns += 1
 		message = "Coffee acquired. It tastes like a meeting that ended early."
+		_foxes_home()
 	else:
 		if focus < 1: return
 		if (i == 0 and brief) or (i == 1 and made[0]) or (i == 3 and made[1]): return
@@ -210,6 +221,7 @@ func act(i: int) -> void:
 					message = "Torque: “Same two samples. Same brief. I can sign for %d of 2 cues.”" % quality()
 				else:
 					message = "Torque: “Verified against what?” Write the brief before the next proof."
+		_foxes_work(i, pass_beat)
 	if turns == 2:
 		focus = maxi(0, focus - 1)
 		message += "  •  Scheduled sync complete."
@@ -218,6 +230,10 @@ func act(i: int) -> void:
 
 func refresh() -> void:
 	var celebrating := finale and delivered
+	if fox_floor:
+		fox_floor.visible = not celebrating
+		fox_floor.custom_minimum_size.y = 125 if wide else 170
+		fox_floor.set_reduced(reduced_motion)
 	for node in [phase_label, title_label, objective, meter]:
 		node.visible = not celebrating
 	for b in buttons: b.visible = not celebrating
@@ -257,6 +273,7 @@ func refresh() -> void:
 func start_finale() -> void:
 	finale = true
 	entrance.enter(reduced_motion)
+	_foxes_home()
 	requests = 2
 	restored = false
 	delivered = false
@@ -280,7 +297,9 @@ func act_finale(i: int) -> void:
 		if i == 4:
 			focus = mini(4, focus + 2)
 			message = "Coffee break. The printer tries to expense the mug."
+			_foxes_home()
 		else:
+			_foxes_work(i, i == 2 and restored and requests == 0)
 			focus -= 2 if i == 1 else 1
 			match i:
 				0:
@@ -434,3 +453,26 @@ func show_dialogue() -> void:
 	speaker_face.speak(who, reduced_motion, pass_beat)
 	pass_beat = false
 	Voice.style(report, who, message)
+
+## The fox floor follows the desk's turns; it never changes them.
+func _foxes_work(i: int, cheer: bool) -> void:
+	if fox_floor:
+		fox_floor.set_reduced(reduced_motion)
+		fox_floor.work(i, cheer)
+
+func _foxes_home() -> void:
+	if fox_floor:
+		fox_floor.set_reduced(reduced_motion)
+		fox_floor.all_home()
+
+## First look at the desk this session: a fresh shift has the crew walk on; otherwise they're
+## already in their spots.
+func _foxes_enter() -> void:
+	if foxes_entered or not is_visible_in_tree():
+		return
+	foxes_entered = true
+	fox_floor.set_reduced(reduced_motion)
+	if turns == 0 and not finale and not reduced_motion:
+		fox_floor.walk_in()
+	else:
+		fox_floor.settle_home()

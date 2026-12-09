@@ -6,6 +6,7 @@ extends Node3D
 ## for both the motion and the tree (manual tree updates), so behaviour doesn't change with frame rate.
 
 signal arrived
+signal emote_finished
 
 const FoxGait = preload("res://fox_walk/fox_gait.gd")
 const WALK: Dictionary = FoxGait.GAITS["walk"]
@@ -18,13 +19,15 @@ const TURN_RATE: float = FoxGait.GAITS["turn_left"]["turn_rate"]
 @export var steer_rate := deg_to_rad(24.0)  # most heading change while walking (deg/s)
 @export var stop_to_turn := deg_to_rad(28.0) # a bigger heading error stops the fox to turn
 @export var arrive_radius := 0.03
+@export var corner_radius := 0.25        # on a path, turn for the next point this far from a corner
+@export var plant_feet := true            # pin each stance toe to the floor while walking or turning
 
 const FADE_SPEED := 0.12   # m/s: below this Idle crossfades in; above it the walk plays alone
 const SET_OFF := 0.81      # walk phase to start from: right paw mid-stance, left mid-swing
 const FADE_TURN := 0.2
 const STEP_TIME := 0.24    # s, one settle step back under the body
 const STEP_LIFT := 0.045   # m, paw height at the middle of a settle step
-const STEP_MIN := 0.012    # m, a paw nearer than this to its Idle spot doesn't bother stepping
+const STEP_MIN := 0.045   # m, a paw nearer than this to its Idle spot stays put (the walk stance is 3 cm narrower than Idle)
 const RELEASE_TIME := 0.1 # s, a held paw catching up with the clip once it's off the floor
 const STEP_TURN := deg_to_rad(5.0)  # ...unless it's turned or tipped more than this from it     # share of the turn rate below which Idle crossfades back in
 
@@ -47,6 +50,13 @@ var last: Array[Transform3D] = [Transform3D(), Transform3D()]  # each paw as las
 var last_down: Array[bool] = [false, false]
 var hold: Array[float] = [0.0, 0.0]      # how much a held paw overrides the clip
 var step_from: Array[Transform3D] = [Transform3D(), Transform3D()]
+var path: Array[Vector3] = []             # points still to pass after `target`, last one stops
+var plant: Array = [null, null]           # world toe point a stance paw is pinned to while moving
+var plant_w: Array[float] = [0.0, 0.0]
+var emoting := false
+var phase := 0.0           # where the walk clip is in its cycle (0..1), tracked alongside the tree
+var stretch := 1.0         # stride length scale on the last steps, so the fox stops in phase
+@export var land_in_phase := true   # time the last strides so a stop needs no settle step
 
 ## Takes a fox instance (one of the cast GLBs) and its baked gait library.
 func setup(fox_scene: Node3D, gait: AnimationLibrary) -> void:
@@ -116,14 +126,94 @@ func _graph() -> AnimationNodeBlendTree:
 	g.connect_node("turn", 0, "right_set")
 	g.connect_node("turn", 1, "start")
 	g.connect_node("turn", 2, "left_set")
-	g.connect_node("output", 0, "turn")
+	# Emotes (the GLB's own clips, e.g. Celebrate) play once over everything, standing still.
+	var emote := AnimationNodeOneShot.new()
+	emote.fadein_time = 0.2
+	emote.fadeout_time = 0.3
+	g.add_node("emote", emote)
+	g.add_node("emote_clip", _clip("Celebrate", false))
+	g.connect_node("emote", 0, "turn")
+	g.connect_node("emote", 1, "emote_clip")
+	g.connect_node("output", 0, "emote")
 	return g
 
 ## Walk to a floor point; then, if face_yaw is given, turn to it (radians, 0 = toward +Z).
 func go_to(point: Vector3, face_yaw := NAN) -> void:
+	path.clear()
 	target = Vector3(point.x, position.y, point.z)
 	face = face_yaw
 	done = false
+
+## Walk through each point in turn without stopping at the corners (a corner sharper than
+## `stop_to_turn` still stops to turn), stop on the last, then face face_yaw if given.
+func follow(points: Array, face_yaw := NAN) -> void:
+	if points.is_empty():
+		return
+	go_to(points[0], face_yaw)
+	for k in range(1, points.size()):
+		path.append(Vector3(points[k].x, position.y, points[k].z))
+
+## Turn in place to a heading (radians, 0 = toward +Z).
+func face_to(yaw: float) -> void:
+	go_to(position, yaw)
+
+## Stop where the fox is: it slows down over its normal braking distance and stands.
+func stop() -> void:
+	path.clear()
+	done = true
+
+## Put the fox straight on a spot, standing (loading a scene, reduced motion). No walk.
+func snap_to(point: Vector3, yaw: float) -> void:
+	path.clear()
+	position = Vector3(point.x, position.y, point.z)
+	rotation.y = yaw
+	target = position
+	face = yaw
+	done = true
+	speed = 0.0
+	yaw_rate = 0.0
+	was_still = true
+	was_square = true
+	for i in 2:
+		locks[i] = null
+		stepping[i] = -1.0
+		hold[i] = 0.0
+		last_down[i] = false
+		plant[i] = null
+		plant_w[i] = 0.0
+	settled = true
+	if fox != null:
+		_apply()
+		tree.advance(0.0)
+		_place_feet(0.0)
+
+## Play one of the GLB's own clips once (Celebrate), only while standing; false if it can't now.
+func emote(clip := "Celebrate") -> bool:
+	if fox == null or not done or speed > 0.0 or yaw_rate != 0.0 or not settled or emoting:
+		return false
+	var node: AnimationNodeAnimation = (tree.tree_root as AnimationNodeBlendTree).get_node("emote_clip")
+	node.animation = clip
+	tree.set("parameters/emote/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
+	emoting = true
+	return true
+
+## What the fox is doing now: idle, turn, walk, run, settle or emote.
+func state() -> String:
+	if emoting:
+		return "emote"
+	if speed > WALK.speed * 1.05:
+		return "run"
+	if speed > 0.0:
+		return "walk"
+	if yaw_rate != 0.0:
+		return "turn"
+	if not settled:
+		return "settle"
+	return "idle"
+
+## True while the fox still has somewhere to go, a turn to finish, paws to settle or an emote on.
+func busy() -> bool:
+	return not done or speed > 0.0 or yaw_rate != 0.0 or not settled or emoting
 
 func _process(delta: float) -> void:
 	step(delta)
@@ -140,10 +230,30 @@ func step(delta: float) -> void:
 		var dist := to.length()
 		var err := 0.0
 		var walk := 0.0
+		# A gentle corner is cut at corner_radius; a sharp one (it stops there to turn) is walked to.
+		if not path.is_empty() and dist < (corner_radius if _bend(target, path[0], to) < stop_to_turn \
+				else arrive_radius * 2.0):
+			target = path.pop_front()
+			to = target - position
+			to.y = 0.0
+			dist = to.length()
+		# How far until the fox next has to stand still: the end, or the first sharp corner.
+		var remaining := dist
+		var prev := target
+		var heading := to
+		var stops_at_corner := false
+		for p in path:
+			if _bend(prev, p, heading) >= stop_to_turn:
+				stops_at_corner = true
+				break
+			heading = p - prev
+			remaining += Vector2(heading.x, heading.z).length()
+			prev = p
+		stretch = _stretch(remaining) if land_in_phase and (path.is_empty() or stops_at_corner) else 1.0
 		if dist > arrive_radius:
 			err = wrapf(atan2(to.x, to.z) - rotation.y, -PI, PI)
-			var top: float = RUN.speed if hurry and dist > 1.5 else WALK.speed
-			walk = minf(top, sqrt(2.0 * accel * maxf(dist - arrive_radius * 0.5, 0.0)))
+			var top: float = RUN.speed if hurry and remaining > 1.5 else WALK.speed
+			walk = minf(top, sqrt(2.0 * accel * maxf(remaining - arrive_radius * 0.5, 0.0)))
 		elif not is_nan(face):
 			err = wrapf(face - rotation.y, -PI, PI)
 		if dist <= arrive_radius and (is_nan(face) or absf(err) < deg_to_rad(1.0)) and speed <= 0.0 \
@@ -158,20 +268,29 @@ func step(delta: float) -> void:
 		elif yaw_rate != 0.0 or (settled and absf(err) >= deg_to_rad(3.0)):
 			# Turning in place, the turn clip at up to its own rate; square once within half a degree.
 			if absf(err) >= deg_to_rad(0.5):
-				want_turn = clampf(err * 3.0, -TURN_RATE, TURN_RATE)
+				# Full rate, easing off just in time to stop square (not a slow exponential tail).
+				want_turn = signf(err) * minf(absf(TURN_RATE), sqrt(2.0 * turn_accel * 0.8 * absf(err)))
 		elif settled:
 			want_speed = walk
+	if done:
+		stretch = 1.0
 	speed = move_toward(speed, want_speed, accel * delta)
 	yaw_rate = move_toward(yaw_rate, want_turn, turn_accel * delta)
-	rotation.y += yaw_rate * delta
+	rotation.y = wrapf(rotation.y + yaw_rate * delta, -PI, PI)
 	position += Basis(Vector3.UP, rotation.y) * Vector3.BACK * speed * delta
 	_apply()
+	if speed > 0.0:
+		phase = fposmod(phase + delta * clampf(speed / WALK.speed, 0.0, 1.0) * stretch / WALK.period, 1.0)
 	tree.advance(delta)
+	if emoting and not tree.get("parameters/emote/active"):
+		emoting = false
+		emote_finished.emit()
 	_place_feet(delta)
 
 func _apply() -> void:
 	if speed > 0.0 and was_still:
 		tree.set("parameters/set_off/seek_request", SET_OFF * WALK.period)
+		phase = SET_OFF
 	was_still = speed <= 0.0
 	if yaw_rate != 0.0 and was_square:
 		tree.set("parameters/left_set/seek_request", SET_OFF * WALK.period)
@@ -179,7 +298,7 @@ func _apply() -> void:
 	was_square = yaw_rate == 0.0
 	var go := clampf(speed / FADE_SPEED, 0.0, 1.0)
 	tree.set("parameters/start/blend_amount", go)
-	tree.set("parameters/pace/scale", clampf(speed / WALK.speed, 0.0, 1.0))
+	tree.set("parameters/pace/scale", clampf(speed / WALK.speed, 0.0, 1.0) * stretch)
 	tree.set("parameters/stride/blend_position", clampf(speed / WALK.speed, 1.0, RUN.speed / WALK.speed))
 	# The turn clip only shows turning in place; a steer on the move is the walk's own.
 	var spin := absf(yaw_rate) / TURN_RATE
@@ -229,6 +348,15 @@ func _place_feet(delta: float) -> void:
 				locks[i] = null
 		if locks[i] != null:
 			want = foot_g.interpolate_with(to_skel * (locks[i] as Transform3D), FoxGait.ease3(hold[i]))
+			if hold[i] < 1.0 and stepping[i] < 0.0:
+				# Letting go: the paw rises with the clip first and catches up across in the air,
+				# rather than skidding the last few centimetres along the floor.
+				var w := FoxGait.ease3(hold[i])
+				want.origin.y = lerpf(foot_g.origin.y, want.origin.y, w * w * w)
+			plant[i] = null
+			plant_w[i] = 0.0
+		elif plant_feet:
+			want = _planted(i, foot_g, home, grounded, delta)
 		_solve_leg(i, want.origin, want.basis)
 		var placed := skel.get_bone_global_pose(skel.find_bone(FoxGait.LEGS[i][2]))
 		last[i] = skel.global_transform * placed
@@ -253,6 +381,49 @@ func _place_feet(delta: float) -> void:
 			settled = false
 	elif stepping[0] >= 0.0 or stepping[1] >= 0.0:
 		settled = false
+
+## Walking or turning: a paw that touches down keeps its toe where it landed (the clip's own heel
+## roll still plays about it) until the clip lifts it, then catches up in the air. Steering and the
+## clips' small speed mismatches would otherwise drag a planted paw along the floor.
+func _planted(i: int, foot_g: Transform3D, home: Transform3D, grounded: bool, delta: float) -> Transform3D:
+	var toe := home * FoxGait.TOE
+	if grounded and plant[i] == null:
+		plant[i] = toe
+		plant_w[i] = 1.0
+	elif grounded and plant_w[i] < 1.0:
+		# Back down while letting go (a run's toe-off dips): pin it again where it is now.
+		var held: Vector3 = plant[i]
+		plant[i] = toe.lerp(Vector3(held.x, toe.y, held.z), FoxGait.ease3(plant_w[i]))
+		plant_w[i] = 1.0
+	elif plant[i] != null and not grounded and _sole(foot_g) > sole_y + 0.015:
+		plant_w[i] = move_toward(plant_w[i], 0.0, delta / RELEASE_TIME)
+		if plant_w[i] <= 0.0:
+			plant[i] = null
+	if plant[i] == null:
+		return foot_g
+	var pinned: Vector3 = plant[i]
+	var shift := Vector3(pinned.x - toe.x, 0.0, pinned.z - toe.z) * FoxGait.ease3(plant_w[i])
+	var to_skel := skel.global_transform.affine_inverse()
+	return to_skel * Transform3D(home.basis, home.origin + shift)
+
+## On the last stride or so, lengthen or shorten the steps a little so the walk reaches the
+## stop at its set-off phase (one paw flat under the fox, the other passing it in the air) and
+## the fox stands without a settle step. Only at walking pace; a run comes down to a walk first.
+## Heading change at `corner` from travelling along `coming` to heading for `next`, radians.
+static func _bend(corner: Vector3, next: Vector3, coming: Vector3) -> float:
+	var out := next - corner
+	if Vector2(out.x, out.z).length() < 0.001 or Vector2(coming.x, coming.z).length() < 0.001:
+		return 0.0
+	return absf(Vector2(coming.x, coming.z).angle_to(Vector2(out.x, out.z)))
+
+func _stretch(remaining: float) -> float:
+	var stride: float = WALK.speed * WALK.period
+	if speed <= 0.0 or speed > WALK.speed * 1.01 or remaining > stride * 1.5 or remaining < 0.02:
+		return stretch if speed > 0.0 and remaining < 0.02 else 1.0
+	var end := phase + remaining / stride
+	# Good stopping phases come every half cycle (either paw can be the one under the fox).
+	var good: float = SET_OFF + 0.5 * round((end - SET_OFF) / 0.5)
+	return clampf(1.0 + (good - end) / (remaining / stride), 0.8, 1.25)
 
 static func _flat(v: Vector3) -> float:
 	return Vector2(v.x, v.z).length()
