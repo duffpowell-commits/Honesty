@@ -19,7 +19,7 @@ const RIGHT := PI / 2          # yaw that faces +X, where the cabinet is
 const CAB := Vector3(3.2, 0, -0.45)
 const TABLE := Vector3(1.75, 0, 0.35)
 const SLOTS := [Vector3(2.0, 2.0, -1.2), Vector3(1.4, 1.55, 0.0), Vector3(1.95, 1.05, 1.05)]      # where the Creep holds its three cards
-const HEADS_AT := [Vector3(1.35, 1.95, -1.0), Vector3(0.8, 1.45, 0.15), Vector3(1.5, 0.95, 1.25)]   # where the Hydra's heads hang
+const HEADS_AT := [Vector3(0.95, 2.0, -1.2), Vector3(1.2, 1.4, 0.3), Vector3(1.75, 0.95, 1.35)]   # where the Hydra's heads hang
 ## Camera set-ups: where it stands, what it looks at, field of view.
 static var SHOTS := {
 	"office": [Vector3(0.1, 2.5, 7.4), Vector3(0.1, 1.1, -0.4), 40.0],
@@ -715,7 +715,7 @@ func _aim() -> void:
 	if aspect < 1.7:
 		f = rad_to_deg(2.0 * atan(tan(deg_to_rad(cam_fov) / 2.0) * 1.7 / aspect))
 	cam.fov = clampf(f, 10.0, 100.0)
-	cam.v_offset = -lift
+	cam.v_offset = -lift * clampf(cam_pos.distance_to(cam_look) / 6.4, 0.1, 1.2)   # close shots need less of it
 
 func set_reduced(on: bool) -> void:
 	reduced = on

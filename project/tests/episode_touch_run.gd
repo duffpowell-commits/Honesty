@@ -164,12 +164,22 @@ func _process(delta: float) -> bool:
 			if mode == "resume" and phase == 0 and r.enc == "drift" and r.outage == 2:
 				return _leave(r)
 			if mode == "lose" and phase == 0:
-				var fox := 4 if r.context < Rules.MAX_CONTEXT else Rules.TORQUE
+				# Scan, then glint the wrong patty until the clock runs out (coffee when broke).
+				var fox := Rules.TORQUE if not r.scanned else (Rules.COFFEE if r.context == 0 else Rules.BLITZO)
 				var b := find(list, "fox%d" % fox)
 				check(not b.is_empty(), "no button to waste a turn with")
 				if not b.is_empty():
 					tap(b)
 				return false
+			if mode == "resume" and phase == 1:
+				phase = 2
+				var back := r.to_dict()
+				for f in kept:
+					if str(kept[f]) != str(back[f]):
+						print("  differs: %s  left %s  back %s" % [f, kept[f], back[f]])
+				check(back == kept, "came back to a different turn than the one left")
+				check(ep.stage.offline_sign.visible, "Claude isn’t shown offline after coming back")
+				check(not ("INCIDENT 2" in seen_cards.slice(seen_cards.rfind("SLOP WARS"))), "the incident restarted instead of resuming")
 			if plan_for != key_of(r):
 				plan = solve(r)
 				check(not plan.is_empty(), "no winning line from here in " + r.enc)
@@ -188,11 +198,14 @@ func _process(delta: float) -> bool:
 		"actions":
 			snap("actions_" + r.enc)
 			if mode == "lose" and phase == 0:
-				for b in list:
-					if b.key.begins_with("act:") and not b.disabled and (b.key.begins_with("act:verify") or b.key.begins_with("act:scan")):
-						tap(b)
-						return false
-				tap(find(list, "back"))
+				var b := find(list, "act:scan:-1")
+				if b.is_empty():
+					b = find(list, "act:glint:1")
+				check(not b.is_empty(), "no wrong move to make")
+				if b.is_empty():
+					finish()
+					return false
+				tap(b)
 				return false
 			var step: Array = plan[0]
 			var b := find(list, "act:%s:%d" % [step[1], step[2]])

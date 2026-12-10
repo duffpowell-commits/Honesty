@@ -187,6 +187,8 @@ func _audio() -> void:
 	add_child(music)
 	if ResourceLoader.exists("res://episode/audio/office_loop.ogg"):
 		music.stream = load("res://episode/audio/office_loop.ogg")
+		if music.stream is AudioStreamOggVorbis:
+			music.stream.loop = true
 		music.play()
 
 func sfx(n: String, pitch := 1.0) -> void:
@@ -830,6 +832,7 @@ func finish() -> void:
 			for i in 3:
 				stage.open_drawer(i, 0.8)
 			stage.set_chaos(0)
+			stage.formation("desk")
 			sfx("whoosh"),
 		1.8,
 		func():
