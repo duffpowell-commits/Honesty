@@ -197,6 +197,14 @@ func emote(clip := "Celebrate") -> bool:
 	emoting = true
 	return true
 
+## Cuts an emote short (the crew's watchdog). No emote_finished: the caller decides what's next.
+func end_emote() -> void:
+	if not emoting:
+		return
+	emoting = false
+	if fox != null:
+		tree.set("parameters/emote/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_ABORT)
+
 ## What the fox is doing now: idle, turn, walk, run, settle or emote.
 func state() -> String:
 	if emoting:

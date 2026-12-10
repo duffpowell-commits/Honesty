@@ -66,10 +66,18 @@ Cue commands run in order:
 - `crew.busy()`, `crew.where(fox)`, `crew.holder(mark)`; signal `settled` when everyone stands still.
 - `auto_drive` steps the crew from its own `_process`; turn it off and call `crew.step(delta)` to drive it
   yourself (the floor and the tests do).
+- Slow frames: `step(delta)` cuts a frame into steps of at most `MAX_STEP` (1/30 s), so a walk still arrives
+  on a slow phone or a software-rendered browser. Past `MAX_FRAME` (0.5 s) a frame only moves the foxes
+  0.5 s on, so they play slower. Before this (a3500a7) a 10 fps frame rate left a job's walk going for
+  good, and the floor kept redrawing every frame.
+- Watchdog: busy for `STUCK_AFTER` (30 s on the clock) without a break, `land_all()` puts every fox where
+  its cue ends, standing. Taps never wait on the foxes either way.
 
 ## The desk floor (in play)
 
-`desk.gd` adds a `FoxFloor` under the job buttons when `show_foxes` is on (default). It only shows what
+`desk.gd` adds a `FoxFloor` under the patty cards when `show_foxes` is on (default): 230 px tall
+upright, 160 px sideways (`FLOOR_TALL`, `FLOOR_WIDE`). Sideways, the patty cards and the floor sit right
+under the title and the objective follows, so both stay above the fold at 844x390. It only shows what
 the desk already decided: it reads nothing back into the game and saves nothing.
 
 | Desk moment | Foxes |
@@ -84,7 +92,8 @@ the desk already decided: it reads nothing back into the game and saves nothing.
 Floor API: `work(i, cheer)`, `cheer(i)`, `all_home()`, `settle_home()`, `walk_in()`, `busy()`,
 `set_reduced(on)`; `i` is 0 Vig, 1 Blitzo, 2 Torque, 3 Claude.
 
-The camera sees at least 3 m of floor top to bottom and 8.4 m across; the wings the crew walks on from
+The camera sees at least 3 m of floor top to bottom and 5.4 m across (8.4 m before Dec 10, which zoomed
+the upright floor out); the wings the crew walks on from
 are placed just past the panel's edge for whatever width the layout gives it.
 
 ## Cost
@@ -98,11 +107,13 @@ are placed just past the panel's edge for whatever width the layout gives it.
 
 - `godot --headless --path . --script res://tests/fox_walk_tests.gd` -> `FOX WALK PASS` (37 checks: gait, mover, paws, frame rates).
 - `godot --headless --path . --script res://tests/fox_crew_tests.gd` -> `FOX CREW PASS` (crew commands, held marks,
-  reduced motion, the desk in play, no clipping, paw slide, chapter flow unchanged, save/reload, cost).
+  reduced motion, the desk in play, no clipping, paw slide, chapter flow unchanged, save/reload, slow frames,
+  Verify with nothing to sign, the watchdog, cost).
 
 ## Known gaps
 
 - The worker on the mark is not saved; after a reload everyone stands home.
-- In the wide (landscape) layout the floor is a thin strip, so the foxes are small and the walk-on is long.
-- The floor adds about 170 px (portrait) to the desk column, pushing the job buttons down.
+- Upright, the floor adds 230 px to the desk column: at 390x844 the Claude, coffee, phone and map
+  buttons sit below the fold (scroll). Sideways, the objective text sits below the fold.
+- No busy marker: taps are never held while the foxes move, so the desk shows none.
 - Foxes never turn their heads or react to each other; emotes are only the GLB's Celebrate.

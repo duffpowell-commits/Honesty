@@ -40,6 +40,9 @@ func _run() -> void:
 	await floor_in_play()
 	await flow_unchanged()
 	await save_reload()
+	await slow_frames()
+	await verify_needs_a_cue()
+	crew_watchdog()
 	cost()
 	_restore_save()
 	print("FOX CREW PASS" if failed == 0 else "FOX CREW FAIL (%d)" % failed)
@@ -266,6 +269,80 @@ func save_reload() -> void:
 	_clear_save()
 
 ## CPU cost of the crew per frame (headless: animation, IK and steering, no drawing).
+## A slow phone or a software-rendered browser hands the crew big frames. Every job still ends,
+## and in about the same time on screen, so the floor goes back to its cheap idle rate.
+func slow_frames() -> void:
+	for dt in [0.1, 0.25, 0.5, 1.0]:
+		_clear_save()
+		var desk: Control = await new_desk()
+		var fl: Control = desk.fox_floor
+		var worst := _settle_at(fl.crew, dt)
+		for i in [0, 1, 3, 4, 2]:
+			desk.act(i)
+			var took := _settle_at(fl.crew, dt)
+			worst = -1.0 if took < 0.0 or worst < 0.0 else maxf(worst, took)
+		var spots_ok := true
+		for n in NAMES:
+			var at: Array = fl.crew.marks[fl.crew.where(n)]
+			spots_ok = spots_ok and near(fl.crew.movers[n], at[0], at[1])
+		check(worst >= 0.0 and worst < fl.crew.STUCK_AFTER and spots_ok and desk.quality() == 2,
+			"slow frames %.2f s: every job settles (longest %.1f s on the clock) and all four stand on their spots"
+			% [dt, worst])
+		desk.queue_free()
+		await process_frame
+	_clear_save()
+
+func _settle_at(crew: Node3D, dt: float) -> float:
+	var t := 0.0
+	while crew.busy():
+		crew.step(dt)
+		t += dt
+		if t > 60.0:
+			return -1.0
+	return t
+
+## Verify spends Focus and a turn, so it only takes a tap when there is a new cue to sign for.
+func verify_needs_a_cue() -> void:
+	_clear_save()
+	var desk: Control = await new_desk()
+	desk.act(0)   # the brief, nothing made yet
+	var focus: int = desk.focus
+	var empty_locked: bool = desk.buttons[2].disabled and "Waiting" in desk.buttons[2].text
+	var fits := true   # upright, the column has 540 - 2 x 16 px; a longer label widens it off screen
+	for b in desk.buttons + [desk.rest]:
+		fits = fits and b.get_combined_minimum_size().x <= 508.0
+	desk.act(2)
+	var no_spend: bool = desk.focus == focus and desk.turns == 1
+	desk.act(1)
+	var open_after_cue: bool = not desk.buttons[2].disabled
+	desk.act(2)
+	var signed: bool = desk.quality() == 1
+	var locked_again: bool = desk.buttons[2].disabled
+	desk.queue_free()
+	await process_frame
+	_clear_save()
+	var d2: Control = await new_desk()
+	var teach_open: bool = not d2.buttons[2].disabled   # no brief yet: "Verified against what?"
+	d2.act(2)
+	var lesson_kept: bool = teach_open and "against what" in d2.message
+	d2.queue_free()
+	await process_frame
+	_clear_save()
+	check(empty_locked and fits and no_spend and open_after_cue and signed and locked_again and lesson_kept,
+		"verify: locked with nothing new to sign for (no Focus spent, label fits), opens after a cue; the no-brief lesson stays")
+
+## A cue that never ends (a stuck walk, a lost emote) can't hold the floor busy for good.
+func crew_watchdog() -> void:
+	var crew: Node3D = new_crew()
+	crew.set_mark("stuck", Vector3(0, 0, 1.5), 0.0)
+	crew.cue("torque", [["wait", 1000.0], ["go", "stuck"]])
+	var lim = crew.get("STUCK_AFTER")
+	var t := settle(crew, 120.0)
+	check(lim != null and t > 0.0 and t <= float(lim) + 1.0 and crew.where("torque") == "stuck"
+		and near(crew.movers["torque"], crew.marks["stuck"][0], crew.marks["stuck"][1]),
+		"watchdog: a cue still running after %s s lands where it ends (settled at %.1f s)" % [lim, t])
+	crew.queue_free()
+
 func cost() -> void:
 	var crew := new_crew()
 	var walking := 0.0

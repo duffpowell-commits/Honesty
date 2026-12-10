@@ -46,6 +46,8 @@ var scroll := ScrollContainer.new()
 var command_side := VBoxContainer.new()
 var deck := preload("res://command_deck.gd").new()
 var nav: Array[Button] = []
+const FLOOR_TALL := 230   # px of fox floor upright (the foxes stand about two thirds of it)
+const FLOOR_WIDE := 160   # px sideways, where the floor sits under the title
 var wide := false
 
 func layout_commands(landscape: bool) -> void:
@@ -56,7 +58,14 @@ func layout_commands(landscape: bool) -> void:
 	command_side.visible = wide
 	meter.reparent(command_side if wide else column, false)
 	if wide: command_side.move_child(meter, 0)
-	else: column.move_child(meter, objective.get_index() + 1)
+	# Sideways the column scrolls past the fold: the two patties and the foxes come right under the
+	# title, and the objective follows them. Upright: objective, meter, patties, foxes.
+	var order: Array = [pad, entrance, fox_floor, objective] if wide else [objective, meter, pad, entrance, fox_floor]
+	var at := title_label.get_index() + 1
+	for node in order:
+		if node == null: continue
+		column.move_child(node, at)
+		at += 1
 	for b in buttons + [rest] + nav:
 		if wide: deck.place(b)
 		else: deck.restore(b, column)
@@ -182,6 +191,11 @@ func quality() -> int:
 func finished() -> bool:
 	return quality() == 2 or turns >= 7
 
+## With the brief written, Torque has nothing to sign for until a cue is made that he hasn't
+## checked yet. (Without a brief Verify stays open: "Verified against what?" is the lesson.)
+func nothing_to_verify() -> bool:
+	return brief and made == verified
+
 func act(i: int) -> void:
 	if finale:
 		act_finale(i)
@@ -202,6 +216,7 @@ func act(i: int) -> void:
 	else:
 		if focus < 1: return
 		if (i == 0 and brief) or (i == 1 and made[0]) or (i == 3 and made[1]): return
+		if i == 2 and nothing_to_verify(): return
 		focus -= 1; turns += 1
 		match i:
 			0:
@@ -232,7 +247,7 @@ func refresh() -> void:
 	var celebrating := finale and delivered
 	if fox_floor:
 		fox_floor.visible = not celebrating
-		fox_floor.custom_minimum_size.y = 125 if wide else 170
+		fox_floor.custom_minimum_size.y = FLOOR_WIDE if wide else FLOOR_TALL
 		fox_floor.set_reduced(reduced_motion)
 	for node in [phase_label, title_label, objective, meter]:
 		node.visible = not celebrating
@@ -256,11 +271,13 @@ func refresh() -> void:
 		reset_speaker()
 		report.text = "PROOF ACCEPTED   /   Both cues read. The printer files a formal apology." if quality() == 2 else "DEADLINE   /   The proof sheet went out with %d of 2 cues verified." % quality()
 	for i in 4:
-		buttons[i].disabled = finished() or focus == 0 or (i == 0 and brief) or (i == 1 and made[0]) or (i == 3 and made[1])
+		buttons[i].disabled = finished() or focus == 0 or (i == 0 and brief) or (i == 1 and made[0]) or (i == 3 and made[1]) \
+			or (i == 2 and nothing_to_verify())
 		var status := "%d Focus" % (mini(focus, 2) if turns == 1 else 1)
 		if finished(): status = "Closed"
 		elif [brief, made[0], false, made[1]][i]: status = "Done"
 		elif focus == 0: status = "No Focus"
+		elif i == 2 and nothing_to_verify(): status = "Waiting"
 		buttons[i].text += "   ·   " + status
 	rest.text = "Play the shift again" if finished() else "Coffee break   /   Restore up to 2 Focus"
 	if quality() == 2: rest.text = "File proof • return to studio"

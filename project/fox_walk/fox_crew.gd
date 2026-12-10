@@ -18,6 +18,9 @@ signal settled   # every fox has finished its cue and stands still
 const FoxMover = preload("res://fox_walk/fox_mover.gd")
 const BODY := 0.7     # m, two foxes' centres closer than this would overlap
 const CLEAR := 1.15   # m, how far a mark's holder must be before the next fox walks onto it
+const MAX_STEP := 1.0 / 30.0   # s, the biggest step the walk takes at once (steering, paws, emotes)
+const MAX_FRAME := 0.5         # s, the most one frame moves the foxes on; a slower frame plays slower
+const STUCK_AFTER := 30.0      # s on the clock, busy this long without a break: every fox lands where its cue ends
 
 var movers := {}      # fox name -> FoxMover
 var marks := {}       # mark name -> [point, yaw]
@@ -29,6 +32,7 @@ var vias := {}        # "fox>mark" -> marks a "go" passes through first (a lane,
 var reduced := false
 var auto_drive := true   # off when a test or a parent steps the crew itself
 var was_busy := false
+var busy_for := 0.0   # seconds the crew has been busy without settling
 
 func _process(delta: float) -> void:
 	if auto_drive:
@@ -115,8 +119,42 @@ func busy() -> bool:
 			return true
 	return false
 
-## One update for every fox. Public so a parent or a test can drive it at any rate.
+## One update for every fox. Public so a parent or a test can drive it at any rate. A big frame
+## (a slow phone, a software-rendered browser) is cut into steps the walk can take, so it still
+## arrives; past MAX_FRAME the foxes just play slower. A crew busy for STUCK_AFTER lands at once.
 func step(delta: float) -> void:
+	var left := minf(delta, MAX_FRAME)
+	_step_once(minf(left, MAX_STEP))
+	left -= MAX_STEP
+	while left > 0.0:
+		_step_once(minf(left, MAX_STEP))
+		left -= MAX_STEP
+	if busy():
+		busy_for += delta
+		if busy_for >= STUCK_AFTER:
+			land_all()
+	else:
+		busy_for = 0.0
+	var now := busy()
+	if was_busy and not now:
+		settled.emit()
+	was_busy = now
+
+## Every fox straight to where its cue ends, standing. Shows the same end state a walk would.
+func land_all() -> void:
+	for n in movers:
+		var m: Node3D = movers[n]
+		if cues[n].is_empty() and spots[n] != "" and (m.busy() or waits[n] > 0.0):
+			cues[n] = [["place", spots[n]]]
+		m.end_emote()
+		if not cues[n].is_empty():
+			_land(n)
+		elif m.busy():
+			m.snap_to(m.position, m.rotation.y)
+		waits[n] = 0.0
+	busy_for = 0.0
+
+func _step_once(delta: float) -> void:
 	for n in movers:
 		if waits[n] > 0.0:
 			waits[n] -= delta
@@ -128,10 +166,6 @@ func step(delta: float) -> void:
 		elif not movers[n].busy():
 			left_from.erase(n)
 		movers[n].step(delta)
-	var now := busy()
-	if was_busy and not now:
-		settled.emit()
-	was_busy = now
 
 func _next(fox_name: String) -> void:
 	var m: Node3D = movers[fox_name]

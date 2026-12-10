@@ -19,7 +19,7 @@ const SPACING := 1.08    # m between home spots, the same row the cast stage use
 const HOME_Z := -0.25
 const WORK := Vector3(0, 0, 0.95)
 const VIEW_HEIGHT := 3.0  # m of floor seen top to bottom, at least
-const VIEW_WIDTH := 8.4  # m of floor seen across, at least
+const VIEW_WIDTH := 5.4  # m of floor seen across, at least (the row and a fox either side)
 const IDLE_FPS := 15.0   # standing about only needs a slow redraw
 
 var view := SubViewport.new()
@@ -38,7 +38,7 @@ func _ready() -> void:
 	expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	custom_minimum_size.y = 170
+	custom_minimum_size.y = 230
 	clip_contents = true
 	var scrim := ColorRect.new()
 	scrim.color = Color("#2a2f3e7a")
