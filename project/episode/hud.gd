@@ -22,7 +22,8 @@ const FABLE := Color("#3fe6ff")
 const TINTS := [Color("#f0843c"), Color("#e0483c"), Color("#aab3c0"), Color("#d07a44"), Color("#c9a06a")]
 const ROLES := ["Plans. Parks. Freezes scope.", "Finds the bug. Stamps it. Tapes it.", "Scans. Verifies. Signs.",
 	"Builds and rewires.", "Two Context back. Costs the turn."]
-const CHAPTERS := [["patty", "The Gray Patties"], ["drift", "Drift Hydra"], ["scope", "Scope Creep"]]
+const CHAPTERS := [["patty", "The Gray Patties"], ["green", "False Green"], ["drift", "Drift Hydra"], ["backlog", "Backlog Wave"],
+	["scope", "Scope Creep"]]
 
 var box := Control.new()     # redrawn
 var fx := Control.new()      # toasts, kept across redraws
@@ -48,7 +49,7 @@ var logo: Texture2D
 var armed := false           # Restart incident has been tapped once
 var quiet := false           # no meters or objective (the finisher, the ending)
 var hold_until := 0          # the bar has just changed under the finger: its taps are ignored until then (msec)
-const HOLD_MS := 220.0
+const HOLD_MS := 350.0       # longer than a deliberate double tap (300 ms is the usual limit for one)
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -270,6 +271,15 @@ func _brief(r: Rect2) -> float:
 		lines.append([rules.objective(), CREAM, 12])
 	if rules.enc == "patty" and rules.turns < 2:
 		lines.append(["Scheduled sync after turn 2: -1 Context", DIM, 11])
+	if rules.enc == "green":
+		var left: int = rules.fakes_left()
+		lines.append(["Evidence read: %s · %d red · %d fixed, unproven%s" % ["yes" if rules.scanned else "no", rules.checks_in("red"),
+			rules.checks_in("fixed"), (" · %d fake pass%s left" % [left, "" if left == 1 else "es"]) if rules.scanned else ""], GREEN, 11])
+	if rules.enc == "backlog":
+		lines.append(["Wave %d of %d · %d Tick%s · %d Leech · %d Brute" % [rules.wave + 1, Rules.WAVES.size(), rules.count("tick"),
+			"" if rules.count("tick") == 1 else "s", rules.count("leech"), rules.count("brute")], GREEN, 11])
+		if rules.scanned:
+			lines.append(["Scan: 2+ Ticks duplicate · Leech -1 Context a turn · Brute +1 mess a turn", GREEN, 11])
 	if rules.enc == "drift" and rules.scanned:
 		lines.append(["Scan: Logo needs Vig · Buttons need %s · Green needs Blitzo" % rules.claude_name(), GREEN, 11])
 	if rules.enc == "scope":
@@ -546,7 +556,8 @@ func _text(text: String, r: Rect2, px: int, color: Color, font: Font = Kit.UI_FO
 	box.add_child(l)
 	return l
 
-## `cue` is what the scan says about this job, [words, right call]: a third line, green or red.
+## `cue` is what the scan says about this job, [words, right call]: a third line, green or red,
+## or gold when it is evidence to weigh rather than a verdict (right call is null).
 func _button(r: Rect2, title: String, sub: String, tint_i: int, enabled: bool, action: Callable, key := "", cue: Array = []) -> Button:
 	var b := Button.new()
 	b.position = r.position
@@ -588,7 +599,7 @@ func _button(r: Rect2, title: String, sub: String, tint_i: int, enabled: bool, a
 			(GOLD if enabled else RED), Kit.MONO_FONT).clip_text = true
 		if three:
 			_text(cue[0], Rect2(r.position + Vector2(12 * k, r.size.y - 18 * k), Vector2(r.size.x - 16 * k, 15 * k)), 10,
-				(GREEN if cue[1] else RED), Kit.MONO_FONT).clip_text = true
+				(GOLD if cue[1] == null else (GREEN if cue[1] else RED)), Kit.MONO_FONT).clip_text = true
 	return b
 
 ## How many lines `text` takes at `px` in a column `w` wide, measured in the font it is drawn in.

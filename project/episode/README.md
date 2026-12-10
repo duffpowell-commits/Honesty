@@ -1,32 +1,44 @@
 # Slop Wars: We Come in Peace (Probably)
 
 The Honest AI Jam episode. A turn-based morning at 3i’d Fox Studios: four foxes, one filing
-cabinet, three incidents, no hit points. This folder is the whole episode; the earlier prototype
+cabinet, five incidents, no hit points. This folder is the whole episode; the earlier prototype
 (`studio.gd`, `desk.gd` and friends) is left as it was and still passes its own tests.
 
 ## Running order
 
+Each incident is caused by the way the one before it was closed.
+
 | Beat | What happens | Where |
 | --- | --- | --- |
-| 1 | The printer prints "WE COME IN PEACE. (PROBABLY.)" and the cabinet blows open | `episode.gd` `opening()` |
-| 2 | The gray patties: scan, brief, glint, sear, verify. Eight turns | `rules.gd` "patty" |
-| 3 | The rejected-assets drawer produces the Drift Hydra. "It's us." | `belch()` |
-| 4 | The studio budget runs out; Claude goes gray for three turns, until payday | `outage()`, `rules.gd` `_drift_clock` |
-| 5 | He comes back as Fable. "Apparently I have an upgrade." | `fable_returns()` |
-| 6 | Scope Creep: a new ticket every turn; then all four foxes ship it together | `rules.gd` "scope", `finish()` |
-| 7 | Cleanup, SHIPPED, the drawer, "Don't.", the QA label | `finish()`, `ending()` |
+| 1 | Claude's one-line printer fix "passed". The printer prints "WE COME IN PEACE. (PROBABLY.)" and the cabinet blows open | `episode.gd` `opening()` |
+| 2 | **Incident 1, the gray patties**: scan, brief, glint, sear, verify. Eight turns | `rules.gd` "patty" |
+| 3 | Claude re-runs the build board "to be safe". Everything passes in 0.0 seconds | `greenlight()` |
+| 4 | **Incident 2, False Green**: read the evidence, break the passes that tested nothing, fix them, and have Torque re-run them. Stamping a light PASSED is always wrong. Nine turns | `rules.gd` "green" |
+| 5 | The three fakes get filed in the rejected-assets drawer, which produces the Drift Hydra. "It's us." | `belch()` |
+| 6 | **Incident 3, Drift Hydra.** The studio budget runs out; Claude goes gray for three turns, until payday | `rules.gd` "drift", `outage()` |
+| 7 | He comes back as Fable. "Apparently I have an upgrade." | `fable_returns()` |
+| 8 | Everything that was told "after lunch" during the outage crawls out of the drawer | `pileup()` |
+| 9 | **Incident 4, Backlog Wave**: three waves (two, three, four). Ticks duplicate, the Leech drinks Context, the Brute makes a mess; Torque signs each wave off. Sixteen turns | `rules.gd` "backlog" |
+| 10 | The closed tickets went to the printer, which has read them and printed a roadmap | `creep_rises()` |
+| 11 | **Final incident, Scope Creep**: a new ticket every turn; then all four foxes ship it together | `rules.gd` "scope", `finish()` |
+| 12 | Cleanup, SHIPPED, the drawer, "Don't.", the QA label | `finish()`, `ending()` |
 
 ## The rules, in one paragraph
 
 The team shares four **Context**. A job costs what its button says, and most jobs end the turn.
 Every job is two taps (who, then what), Coffee included, so one stray tap never spends a turn.
-Each incident has a turn **deadline** (8, 10 and 14); missing it is the only way to lose, and you
+Each incident has a turn **deadline** (8, 9, 10, 16 and 14); missing it is the only way to lose, and you
 retry that incident from its start. When no line of play can still make the deadline the game
 says so once and offers the retry there and then. Every wrong call adds a point of **chaos**, which stays on the
 floor for the rest of the episode; every third point calls a "mess sync" that costs one Context.
 Torque's **Scan** never costs a turn, and what it finds stays on screen: in the brief, and as a
 green or red line on every job button it has something to say about ("Scan: yours", "Scan: needs
-Vig", "MUST SHIP", "NOBODY ASKED"), including Scope Creep tickets that print later. A plain fix on a Hydra head wears off if Torque does not verify it in time;
+Vig", "MUST SHIP", "NOBODY ASKED"), including Scope Creep tickets that print later. In False Green
+the scan gives no verdict, only what each check actually did, in gold ("0 checks ran", "Matched
+itself"); deciding which passes are fake is the player's job. In the Backlog Wave the scan costs one
+Context and says which fox each kind needs: anyone closes a Tick, only Vig cuts the Leech's thread,
+only Claude (or Fable's sweep, in one go) takes the Brute down, and Blitzo's root cause clears
+every Tick at once. A cleared wave pays two Context when Torque signs it. A plain fix on a Hydra head wears off if Torque does not verify it in time;
 Fable's diagnostic sweep fixes a head so that it holds, and payday brings two Context back with
 him. Blitzo's tape costs a turn but no Context. Claude's outage counts only actions that
 take a turn, so scanning, a Verify with nothing to verify against, the menu, and closing the game
@@ -34,8 +46,10 @@ do not run it down.
 
 ## Files
 
-- `rules.gd`: the three incidents as pure state (no nodes, no clock, no dice). Saves with `to_dict()`.
-- `stage.gd`: the office, the cast on the `fox_walk` crew, cabinet, patties, Hydra, Creep, cameras.
+- `rules.gd`: the five incidents as pure state (no nodes, no clock, no dice). Saves with `to_dict()`;
+  a save made mid-incident by the three-incident build still loads.
+- `stage.gd`: the office, the cast on the `fox_walk` crew, cabinet, patties, build board, Hydra,
+  the IN tray and the backlog mobs, Creep, cameras.
 - `acting.gd`: gestures and faces layered over the walk clips.
 - `wardrobe.gd`: the shoulder patches, the Fable suit, the Hydra's off-model heads.
 - `hud.gd`: every button and readout; redraws itself for landscape or portrait.
@@ -53,10 +67,12 @@ From `project/`:
 tools/episode_checks.sh
 ```
 
-It runs the rules tests headless, then eight touch runs (`win`, `lose`, `lose_drift`, `lose_scope`,
-`resume` and `menu` at 844x390; `win` and `lose` at 390x844), and ends with `EPISODE CHECKS PASS` or `EPISODE CHECKS FAIL`. A run
+It runs the rules tests headless, a malformed-save check, then eleven touch runs (`win`, `lose`, `lose_green`, `lose_drift`,
+`lose_backlog`, `lose_scope`, `resume`, `resume_backlog` and `menu` at 844x390; `win` and `lose` at
+390x844), and ends with `EPISODE CHECKS PASS` or `EPISODE CHECKS FAIL`. A run
 counts only if it prints its own PASS line and the engine logged no script error on the way.
-Set `EPISODE_LOGS` to keep the logs, `EPISODE_RUNS` to choose runs. One run on its own:
+Set `EPISODE_LOGS` to keep the logs, `EPISODE_RUNS` to choose runs, `EPISODE_JOBS=3` to run three
+touch runs side by side (the whole set is slow one at a time). One run on its own:
 
 ```
 xvfb-run -a godot --path . --rendering-driver opengl3 --resolution 844x390 --script res://tests/episode_touch_run.gd -- win [folder for screenshots]
@@ -66,7 +82,10 @@ The touch runs tap the real buttons where they are on screen and use their own s
 plays the shortest winning line; it measures animation time only, not a person reading. `menu`
 leaves for the title screen in the middle of a timed pause and restarts an incident. The lose runs
 run the clock out in one incident each and retry it; `lose_scope` takes the "retry now" offer
-instead. `win` also taps a fox twice in a row once, and the second tap must not start a job. Every frame,
+instead. `resume_backlog` leaves in the second wave and comes back through Continue. Every turn,
+all runs check that the room shows this incident's trouble and no other (board, Hydra, mobs: as
+many on the floor as the rules say), and a run that reaches the end must have closed the five
+incidents in order and met three waves of two, three and four. `win` also taps a fox twice in a row once, and the second tap must not start a job. Every frame,
 all runs check that button titles fit their buttons and that no text is taller than its box.
 
 ## Where everything on screen comes from (for the jam logbook)
@@ -77,6 +96,9 @@ all runs check that button titles fit their buttons and that no text is taller t
 | Fable | Claude's own model, recoloured and dressed in code (`wardrobe.gd`). The separate Fable master on the studio drive was not used: it was too large to fetch into this build |
 | Drift Hydra | Built in code: copies of three cast heads, deliberately redrawn wrong, on necks of coloured boxes. Its emblem (`art/drift_emblem.png`) is a deliberately wrong logo drawn for this episode, and appears nowhere else |
 | Scope Creep | The office printer model from `models/` plus paper arms and ticket cards built in code |
+| Build board (False Green) | Built in code: a board on legs, four lamps, lettering in the fonts below |
+| Ticket Tick, Context Leech, Backlog Brute | **Stand-ins built in code** from boxes, discs and two almond eyes each (`stage.gd` `_stand_in()`). The studio's approved models for these three were not in this build: they could not be fetched into it. `stage.gd` loads `episode/mobs/ticket_tick.glb`, `context_leech.glb` and `backlog_brute.glb` in their place if those files exist |
+| IN tray | Built in code |
 | Office, desks, cabinet | The office kit models in `models/` (as in the prototype) |
 | Studio logo | `art/splash_logo.png`, the studio's splash art, unaltered |
 | Fonts | DejaVu, Lato, GNU FreeFont (notices in `/notices`) |
@@ -87,24 +109,48 @@ Engine: Godot 4.7.2, Compatibility renderer, GDScript only.
 
 ## Known gaps
 
-Three independent reviews (fresh reviewers, not the builder) scored this episode about 6.5, 7 and
-7.3 out of 10 against a gate of 8.5. None found a blocker in the last two. What keeps it under:
+This five-incident version has **not** been independently reviewed or played by a person. The
+three-incident version before it (`b7ddb74`) was scored about 6.5, 7 and 7.3 out of 10 by fresh
+reviewers on its earlier commits, against a gate of 8.5; length and depth were what kept it under.
+What is known to be short of the brief here:
 
-- **Length.** About 9 to 13 minutes in all for a first play, 5 to 7 of them inside the three
-  incidents. The brief asks 20 to 30 and 10 to 15. Estimated, not timed with a person.
-- **Depth.** After a scan, tapping the green option wins most games. Root cause decides Scope
-  Creep; Fable's sweep and Vig's freeze are in no shortest line; the coach names the move.
-- **Touch.** Jobs appear where the fox buttons were. A second tap within 220 ms is ignored, and
-  Coffee is two taps, but a slow double tap (about 300 ms) on a fox still lands on a job.
+- **Length is an estimate, not a timing.** The best line of play is 127 lines and 1,425 words in
+  the talk strip (767 of them inside the incidents), 36 turns and 170 taps, with five to six
+  minutes of animation; button labels, briefs and hints are read on top of that. Reading at a
+  phone pace (150 to 200 words a minute), choosing with some care, and taking more turns than the
+  best line does, a first play should come to roughly 16 to 22 minutes, 11 to 15 of them inside
+  the five incidents. The brief asks 20 to 30 and 15 to 18, so this is at or just under the
+  bottom of it. Someone who taps through without reading will finish in about 10. Nobody has
+  timed a person; that timing, not this sum, is what should decide whether more play is needed.
+- **The backlog mobs are stand-ins.** Ticket Tick, Context Leech and Backlog Brute are built in
+  code from boxes and discs, because the approved models could not be fetched into the build
+  (each file has to be under 10 MB to arrive). They are not the approved art and should not be
+  judged as it.
+- **The Hydra has three heads**, not the five the creative lock asks for, and the build board is
+  code-built: the five-head Hydra and the False Green art were not reachable from the build session.
+- **Backlog Wave rules are the builder's reading** of "escalating, using existing enemies, choices
+  and multi-target moves": the jobs are the existing ones (park, stamp, build, root cause, sweep,
+  scan, verify); what each mob does each turn (duplicate, drink one Context, drop a mess) is new
+  and has not been approved line by line.
+- **Depth.** False Green has no "tap the green option" line: the scan gives evidence, not answers.
+  Elsewhere a scan still names the right fox. Vig's freeze is in no shortest line; the coach
+  names the next move in every incident.
+- **Touch.** Jobs appear where the fox buttons were. A second tap within 350 ms is ignored (it was
+  220), and Coffee is two taps; a slower second tap on a fox still lands on a job.
 - **Dead ends.** The exact "can this still be won" search is too slow to run every turn, so before
-  the last three turns the game only catches dead ends it can count. In Scope Creep a hopeless
-  position is usually announced only at three turns left.
+  the last three turns the game only catches dead ends it can count. In Scope Creep and the
+  Backlog Wave a hopeless position is usually announced late.
 - **Staging.** The battle line-up is bunched; portrait shows the stage in the top third of the
-  screen; the outage close-up hides Claude's face behind his arm.
+  screen, where the Ticks are very small; the outage close-up hides Claude's face behind his arm.
+  In landscape the talk strip covers the floor in front of the foxes, which is why the small mobs
+  stand in a tray.
 - **Finisher.** One right order (close, find, fix, prove) in four fixed slots; a fox tapped out of
   turn says why. Nothing from the incidents feeds into it and it cannot fail.
 - The turn count on the SHIPPED card includes retried attempts, and says so.
-- "Larger text" can still overflow the two longest Scope Creep ticket titles (not re-checked).
+- "Larger text" can still overflow the two longest Scope Creep ticket titles (not re-checked), and
+  has not been looked at in the two new incidents.
+- A run saved by the three-incident build during its "belch" or "creep" scene resumes into this
+  build's version of that scene, which now refers to an incident that save never played.
 - `project.godot` still carries the prototype's name ("The Slop Wars - Proof Kitchen", which is
   also the web page title) and its portrait orientation lock. Both were left alone: the name is
   what the save folder is derived from.

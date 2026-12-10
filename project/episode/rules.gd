@@ -617,19 +617,19 @@ func _backlog_act(fox: int, id: String, target: int, events: Array) -> void:
 			events.append({"t": "scan"})
 		"rootcause":
 			var n := count("tick")
+			message = "Blitzo: “Found the bug! They’re all the same ticket!” One bent staple. %d Tick%s, gone." % [n, "" if n == 1 else "s"]
+			_work(events, fox, id, -1, true)      # the fox acts, then they go
 			for m in mobs.duplicate():
 				if m.kind == "tick":
 					mobs.erase(m)
 					events.append({"t": "mob_gone", "id": m.id, "kind": "tick"})
-			message = "Blitzo: “Found the bug! They’re all the same ticket!” One bent staple. %d Tick%s, gone." % [n, "" if n == 1 else "s"]
-			_work(events, fox, id, -1, true)
 		"sweep":
 			var m: Dictionary = mobs[first("brute")]
 			mobs.erase(m)
-			events.append({"t": "sweep"})
-			events.append({"t": "mob_gone", "id": m.id, "kind": "brute"})
 			message = "Fable: “Diagnostics.” Cyan lines go through the pile. “It’s three tickets in a coat. Two are each other. One’s already done.” The Brute folds."
 			_work(events, fox, id, -1, true)
+			events[-1]["mob"] = m.id
+			events.append({"t": "mob_gone", "id": m.id, "kind": "brute"})
 		"verify":
 			if not mobs.is_empty():
 				message = "Torque: “Not signing. I can count %d from here.”" % mobs.size()
@@ -651,13 +651,15 @@ func _backlog_act(fox: int, id: String, target: int, events: Array) -> void:
 			var good: bool = m.kind == "tick" or (m.kind == "leech" and fox == VIG) or (m.kind == "brute" and fox == CLAUDE)
 			if good:
 				m.size -= 1
-				if m.size <= 0:
-					mobs.erase(m)
-					events.append({"t": "mob_gone", "id": m.id, "kind": m.kind})
-				else:
-					events.append({"t": "mob_hit", "id": m.id})
 			message = _mob_line(fox, m, good)
+			var at := events.size()
 			_work(events, fox, id, target, good)
+			events[at]["mob"] = m.id               # which one the fox is facing; `target` is only its place in line
+			if good and m.size <= 0:
+				mobs.erase(m)
+				events.append({"t": "mob_gone", "id": m.id, "kind": m.kind})
+			elif good:
+				events.append({"t": "mob_hit", "id": m.id})
 
 func _mob_line(fox: int, m: Dictionary, good: bool) -> String:
 	match [fox, m.kind]:

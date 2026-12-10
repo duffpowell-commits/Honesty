@@ -2,8 +2,9 @@ extends Node3D
 ## The studio: one oak office that the whole episode happens in. It starts tidy; every mistake
 ## leaves something on the floor; the cabinet on the right is where the trouble comes from. This
 ## node owns the room, the four foxes (walking on the fox_walk crew), the camera and the three
-## things the team faces: the gray patties, the Drift Hydra, the Scope Creep. It shows what it is
-## told; the rules live in rules.gd.
+## things the team faces: the gray patties, the build board that says everything passed, the Drift
+## Hydra, the backlog that crawls out in waves, the Scope Creep. It shows what it is told; the
+## rules live in rules.gd.
 
 const FoxCrew = preload("res://fox_walk/fox_crew.gd")
 const Acting = preload("res://episode/acting.gd")
@@ -38,6 +39,20 @@ static var SHOTS := {
 	"label": [Vector3(-0.2, 1.6, -0.35), Vector3(2.9, 1.22, 0.3), 36.0],
 	"ending": [Vector3(0.6, 2.0, 5.6), Vector3(0.9, 1.15, -0.3), 36.0],
 }
+const BOARD := Vector3(2.05, 0, 0.1)        # the build board is wheeled in where the patty table stood
+const LIGHTS := {"green": Color("#3fd97f"), "red": Color("#ff5a4a"), "fixed": Color("#ffb432"), "proven": Color("#3fd97f")}
+## The backlog. A model dropped at one of these paths is used as it is (scaled to MOB_HEIGHT, feet on
+## the floor); until then each kind is a paper stand-in built in _stand_in().
+const MOB_GLB := {"tick": "res://episode/mobs/ticket_tick.glb", "leech": "res://episode/mobs/context_leech.glb",
+	"brute": "res://episode/mobs/backlog_brute.glb"}
+const MOB_HEIGHT := {"tick": 0.5, "leech": 1.15, "brute": 1.75}
+## The small ones climb into the studio's IN tray, which stands at a height a phone can see over
+## the talk strip; the fourth Tick stands on two others. The Brute is too big for it.
+const INBOX := Vector3(1.4, 0, 0.55)
+const INBOX_TOP := 1.05
+const TICK_SPOTS := [Vector3(1.13, 1.05, 0.55), Vector3(1.58, 1.05, 0.55), Vector3(2.03, 1.05, 0.55), Vector3(1.35, 1.43, 0.55)]
+const LEECH_SPOT := Vector3(0.73, 1.05, 0.5)
+const BRUTE_SPOT := Vector3(2.95, 0, 0.45)
 const TAG_COLORS := [Color("#f0843c"), Color("#ff6a5c"), Color("#c7ccd6"), Color("#e39a5a")]
 const SCRAPS := [Color("#f2e6ba"), Color("#e9cd9f"), Color("#d6f0e6"), Color("#f7b7a3"), Color("#cfd8ff")]
 const JUNK := [Color("#f2e6ba"), Color("#3fb37f"), Color("#e9695f"), Color("#5b6ee1"), Color("#f2bf73"), Color("#8f9aa8"),
@@ -76,6 +91,13 @@ var creep_arms: Array = []
 var creep_size := 0.0
 var creep_goal := 0.0
 var cards: Array = []          # the three ticket cards
+var board := Node3D.new()
+var board_sub: Label3D
+var lights: Array = []         # one per check: {lamp, note, tag, seal}
+var board_stamps: Array = []
+var mob_nodes := {}            # mob id -> {node, kind, home, out, phase, jolt, spot}
+var inbox := Node3D.new()
+var graves := {}               # mob id -> where it was, for the word that pops when it goes
 var offline_sign: Label3D
 var draper: Node3D
 var qa_label: Node3D
@@ -104,6 +126,8 @@ func _ready() -> void:
 	_cabinet()
 	_table()
 	_cast()
+	_board()
+	_inbox()
 	_hydra()
 	_creep()
 	_chaos()
@@ -365,6 +389,282 @@ func sync_patty(brief: bool, made: Array, verified: Array, wrong := -1, scanned 
 
 func show_table(on: bool) -> void:
 	table.visible = on
+
+# ---------------------------------------------------------------- False Green: the build board
+
+func _board() -> void:
+	add_child(board)
+	board.position = BOARD
+	board.rotation.y = -0.62          # turned to the line of foxes and the camera
+	board.scale = Vector3.ONE * 0.88  # so its heading clears the meters on a phone held sideways
+	board.hide()
+	for side in [-1.0, 1.0]:
+		Kit.box(board, Vector3(0.08, 2.52, 0.08), Vector3(side * 1.27, 1.26, -0.07), Color("#5a3a2a"))
+		Kit.box(board, Vector3(0.12, 0.07, 0.8), Vector3(side * 1.27, 0.035, -0.07), Color("#3a2a33"))
+	Kit.box(board, Vector3(2.66, 2.06, 0.06), Vector3(0, 1.5, 0), Color("#a9683f"))
+	Kit.box(board, Vector3(2.5, 1.9, 0.03), Vector3(0, 1.5, 0.03), Color("#232a3a"))
+	var head := Kit.sign(board, "BUILD BOARD", Vector3(-0.55, 2.28, 0.052), 38, Color("#f2bf73"), Kit.MONO_FONT, false)
+	head.outline_size = 0
+	board_sub = Kit.sign(board, "", Vector3(0.6, 2.28, 0.052), 26, LIGHTS.green, Kit.MONO_FONT, false)
+	board_sub.outline_size = 0
+	for c in Rules.CHECKS.size():
+		var y := 1.9 - c * 0.42
+		Kit.box(board, Vector3(2.4, 0.004, 0.01), Vector3(0, y + 0.2, 0.05), Color("#3d465c"))
+		var lamp := Kit.ball(board, 0.13, Vector3(-1.02, y, 0.11), LIGHTS.green, 1.4)
+		Kit.disc(board, 0.16, 0.03, Vector3(-1.02, y, 0.05), Color("#141018"), 16).rotation.x = PI / 2
+		var title := Kit.sign(board, Rules.CHECKS[c].name, Vector3(-0.8, y + 0.06, 0.052), 40, Color("#f7f2df"), Kit.UI_FONT, false)
+		var note := Kit.sign(board, "", Vector3(-0.8, y - 0.11, 0.052), 23, Color("#c7ccd6"), Kit.MONO_FONT, false)
+		var tag := Kit.sign(board, "PASS", Vector3(1.17, y + 0.04, 0.052), 34, LIGHTS.green, Kit.MONO_FONT, false)
+		for l in [title, note, tag]:
+			l.outline_size = 0
+			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if l == tag else HORIZONTAL_ALIGNMENT_LEFT
+		lights.append({"lamp": lamp, "note": note, "tag": tag, "state": "green"})
+	for k in 3:
+		var ink := Kit.sign(board, "PROOF OK", Vector3([0.42, 0.3, 0.5][k], [1.7, 0.86, 1.28][k], 0.07), 44, Color("#d8404e"), Kit.TITLE_FONT, false)
+		ink.outline_size = 8
+		ink.outline_modulate = Color("#f7f2df")
+		ink.rotation.z = [0.22, -0.16, 0.1][k]
+		ink.hide()
+		board_stamps.append(ink)
+
+## The board as the rules have it. A fake pass looks exactly like a real one until it is shown to fail.
+func sync_board(checks: Array, scanned: bool, stamped := 0) -> void:
+	board.show()
+	var open := 0
+	for c in lights.size():
+		var l: Dictionary = lights[c]
+		var st: String = checks[c]
+		l.state = st
+		l.lamp.material_override = Kit.mat(LIGHTS[st], 1.6 if st != "red" else 1.1)
+		l.tag.text = {"green": "PASS", "red": "FAIL", "fixed": "RE-RUN?", "proven": "PROVEN"}[st]
+		l.tag.modulate = LIGHTS[st]
+		l.note.text = ""
+		if st == "red":
+			l.note.text = "Bug: " + Rules.CHECKS[c].bug
+		elif st == "fixed":
+			l.note.text = "Fixed. Not re-run yet."
+		elif scanned:
+			l.note.text = ("Evidence: " + Rules.CHECKS[c].evidence) if st == "green" else "Re-run with evidence."
+		l.note.modulate = Color("#ffb7a8") if st == "red" else Color("#c7ccd6")
+		open += int(st == "red" or st == "fixed")
+	board_sub.text = "ALL PASSED  0.0 s" if open == 0 else "%d NOT PASSING" % open
+	board_sub.modulate = LIGHTS.green if open == 0 else LIGHTS.red
+	for k in board_stamps.size():
+		board_stamps[k].visible = k < stamped
+
+func hide_board() -> void:
+	board.hide()
+
+func light_at(c: int) -> Vector3:
+	return board.to_global(Vector3(-0.2, 1.9 - clampi(c, 0, 3) * 0.42 + 0.25, 0.3))
+
+func _step_board() -> void:
+	if not board.visible:
+		return
+	for c in lights.size():
+		var l: Dictionary = lights[c]
+		# A pass hums steadily; a red one blinks like it means it.
+		var beat: float = 1.0 + (0.22 * signf(sin(clock * 7.0 + c)) if l.state == "red" else 0.06 * sin(clock * 2.2 + c * 1.7))
+		l.lamp.scale = Vector3.ONE * beat
+
+# ---------------------------------------------------------------- Backlog Wave
+
+## What is on the floor, as the rules have it. New ones come out of the cabinet; gone ones pop.
+func _inbox() -> void:
+	add_child(inbox)
+	inbox.position = INBOX
+	inbox.hide()
+	var wood := Color("#a9683f")
+	Kit.box(inbox, Vector3(1.86, 0.07, 0.66), Vector3(0, INBOX_TOP - 0.035, 0), Color("#e9b872"))
+	Kit.box(inbox, Vector3(1.86, 0.2, 0.04), Vector3(0, INBOX_TOP + 0.07, -0.33), wood)
+	for side in [-1.0, 1.0]:
+		Kit.box(inbox, Vector3(0.04, 0.2, 0.66), Vector3(side * 0.93, INBOX_TOP + 0.07, 0), wood)
+		for depth in [-1.0, 1.0]:
+			Kit.box(inbox, Vector3(0.07, INBOX_TOP - 0.07, 0.07), Vector3(side * 0.85, (INBOX_TOP - 0.07) / 2.0, depth * 0.26), wood)
+	Kit.box(inbox, Vector3(1.86, 0.05, 0.04), Vector3(0, INBOX_TOP + 0.0, 0.33), wood)
+	var card := Kit.box(inbox, Vector3(0.36, 0.2, 0.02), Vector3(0, INBOX_TOP - 0.17, 0.345), Color("#fff6d8"))
+	var word := Kit.sign(card, "IN", Vector3(0, 0, 0.012), 44, Color("#493530"), Kit.MONO_FONT, false)
+	word.outline_size = 0
+
+func sync_mobs(mobs: Array, animate := true) -> void:
+	inbox.show()
+	var live := {}
+	var ticks := 0
+	for m in mobs:
+		live[m.id] = true
+		if not mob_nodes.has(m.id):
+			_add_mob(m, animate and not reduced)
+		var e: Dictionary = mob_nodes[m.id]
+		if m.kind == "tick":             # they close ranks as the ones in front go
+			e.home = TICK_SPOTS[mini(ticks, TICK_SPOTS.size() - 1)]
+			ticks += 1
+		if m.kind == "brute" and e.has("layers"):
+			for i in e.layers.size():
+				e.layers[i].visible = i < m.size
+			e.face.position.y = 0.3 + (m.size - 1) * 0.52
+		if e.has("count"):
+			e.count.text = "%d LAYER%s" % [m.size, "" if m.size == 1 else "S"]
+	for id in mob_nodes.keys():
+		if not live.has(id):
+			var e: Dictionary = mob_nodes[id]
+			graves[id] = e.node.position + Vector3(0, MOB_HEIGHT[e.kind], 0)
+			mob_nodes.erase(id)
+			if animate and not reduced:
+				var tw := create_tween()
+				tw.tween_property(e.node, "scale", Vector3(1.25, 0.05, 1.25), 0.16)
+				tw.tween_callback(e.node.queue_free)
+			else:
+				e.node.queue_free()
+
+func hide_mobs() -> void:
+	sync_mobs([], false)
+	inbox.hide()
+	graves = {}
+
+func _add_mob(m: Dictionary, animate: bool) -> void:
+	var node := Node3D.new()
+	add_child(node)
+	var e := {"node": node, "kind": m.kind, "out": 0.0 if animate else 1.0, "phase": m.id * 1.7, "jolt": 0.0, "k": 1.0, "at": null,
+		"home": BRUTE_SPOT}
+	var path: String = MOB_GLB[m.kind]
+	if ResourceLoader.exists(path):
+		var model: Node3D = load(path).instantiate()
+		node.add_child(model)
+		_fit(model, MOB_HEIGHT[m.kind])
+		if m.kind == "brute":
+			e["count"] = Kit.sign(node, "", Vector3(0, MOB_HEIGHT.brute + 0.2, 0), 34, Color("#f2bf73"), Kit.MONO_FONT)
+	else:
+		_stand_in(node, m.kind, e, m.id)
+	if m.kind == "leech":
+		e.home = LEECH_SPOT               # a Tick's place is given by sync_mobs, by its turn in line
+	node.rotation.y = -1.0            # looking at the foxes, a little toward the camera
+	node.position = e.home
+	mob_nodes[m.id] = e
+
+## Scales a dropped-in model to `tall` metres and stands it on the floor, centred.
+func _fit(model: Node3D, tall: float) -> void:
+	var box := AABB()
+	var first := true
+	for part in model.find_children("*", "MeshInstance3D", true, false):
+		var b: AABB = part.global_transform * part.get_aabb() if part.is_inside_tree() else part.transform * part.get_aabb()
+		box = b if first else box.merge(b)
+		first = false
+	if first or box.size.y <= 0.0:
+		return
+	var k := tall / box.size.y
+	model.scale = Vector3.ONE * k
+	model.position = Vector3(-box.get_center().x, -box.position.y, -box.get_center().z) * k
+
+func _eyes(parent: Node3D, at: Vector3, gap: float, r: float) -> Node3D:
+	var face := Node3D.new()
+	parent.add_child(face)
+	face.position = at
+	for side in [-1.0, 1.0]:
+		var white := Kit.ball(face, r, Vector3(side * gap, 0, 0), Color("#fffdf2"))
+		white.scale = Vector3(1.25, 0.72, 0.5)        # almond, not round
+		white.rotation.z = side * 0.22
+		Kit.ball(white, r * 0.5, Vector3(-side * r * 0.12, 0, r * 0.62), Color("#201a24")).scale = Vector3(0.8, 1.3, 0.6)
+		Kit.box(face, Vector3(r * 2.6, r * 0.3, r * 0.4), Vector3(side * gap, r * 0.86, r * 0.2), Color("#201a24")).rotation.z = -side * 0.3
+	return face
+
+## Paper stand-ins, in the same hand as the Hydra's necks and the Creep's arms. Built facing +Z.
+func _stand_in(node: Node3D, kind: String, e: Dictionary, id: int) -> void:
+	match kind:
+		"tick":
+			e.k = 0.9
+			Kit.box(node, Vector3(0.5, 0.2, 0.36), Vector3(0, 0.27, 0), Color("#f2e6ba"))
+			Kit.box(node, Vector3(0.51, 0.07, 0.37), Vector3(0, 0.34, 0), Color("#e0483c"))
+			for hole in 5:
+				Kit.box(node, Vector3(0.03, 0.21, 0.02), Vector3(-0.2 + hole * 0.1, 0.27, -0.182), Color("#493530"))
+			var no := Kit.sign(node, "#%d" % (400 + id), Vector3(0, 0.25, 0.184), 30, Color("#493530"), Kit.MONO_FONT, false)
+			no.outline_size = 0
+			for leg in 6:
+				var side := -1.0 if leg < 3 else 1.0
+				var l := Kit.box(node, Vector3(0.035, 0.26, 0.035), Vector3(side * 0.3, 0.13, -0.12 + (leg % 3) * 0.12), Color("#3a2a33"))
+				l.rotation.z = side * 0.5
+			_eyes(node, Vector3(0, 0.5, 0.12), 0.125, 0.1)
+		"leech":
+			e.k = 0.88
+			var notes := [Color("#ffe27a"), Color("#ff9fb1"), Color("#9fe0ff")]
+			for i in 7:
+				var u := i / 6.0
+				var seg := Kit.disc(node, 0.2 - absf(u - 0.45) * 0.1, 0.19, Vector3(0, 0.16 + u * u * 0.72, -0.55 + i * 0.16), notes[i % 3], 12)
+				seg.rotation.x = PI / 2 - u * 0.9
+			var headp := Vector3(0, 0.98, 0.5)
+			Kit.ball(node, 0.25, headp, Color("#c98bd9"))
+			var mouth := Kit.disc(node, 0.13, 0.05, headp + Vector3(0, -0.07, 0.22), Color("#201a24"), 12)
+			mouth.rotation.x = PI / 2
+			for tooth in 4:
+				Kit.box(mouth, Vector3(0.035, 0.03, 0.06), Vector3(-0.075 + tooth * 0.05, 0.03, -0.1), Color("#fffdf2"))
+			_eyes(node, headp + Vector3(0, 0.1, 0.19), 0.11, 0.07)
+			var strip := Kit.box(node, Vector3(0.16, 0.5, 0.01), Vector3(0.24, 0.62, 0.2), Color("#fff6d8"))
+			strip.rotation.z = -0.2
+			var re := Kit.sign(strip, "RE:\nRE:\nRE:", Vector3(0, 0, 0.008), 20, Color("#493530"), Kit.MONO_FONT, false)
+			re.outline_size = 0
+		_:
+			var layers: Array = []
+			var tones := [Color("#5b6ee1"), Color("#8f9aa8"), Color("#e9695f")]
+			var years := ["SOMEDAY", "LAST YEAR", "AFTER LUNCH"]
+			for i in Rules.BRUTE_SIZE:
+				var w := 1.05 - i * 0.1
+				var layer := Kit.box(node, Vector3(w, 0.5, 0.8 - i * 0.07), Vector3(0, 0.25 + i * 0.52, 0), tones[i % 3])
+				Kit.box(layer, Vector3(w - 0.12, 0.38, 0.02), Vector3(0, 0, (0.8 - i * 0.07) / 2.0 + 0.004), Color("#fff6d8"))
+				var year := Kit.sign(layer, years[i % 3], Vector3(0, -0.1, (0.8 - i * 0.07) / 2.0 + 0.02), 30, Color("#493530"), Kit.MONO_FONT, false)
+				year.outline_size = 0
+				layers.append(layer)
+			var face := _eyes(node, Vector3(0, 0.3 + (Rules.BRUTE_SIZE - 1) * 0.52, 0.42), 0.2, 0.11)
+			for side in [-1.0, 1.0]:
+				var arm := Kit.box(face, Vector3(0.16, 0.6, 0.16), Vector3(side * 0.66, -0.2, -0.3), Color("#f2e6ba"))
+				arm.rotation.z = side * 0.35
+			e["layers"] = layers
+			e["face"] = face
+
+## The top of a mob, for a word to pop over (it still answers just after the mob has gone).
+func mob_point(id: int) -> Vector3:
+	if mob_nodes.has(id):
+		return mob_nodes[id].node.position + Vector3(0, MOB_HEIGHT[mob_nodes[id].kind] + 0.25, 0.2)
+	return graves.get(id, CAB + Vector3(-1.4, 1.2, 0.4)) + Vector3(0, 0.25, 0.2)
+
+func kind_point(kind: String) -> Vector3:
+	for id in mob_nodes:
+		if mob_nodes[id].kind == kind:
+			return mob_point(id)
+	return CAB + Vector3(-1.6, 1.3, 0.5)
+
+func jolt_mob(id: int) -> void:
+	if mob_nodes.has(id) and not reduced:
+		mob_nodes[id].jolt = 1.0
+
+func jolt_kind(kind: String) -> void:
+	for id in mob_nodes:
+		if mob_nodes[id].kind == kind:
+			jolt_mob(id)
+
+func _step_mobs(delta: float) -> void:
+	var mouth := CAB + Vector3(-0.75, 0.55, 0.1)
+	for id in mob_nodes:
+		var e: Dictionary = mob_nodes[id]
+		var node: Node3D = e.node
+		e.out = minf(1.0, e.out + delta * 1.7)
+		e.jolt = maxf(0.0, e.jolt - delta * 2.4)
+		var t: float = clock + e.phase
+		e.at = e.home if e.at == null or reduced else e.at.lerp(e.home, minf(1.0, delta * 7.0))
+		var at: Vector3 = e.at
+		var sway := 0.0
+		match e.kind:
+			"tick":
+				at += Vector3(sin(t * 3.1) * 0.04, absf(sin(t * 9.0)) * 0.035, cos(t * 2.3) * 0.03)
+				sway = sin(t * 3.1) * 0.25
+			"leech":
+				at += Vector3(0, 0, sin(t * 1.3) * 0.05)
+				sway = sin(t * 1.3) * 0.14
+			_:
+				at += Vector3(0, absf(sin(t * 1.1)) * 0.02, 0)
+		var grown: float = e.out * (2.0 - e.out)
+		node.position = mouth.lerp(at, grown) + Vector3(0, sin(e.out * PI) * 0.5, 0)
+		node.rotation.y = (-0.6 if e.kind == "tick" else -1.0) + (0.0 if reduced else sway)
+		var squash: float = 1.0 + 0.3 * e.jolt
+		node.scale = Vector3(squash, 1.0 / squash, squash) * maxf(0.08, grown) * e.k
 
 # ---------------------------------------------------------------- Drift Hydra
 
@@ -842,6 +1142,8 @@ func step(delta: float) -> void:
 		drawer_open[i] = move_toward(drawer_open[i], drawer_goal[i], delta * 3.0)
 		drawers[i].position.z = 0.5 + drawer_open[i] * 0.5 + (sin(clock * 50.0 + i) * 0.04 * rattle)
 	lamp.light_energy = rattle * 3.0
+	_step_board()
+	_step_mobs(delta)
 	_step_hydra(delta)
 	_step_creep(delta)
 	if offline_sign.visible:

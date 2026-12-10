@@ -3,18 +3,32 @@
 # A run passes only if it prints its PASS line AND the engine logged no script error on the way
 # (a scene that keeps running after it was replaced shows up there, not in the game).
 # Needs godot 4.7.2 on PATH and xvfb-run. Last line: EPISODE CHECKS PASS or EPISODE CHECKS FAIL.
+#   EPISODE_JOBS=3   touch runs side by side (each has its own save file); default 1
+#   EPISODE_RUNS     "mode:size ..." to run only some
+#   EPISODE_LOGS     where the logs go
+#   EPISODE_SHOTS    a folder for screenshots, if wanted
 set -u
 out="${EPISODE_LOGS:-$(mktemp -d)}"; mkdir -p "$out"; fail=0
+runs="${EPISODE_RUNS:-win:844x390 lose:844x390 lose_green:844x390 lose_drift:844x390 lose_backlog:844x390 lose_scope:844x390 resume:844x390 resume_backlog:844x390 menu:844x390 win:390x844 lose:390x844}"
 judge() {  # name, log, pass-line
 	if grep -q "$3" "$2" && ! grep -qE "SCRIPT ERROR|data\.tree is null|Parse Error" "$2"; then echo "ok    $1"
 	else echo "FAIL  $1  (see $2)"; grep -E "^FAIL|TOUCH FAIL|SCRIPT ERROR|data\.tree" "$2" | sort | uniq -c | head -5; fail=1; fi
 }
+run() {  # mode:size
+	local mode="${1%%:*}" size="${1##*:}"
+	timeout "${EPISODE_TIMEOUT:-1500}" xvfb-run -a godot --path . --rendering-driver opengl3 --resolution "$size" \
+		--script res://tests/episode_touch_run.gd -- "$mode" ${EPISODE_SHOTS:+"$EPISODE_SHOTS"} > "$out/$mode-$size.log" 2>&1
+}
+export -f run; export out
 godot --headless --path . --script res://tests/episode_rules_tests.gd > "$out/rules.log" 2>&1
 judge "rules" "$out/rules.log" "EPISODE RULES PASS"
-for spec in ${EPISODE_RUNS:-win:844x390 lose:844x390 lose_drift:844x390 lose_scope:844x390 resume:844x390 menu:844x390 win:390x844 lose:390x844}; do
+timeout 300 xvfb-run -a godot --path . --rendering-driver opengl3 --resolution 844x390 \
+	--script res://tests/episode_bad_save.gd > "$out/bad_save.log" 2>&1
+judge "bad save" "$out/bad_save.log" "EPISODE BAD SAVE PASS"
+# shellcheck disable=SC2086
+printf '%s\n' $runs | xargs -P "${EPISODE_JOBS:-1}" -I{} bash -c 'run {}'
+for spec in $runs; do
 	mode="${spec%%:*}"; size="${spec##*:}"
-	timeout 600 xvfb-run -a godot --path . --rendering-driver opengl3 --resolution "$size" \
-		--script res://tests/episode_touch_run.gd -- "$mode" > "$out/$mode-$size.log" 2>&1
 	judge "touch $mode $size" "$out/$mode-$size.log" "EPISODE TOUCH PASS ($mode, $size)"
 done
 [ "$fail" = 0 ] && echo "EPISODE CHECKS PASS" || echo "EPISODE CHECKS FAIL"

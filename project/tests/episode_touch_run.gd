@@ -3,7 +3,9 @@ extends SceneTree
 ##   xvfb-run -a godot --path . --rendering-driver opengl3 --resolution 844x390 \
 ##       --script res://tests/episode_touch_run.gd -- win [folder for screenshots]
 ## Modes: win (start to the end card, best play), lose (miss the patty deadline, retry),
-## resume (leave mid-outage, come back through Continue, same turn), menu (Title screen from the
+## lose_green / lose_drift / lose_backlog / lose_scope (the same in a later incident),
+## resume (leave mid-outage, come back through Continue, same turn), resume_backlog (leave in the
+## second wave), menu (Title screen from the
 ## menu in the middle of a timed pause, then Restart incident: neither may hang). Uses its own save
 ## file. Every run also checks that each button's words and each spoken line fit their boxes.
 ## Last line: EPISODE TOUCH PASS, or the failures.
@@ -16,10 +18,15 @@ var mode := "win"
 var shots := ""
 var finisher_teased := false
 var lose_enc := ""        # lose runs: the incident to run the clock out in
+var leave_enc := ""       # resume runs: the incident to walk out of
+var shipped := false      # took "Ship it" on the green board
+var mess_before := -1
+var waves_seen := {}      # backlog: wave number -> how many came out of the drawer
 var start_chaos := -1     # ...and the mess it began with
 var dbl := {}             # the state a double tap was made in, checked on the next look
 var dbl_done := false
 var dbl_again := {}         # the button to tap a second time, next frame
+var dbl_at := 0             # when the first tap was made (real msec)
 var cue_seen := false
 var boom_frames := 0
 var ep: Node
@@ -39,6 +46,7 @@ var phase := 0
 var kept := {}
 var taps := 0
 var heard := {}
+var words_in := {}       # chapter -> words shown in the talk strip there
 var small := 9999.0
 var phase_at := 0
 var advances := 0
@@ -51,7 +59,8 @@ func _initialize() -> void:
 	if args.size() > 1:
 		shots = args[1]
 		DirAccess.make_dir_recursive_absolute(shots)
-	lose_enc = {"lose": "patty", "lose_drift": "drift", "lose_scope": "scope"}.get(mode, "")
+	lose_enc = {"lose": "patty", "lose_green": "green", "lose_drift": "drift", "lose_backlog": "backlog", "lose_scope": "scope"}.get(mode, "")
+	leave_enc = {"resume": "drift", "resume_backlog": "backlog"}.get(mode, "")
 	Episode.save_path = "user://episode_touch_%s.cfg" % mode
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Episode.save_path))
 	Engine.time_scale = SPEED
@@ -88,10 +97,16 @@ func find(list: Array, key: String) -> Dictionary:
 			return b
 	return {}
 
+## Two states that play the same from here on have the same key: what the stage counts or names
+## (which copy of a Tick this is, how often the board has been stamped) is left out.
 func key_of(r: Rules) -> String:
 	var d := r.to_dict()
-	d.erase("message")
-	return str(d)
+	for f in ["message", "mistakes", "known", "parked", "stamped", "mob_seq"]:
+		d.erase(f)
+	d["chaos"] = d.chaos % Rules.SYNC_EVERY
+	for m in d.get("mobs", []):
+		m.erase("id")
+	return var_to_str(d)
 
 ## The shortest winning line of play from here: [[fox, id, target], ...].
 func solve(from: Rules) -> Array:
@@ -120,6 +135,16 @@ func solve(from: Rules) -> Array:
 func finish(extra := "") -> void:
 	var lines: int = ep.hud.history.size() if is_instance_valid(ep) else 0
 	print("taps %d, smallest target %.0f px, simulated %.0f s%s" % [taps, small, sim, extra])
+	# What a person would have to read, and how often they had to choose: the raw numbers behind any
+	# estimate of how long this takes to play. (The simulated seconds above are animation only.)
+	var words := 0
+	for line in heard:
+		words += line.split(" ", false).size()
+	print("read: %d different lines, %d words; turns taken: %d" % [heard.size(), words, ep.stats.turns if is_instance_valid(ep) else -1])
+	var inside := 0
+	for c in Episode.TITLES:
+		inside += words_in.get(c, 0)
+	print("words by chapter: %s; inside the incidents: %d" % [str(words_in), inside])
 	check(seen_cards.count("OUT OF TURNS") <= 1, "OUT OF TURNS was shown %d times in one attempt" % seen_cards.count("OUT OF TURNS"))
 	print("EPISODE TOUCH PASS (%s, %dx%d)" % [mode, root.size.x, root.size.y] if fails.is_empty() else "EPISODE TOUCH FAIL: " + "; ".join(fails))
 	quit(0 if fails.is_empty() else 1)
@@ -130,14 +155,17 @@ func _process(delta: float) -> bool:
 	ep = current_scene
 	if ep == null or not is_instance_valid(ep) or not ep.has_method("coach") or ep.hud == null:
 		return false
-	if frames > 30 * 60 * 12:
+	if frames > 30 * 60 * 24:      # a watchdog, sized for five incidents
 		check(false, "ran out of time in chapter %s, mode %s" % [ep.chapter, ep.hud.mode])
 		finish()
 		return false
 	if not marks.has(ep.chapter):
 		marks[ep.chapter] = sim
 	var r: Rules = ep.rules
-	heard[ep.hud.speaker + ": " + ep.hud.words] = true
+	var line: String = ep.hud.speaker + ": " + ep.hud.words
+	if not heard.has(line):
+		heard[line] = true
+		words_in[ep.chapter] = words_in.get(ep.chapter, 0) + ep.hud.words.split(" ", false).size()
 	# Count the turns Claude is actually gone for.
 	if r.enc == "drift" and r.offline() and outage_from < 0:
 		outage_from = r.turns
@@ -147,6 +175,15 @@ func _process(delta: float) -> bool:
 		print("[%d] %s mode=%s waiting=%s skipping=%s words=%s taps=%d" % [frames, ep.chapter, ep.hud.mode, ep.hud.waiting, ep.skipping, ep.hud.words.left(40), taps])
 	_fit_check()
 	if not dbl_again.is_empty():
+		# The game drops a second tap for HOLD_MS of real time. On a slow machine this frame can come
+		# later than that, and then it is not the double tap being tested: try again at the next chance.
+		var late := Time.get_ticks_msec() - dbl_at
+		if late >= int(ep.hud.HOLD_MS) - 10:
+			print("double tap came %d ms after the first, outside the %d ms it tests: trying again later" % [late, int(ep.hud.HOLD_MS)])
+			dbl_again = {}
+			dbl = {}
+			dbl_done = false
+			return false
 		tap(dbl_again)           # lands where a job button has just appeared
 		taps -= 1
 		dbl_again = {}
@@ -185,6 +222,10 @@ func _process(delta: float) -> bool:
 				snap("boom")
 		if ep.chapter == "belch" and ep.stage.hydra.visible:
 			snap("hydra_scene")
+		if ep.chapter == "greenlight" and ep.stage.board.visible and ep.hud.words.begins_with("ALL CHECKS"):
+			snap("greenlight_scene")
+		if ep.chapter == "pileup" and not ep.stage.mob_nodes.is_empty() and ep.hud.speaker == "Blitzo":
+			snap("pileup_scene")
 		if ep.chapter == "end":
 			snap("ending_scene")
 			if ep.stage.qa_label.visible:
@@ -202,7 +243,21 @@ func _process(delta: float) -> bool:
 			snap("battle_" + r.enc)
 			if r.scanned and r.turns > 0:
 				snap("scanned_" + r.enc)
-			if mode == "resume" and phase == 0 and r.enc == "drift" and r.outage == 2:
+			# The room shows this incident's trouble and nobody else's.
+			check(ep.stage.board.visible == (r.enc == "green"), "the build board is %s in %s" % ["up" if ep.stage.board.visible else "missing", r.enc])
+			check(ep.stage.mob_nodes.size() == (r.mobs.size() if r.enc == "backlog" else 0),
+				"%d mobs on the floor, the rules say %d (%s)" % [ep.stage.mob_nodes.size(), r.mobs.size(), r.enc])
+			check(ep.stage.hydra.visible == (r.enc == "drift"), "the Hydra is %s in %s" % ["out" if ep.stage.hydra.visible else "missing", r.enc])
+			if r.enc == "backlog":
+				if not waves_seen.has(r.wave):
+					waves_seen[r.wave] = r.mobs.size()
+					snap("wave_%d" % (r.wave + 1))
+				var said := false
+				for c in hud.box.get_children():
+					if c is Label and c.text.begins_with("Wave %d of 3" % (r.wave + 1)):
+						said = true
+				check(said, "the brief doesn’t say which wave this is")
+			if leave_enc == r.enc and phase == 0 and (r.outage == 2 if r.enc == "drift" else r.wave == 1 and r.mobs.size() < 3):
 				return _leave(r)
 			if lose_enc == r.enc and phase == 0:
 				# Run the clock out: coffee whenever it is on offer, otherwise a job that wastes the turn.
@@ -219,23 +274,32 @@ func _process(delta: float) -> bool:
 					fox = Rules.TORQUE
 				elif find(list, "fox%d" % Rules.COFFEE).is_empty():
 					var tape_open: bool = r.actions(Rules.BLITZO).any(func(a): return a.id == "tape" and a.enabled)
-					fox = {"patty": Rules.BLITZO, "drift": Rules.BLITZO if tape_open else Rules.VIG, "scope": Rules.TORQUE}[r.enc]
+					fox = {"patty": Rules.BLITZO, "green": Rules.BLITZO, "drift": Rules.BLITZO if tape_open else Rules.VIG,
+						"backlog": Rules.TORQUE, "scope": Rules.TORQUE}[r.enc]
 				var b := find(list, "fox%d" % fox)
 				check(not b.is_empty(), "no button to waste a turn with")
 				if not b.is_empty():
 					tap(b)
 				return false
-			if mode == "resume" and phase == 1:
+			if leave_enc != "" and phase == 1:
 				phase = 2
 				var back := r.to_dict()
 				for f in kept:
 					if str(kept[f]) != str(back[f]):
 						print("  differs: %s  left %s  back %s" % [f, kept[f], back[f]])
 				check(back == kept, "came back to a different turn than the one left")
-				check(ep.stage.offline_sign.visible, "Claude isn’t shown offline after coming back")
-				check(not ("INCIDENT 2" in seen_cards.slice(seen_cards.rfind("SLOP WARS"))), "the incident restarted instead of resuming")
-			if plan_for != key_of(r):
-				plan = solve(r)
+				if leave_enc == "drift":
+					check(ep.stage.offline_sign.visible, "Claude isn’t shown offline after coming back")
+				else:
+					check(ep.stage.fable_kit.gear[0].visible, "Claude came back from the save without the Fable jacket")
+				check(not (("INCIDENT 3" if leave_enc == "drift" else "INCIDENT 4") in seen_cards.slice(seen_cards.rfind("SLOP WARS"))), "the incident restarted instead of resuming")
+			if plan_for != key_of(r) or plan.is_empty():
+				# A careful player reads before acting; the shortest line would skip a look that costs no turn.
+				var look: Dictionary = r.find_action(Rules.TORQUE, "scan")
+				if r.enc in ["green", "backlog"] and not r.scanned and look.get("enabled", false):
+					plan = [[Rules.TORQUE, "scan", -1]]
+				else:
+					plan = solve(r)
 				check(not plan.is_empty(), "no winning line from here in " + r.enc)
 				if plan.is_empty():
 					finish()
@@ -252,6 +316,7 @@ func _process(delta: float) -> bool:
 				dbl_done = true          # the same spot again on the next frame, as a thumb does
 				dbl = {"turns": r.turns, "context": r.context, "scanned": r.scanned}
 				dbl_again = b
+				dbl_at = Time.get_ticks_msec()
 		"actions":
 			snap("actions_" + r.enc)
 			for b in list:
@@ -266,7 +331,8 @@ func _process(delta: float) -> bool:
 					check(drawn, "the scan cue “%s” is not drawn on its button" % b.cue[0])
 			if lose_enc == r.enc and phase == 0:
 				var b := {}
-				for key in ["act:coffee:-1", "act:scan:-1", "act:glint:1", "act:tape:0", "act:tape:1", "act:tape:2", "act:pin:1", "act:ship:-1"]:
+				for key in ["act:coffee:-1", "act:scan:-1", "act:glint:1", "act:tape:0", "act:tape:1", "act:tape:2", "act:pin:1", "act:ship:-1",
+						"act:stamp:-1", "act:verify:-1"]:
 					if b.is_empty():
 						b = find(list, key)
 				check(not b.is_empty(), "no wrong move to make")
@@ -416,7 +482,15 @@ func _card(title: String, list: Array) -> bool:
 				return false
 			phase = 1
 			want = "card:retry"
-		"INCIDENT 1", "INCIDENT 2", "FINAL INCIDENT":
+		"ALL CHECKS PASSED":
+			# Most runs ask Torque. Two take the bait, and must pay one point of chaos for it.
+			want = "card:ship" if mode in ["lose_green", "resume"] else "card:look"
+			shipped = want == "card:ship"
+			mess_before = ep.carry
+		"INCIDENT 1", "INCIDENT 2", "INCIDENT 3", "INCIDENT 4", "FINAL INCIDENT":
+			if title == "INCIDENT 2" and mess_before >= 0:
+				check(ep.carry == mess_before + int(shipped), "shipping on a green board cost %d chaos, asking Torque should cost none and shipping one" % (ep.carry - mess_before))
+				mess_before = -1
 			if lose_enc != "" and phase == 1:
 				check(ep.rules.enc == lose_enc and ep.rules.turns == 0 and ep.rules.chaos == start_chaos and ep.rules.context == 4,
 					"retry didn’t restart the incident clean (%s turn %d chaos %d, began with %d)" % [ep.rules.enc, ep.rules.turns, ep.rules.chaos, start_chaos])
@@ -439,7 +513,7 @@ func _leave(r: Rules) -> bool:
 	kept = r.to_dict()
 	phase = 1
 	plan_for = ""
-	print("leaving mid-outage on turn %d, Claude back in %d" % [r.turns, r.outage])
+	print("leaving %s on turn %d%s" % [r.enc, r.turns, (", Claude back in %d" % r.outage) if r.enc == "drift" else ", wave %d" % (r.wave + 1)])
 	Episode.boot = "title"
 	reload_current_scene()
 	cool = 20
@@ -448,17 +522,24 @@ func _leave(r: Rules) -> bool:
 func _wrap_up() -> void:
 	var said := "\n".join(heard.keys())
 	for need in ["WE COME IN PEACE", "It’s us.", "It’s what they keep saying is us", "off until payday", "It’s payday", "I sign last", "Apparently I have an upgrade",
-			"Awesome. Can it clean?", "All four of us", "Don’t.", "Working as intended."]:
+			"Awesome. Can it clean?", "All four of us", "Don’t.", "Working as intended.",
+			"ALL CHECKS PASSED. 0.0 seconds.", "Nothing passes in zero seconds", "They’re tickets. With legs.", "It has printed a roadmap.",
+			"Technically, it passed.", "So would a rock."]:
 		check(need in said or mode != "win", "never said: " + need)
-	for need in ["SLOP WARS", "INCIDENT 1", "INCIDENT 2", "FINAL INCIDENT", "SHIPPED", "EPISODE COMPLETE"]:
+	var cards := ["SLOP WARS", "INCIDENT 1", "ALL CHECKS PASSED", "INCIDENT 2", "INCIDENT 3", "INCIDENT 4", "FINAL INCIDENT", "SHIPPED", "EPISODE COMPLETE"]
+	for need in cards:
 		check(need in seen_cards, "never showed the card: " + need)
+	var shown := seen_cards.filter(func(c): return c in cards)
+	check(shown == cards or mode != "win", "the cards came up as %s" % str(shown))
+	check(waves_seen == {0: 2, 1: 3, 2: 4}, "the backlog came as %s, not three waves of two, three and four" % str(waves_seen))
+	check(ep.stats.done == ["patty", "green", "drift", "backlog", "scope"], "closed %s, not the five incidents in order" % str(ep.stats.done))
 	check(outage_turns == 3, "Claude was gone for %d turns, not three" % outage_turns)
 	check(cue_seen or mode != "win", "no job button ever showed what the scan found")
 	check(dbl_done or mode != "win", "the double tap was never tried")
 	check(ep.stage.qa_label.visible, "the QA label isn’t on the cabinet at the end")
 	check(ep.stage.chaos_shown == 0, "the mess wasn’t cleaned up")
 	var order := ""
-	for c in ["opening", "patty", "belch", "drift", "creep", "scope", "finish", "end"]:
+	for c in Episode.ORDER:
 		order += "  %s %.0fs" % [c, marks.get(c, -1.0)]
 	snap("end")
 	finish("\nchapters began at:" + order + "\nlines spoken: %d" % ep.hud.history.size())
