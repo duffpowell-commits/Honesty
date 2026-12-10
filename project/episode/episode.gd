@@ -20,7 +20,7 @@ const C := Rules.CLAUDE
 const ORDER := ["opening", "patty", "belch", "drift", "creep", "scope", "finish", "end"]
 const TITLES := {"patty": ["INCIDENT 1", "THE GRAY PATTIES"], "drift": ["INCIDENT 2", "DRIFT HYDRA"],
 	"scope": ["FINAL INCIDENT", "SCOPE CREEP"]}
-const OPENERS := {"patty": "Vig: Seven turns. Torque, start with the evidence.",
+const OPENERS := {"patty": "Vig: Eight turns. Torque, start with the evidence.",
 	"drift": "Vig: Ten turns. Right fox, right head. Then Torque signs.",
 	"scope": "Vig: Fourteen turns. Musts first. Everything else gets parked."}
 ## What a job looks like: the pose, the word when it lands, the word when it was the wrong call.
@@ -397,9 +397,19 @@ func battle(enc: String) -> bool:
 		await outage()
 	elif resumed and enc == "drift" and rules.fable and not "fable" in stats.seen:
 		await fable_returns()
+	var told := false
 	while not rules.over():
 		hud.hint = coach()
 		hud.refresh(rules)
+		# No line of play closes this any more: say so once, instead of letting the turns run out.
+		if not told and rules.hopeless():
+			told = true
+			var call: String = await card("OUT OF TURNS", "Torque has done the sums",
+				"There aren’t enough turns left to close this one.\nRetry the incident now, or play it out to the deadline.", [["retry", "Retry incident"], ["on", "Play it out"]], Hud.RED)
+			if call == "retry":
+				_save(false)
+				_reload("resume")
+				await never
 		hud.set_mode("foxes")
 		var pick: Array = await hud.picked
 		sfx("tap")
@@ -599,7 +609,7 @@ func play(events: Array, actor: int) -> void:
 		stage.acts[i].look_at(null)
 
 func lost() -> void:
-	await card("DEADLINE", rules.lose_line().get_slice("/", 1).strip_edges(),
+	await card("DEADLINE", rules.lose_line(),
 		"No hit points, remember. Only the clock.\nYou restart this incident with the mess you walked in with.", [["retry", "Retry incident"]], Hud.RED)
 	_save(false)
 	_reload("resume")
@@ -715,6 +725,7 @@ func outage() -> void:
 	await scene([
 		"Blitzo: Claude? …He’s buffering.",
 		"Torque: He’s not buffering. The studio budget just ran out. He’s off until payday.",
+		"Vig picks up the phone. Duff is the human. Duff has the card.",
 		"Vig: Duff. When is payday.",
 		"Duff: Three turns. Nobody panic. …Panic a little.",
 		"Blitzo: Found the bug! It’s money!",
@@ -827,9 +838,10 @@ func finish() -> void:
 	var done := 0
 	hud.line("Everyone in. One release, in the order that works.")
 	while done < 4:
-		var left := all.filter(func(o): return order.find(o[0]) >= done)
-		hud.ask(left)
-		var id: String = await choice(left.map(func(o): return o[0]))
+		# Four slots that never move: a fox who is in goes dark where it stands.
+		var slots := all.map(func(o): return [o[0], o[1], "Tap to commit" if order.find(o[0]) >= done else "In", o[3], order.find(o[0]) >= done])
+		hud.ask(slots)
+		var id: String = await choice(order.slice(done))
 		hud.set_mode("none")
 		if id != order[done]:           # out of turn: the fox says why, and the Creep takes the opening
 			match id:
@@ -910,7 +922,7 @@ func finish() -> void:
 	cinema(false)
 	carry = 0
 	dress("end")
-	await card("SHIPPED", "Three incidents closed", "Turns taken: %d\nWrong calls: %d\nHit points lost: none. There weren’t any." % [stats.turns,
+	await card("SHIPPED", "Three incidents closed", "Turns taken, retries included: %d\nWrong calls: %d\nHit points lost: none. There weren’t any." % [stats.turns,
 		stats.mistakes], [["on", "Continue"]], Hud.GREEN)
 
 # ---------------------------------------------------------------- beat 7: the label

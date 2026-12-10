@@ -17,7 +17,8 @@ const TORQUE := 2
 const CLAUDE := 3
 const COFFEE := 4
 const MAX_CONTEXT := 4
-const DEADLINES := {"patty": 7, "drift": 10, "scope": 14}
+const PAYDAY_CONTEXT := 2
+const DEADLINES := {"patty": 8, "drift": 10, "scope": 14}
 const SYNC_EVERY := 3      # every third point of chaos the mess calls a meeting: one Context gone
 const OUTAGE_TURNS := 3
 const REGROW_AFTER := 2    # turns an unverified fix lasts
@@ -147,6 +148,81 @@ func cues() -> Array:
 		"drift": return HEADS.map(func(h): return h.name + " needs " + h.needs)
 	return []
 
+## What the scan says about one job, for its button: [words, whether it is the right call].
+## Empty when nothing has been scanned or the scan has nothing to say about that job.
+func cue(fox: int, id: String, target: int) -> Array:
+	match enc:
+		"patty":
+			if scanned and id in ["glint", "sear"]:
+				var right: bool = target == (0 if id == "glint" else 1)
+				return ["Scan: this one" if right else "Scan: not this one", right]
+		"drift":
+			if scanned and id in ["pin", "stamp", "rewire"] and target >= 0:
+				var right: bool = HEADS[target].fox == fox
+				return ["Scan: yours" if right else "Scan: needs " + fox_name(HEADS[target].fox), right]
+		"scope":
+			var shown := visible_tray()
+			if id in ["build", "park"] and target >= 0 and target < shown.size() and shown[target] in known:
+				var must: bool = TICKETS[shown[target]].must
+				return ["MUST SHIP" if must else "NOBODY ASKED", must == (id == "build")]
+	return []
+
+## True when no line of play can still close this incident, so the game can say so instead of
+## letting the turns run out. Never true for a state that can still be won: a count of the
+## jobs left comes first, and an exact search only when three or fewer turns remain (it is
+## small then, and gives up in favour of "still possible" if it grows).
+func hopeless() -> bool:
+	if over():
+		return false
+	if _least_turns() > turns_left():
+		return true
+	if turns_left() > 3:
+		return false
+	var budget := [1500]
+	return not _can_win(to_dict(), {}, budget) and budget[0] > 0
+
+## The fewest turns any line needs from here: the jobs still to do, plus the coffee to pay for them.
+func _least_turns() -> int:
+	var jobs := 0
+	var wait := 0
+	match enc:
+		"patty":
+			jobs = int(not brief) + int(not made[0]) + int(not made[1]) + int(verified != [true, true])
+		"drift":
+			jobs = heads_in("drift") + int(heads_in("verified") < heads.size())
+			if outage > 0 and heads[1].state == "drift":
+				wait = outage + 2      # he has to come back, fix it, and have it verified
+		_:
+			jobs = int(musts_built() < MUSTS.size()) + 1
+	var have: int = context + (PAYDAY_CONTEXT if enc == "drift" and not fable else 0)
+	return maxi(wait, jobs + int(ceil(maxi(0, jobs - have) / 2.0)))
+
+func _can_win(from: Dictionary, seen: Dictionary, budget: Array) -> bool:
+	var r = get_script().new()
+	for fox in 5:
+		r.from_dict(from)
+		for a in r.actions(fox):
+			if not a.enabled:
+				continue
+			budget[0] -= 1
+			if budget[0] <= 0:
+				return true
+			r.from_dict(from)
+			r.act(fox, a.id, a.target)
+			if r.outcome == "won":
+				return true
+			if r.outcome != "":
+				continue
+			var d: Dictionary = r.to_dict()
+			d.erase("message")
+			var key := str(d)
+			if seen.has(key):
+				continue
+			seen[key] = true
+			if _can_win(r.to_dict(), seen, budget):
+				return true
+	return false
+
 ## Everything `fox` could do this turn: {id, target, label, cost, turn, enabled, note}. `cost` is
 ## Context, `turn` is whether it uses one of the deadline's turns; both are exactly what act() takes.
 func actions(fox: int) -> Array:
@@ -205,7 +281,7 @@ func _drift_actions(fox: int, out: Array) -> void:
 				out.append(_a("stamp", h, "Stamp the bug on " + HEADS[h].name, 1, true))
 			for h in heads.size():
 				if heads[h].state != "verified":
-					out.append(_a("tape", h, "Tape %s shut" % HEADS[h].name, 1, true, heads[h].tape == 0, "Taped"))
+					out.append(_a("tape", h, "Tape %s shut" % HEADS[h].name, 0, true, heads[h].tape == 0, "Taped"))
 		CLAUDE:
 			if outage > 0:
 				out.append(_a("rewire", -1, "Offline", 0, false, false, "Back in %d turn%s" % [outage, "" if outage == 1 else "s"]))
@@ -502,7 +578,7 @@ func _end_turn(events: Array) -> void:
 						_mess(1, events)
 	if outcome == "" and turns >= deadline():
 		outcome = "lost"
-		message = lose_line()
+		message = "DEADLINE. " + lose_line()
 	if outcome != "":
 		events.append({"t": outcome})
 
@@ -528,6 +604,7 @@ func _drift_clock(events: Array) -> void:
 		events.append({"t": "outage_tick", "left": outage})
 		if outage == 0:
 			fable = true
+			context = mini(MAX_CONTEXT, context + PAYDAY_CONTEXT)   # payday: he comes back with something to spend
 			events.append({"t": "fable_return"})
 	elif outage < 0 and turns >= 3:
 		outage = OUTAGE_TURNS
@@ -542,9 +619,9 @@ func win_line() -> String:
 
 func lose_line() -> String:
 	match enc:
-		"patty": return "DEADLINE   /   The proof sheet went out with %d of 2 cues verified." % quality()
-		"drift": return "DEADLINE   /   The drift shipped. The store page now shows three foxes nobody approved."
-		_: return "DEADLINE   /   The release slip is unsigned. The stapler has booked a retrospective."
+		"patty": return "The proof sheet went out with %d of 2 cues verified." % quality()
+		"drift": return "The drift shipped. The store page now shows three foxes nobody approved."
+		_: return "The release slip is unsigned. The stapler has booked a retrospective."
 
 const FIELDS := ["enc", "turns", "context", "chaos", "scanned", "outcome", "message", "mistakes", "brief", "made",
 	"verified", "heads", "outage", "fable", "tray", "deck", "built", "parked", "known", "freeze"]

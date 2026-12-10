@@ -15,6 +15,11 @@ const SPEED := 6.0
 var mode := "win"
 var shots := ""
 var finisher_teased := false
+var lose_enc := ""        # lose runs: the incident to run the clock out in
+var start_chaos := -1     # ...and the mess it began with
+var dbl := {}             # the state a double tap was made in, checked on the next look
+var dbl_done := false
+var cue_seen := false
 var ep: Node
 var started := false
 var cool := 0
@@ -44,6 +49,7 @@ func _initialize() -> void:
 	if args.size() > 1:
 		shots = args[1]
 		DirAccess.make_dir_recursive_absolute(shots)
+	lose_enc = {"lose": "patty", "lose_drift": "drift", "lose_scope": "scope"}.get(mode, "")
 	Episode.save_path = "user://episode_touch_%s.cfg" % mode
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Episode.save_path))
 	Engine.time_scale = SPEED
@@ -144,6 +150,11 @@ func _process(delta: float) -> bool:
 		return _menu_run()
 	var hud: Control = ep.hud
 	var list: Array = hud.buttons()
+	if not dbl.is_empty():
+		# The second tap of a double tap landed where a job button had just appeared. It must not count.
+		check(hud.mode == "actions" and r.turns == dbl.turns and r.context == dbl.context and r.scanned == dbl.scanned,
+			"a double tap on a fox went through to a job (mode %s, turn %d, Context %d)" % [hud.mode, r.turns, r.context])
+		dbl = {}
 	if not hud.card.is_empty():
 		var title: String = hud.card.title
 		if seen_cards.is_empty() or seen_cards[-1] != title:
@@ -179,9 +190,16 @@ func _process(delta: float) -> bool:
 				snap("scanned_" + r.enc)
 			if mode == "resume" and phase == 0 and r.enc == "drift" and r.outage == 2:
 				return _leave(r)
-			if mode == "lose" and phase == 0:
-				# Scan, then glint the wrong patty until the clock runs out (coffee when broke).
-				var fox := Rules.TORQUE if not r.scanned else (Rules.COFFEE if r.context == 0 else Rules.BLITZO)
+			if lose_enc == r.enc and phase == 0:
+				# Run the clock out: coffee whenever it is on offer, otherwise a job that wastes the turn.
+				if start_chaos < 0:
+					start_chaos = r.chaos
+				var fox: int = Rules.COFFEE
+				if r.enc == "patty" and not r.scanned:
+					fox = Rules.TORQUE
+				elif find(list, "fox%d" % Rules.COFFEE).is_empty():
+					var tape_open: bool = r.actions(Rules.BLITZO).any(func(a): return a.id == "tape" and a.enabled)
+					fox = {"patty": Rules.BLITZO, "drift": Rules.BLITZO if tape_open else Rules.VIG, "scope": Rules.TORQUE}[r.enc]
 				var b := find(list, "fox%d" % fox)
 				check(not b.is_empty(), "no button to waste a turn with")
 				if not b.is_empty():
@@ -211,12 +229,20 @@ func _process(delta: float) -> bool:
 			tap(b)
 			if step[0] == Rules.COFFEE:
 				_stepped(r, step)
+			elif not dbl_done and mode == "win":
+				dbl_done = true          # once: the same spot again at once, as a thumb does
+				dbl = {"turns": r.turns, "context": r.context, "scanned": r.scanned}
+				tap(b)
+				taps -= 1
 		"actions":
 			snap("actions_" + r.enc)
-			if mode == "lose" and phase == 0:
-				var b := find(list, "act:scan:-1")
-				if b.is_empty():
-					b = find(list, "act:glint:1")
+			if not cue_seen:
+				cue_seen = list.any(func(b): return not b.cue.is_empty())
+			if lose_enc == r.enc and phase == 0:
+				var b := {}
+				for key in ["act:scan:-1", "act:glint:1", "act:tape:0", "act:tape:1", "act:tape:2", "act:pin:1", "act:ship:-1"]:
+					if b.is_empty():
+						b = find(list, key)
 				check(not b.is_empty(), "no wrong move to make")
 				if b.is_empty():
 					finish()
@@ -349,16 +375,25 @@ func _card(title: String, list: Array) -> bool:
 				check(not find(list, want).is_empty(), "no Continue on the title after leaving mid-game")
 			else:
 				want = "card:new"
+		"OUT OF TURNS":
+			check(lose_enc != "", "told the incident was hopeless on the best line of play")
+			if mode == "lose_scope":      # this run takes the offer; the others play it out to the deadline
+				phase = 1
+				want = "card:retry"
+			else:
+				want = "card:on"
 		"DEADLINE":
-			check(mode == "lose", "lost on the best line of play")
-			if mode != "lose":
+			check(lose_enc != "", "lost on the best line of play")
+			check("OUT OF TURNS" in seen_cards, "the deadline arrived without the game saying it was out of reach")
+			if lose_enc == "":
 				finish()
 				return false
 			phase = 1
 			want = "card:retry"
-		"INCIDENT 1":
-			if mode == "lose" and phase == 1:
-				check(ep.rules.turns == 0 and ep.rules.chaos == 1 and ep.rules.context == 4, "retry didn’t restart the incident clean")
+		"INCIDENT 1", "INCIDENT 2", "FINAL INCIDENT":
+			if lose_enc != "" and phase == 1:
+				check(ep.rules.enc == lose_enc and ep.rules.turns == 0 and ep.rules.chaos == start_chaos and ep.rules.context == 4,
+					"retry didn’t restart the incident clean (%s turn %d chaos %d, began with %d)" % [ep.rules.enc, ep.rules.turns, ep.rules.chaos, start_chaos])
 				finish()
 				return false
 			want = "card:go"
@@ -391,7 +426,9 @@ func _wrap_up() -> void:
 		check(need in said or mode != "win", "never said: " + need)
 	for need in ["SLOP WARS", "INCIDENT 1", "INCIDENT 2", "FINAL INCIDENT", "SHIPPED", "EPISODE COMPLETE"]:
 		check(need in seen_cards, "never showed the card: " + need)
-	check(outage_turns == Rules.OUTAGE_TURNS, "Claude was gone for %d turns, not three" % outage_turns)
+	check(outage_turns == 3, "Claude was gone for %d turns, not three" % outage_turns)
+	check(cue_seen or mode != "win", "no job button ever showed what the scan found")
+	check(dbl_done or mode != "win", "the double tap was never tried")
 	check(ep.stage.qa_label.visible, "the QA label isn’t on the cabinet at the end")
 	check(ep.stage.chaos_shown == 0, "the mess wasn’t cleaned up")
 	var order := ""

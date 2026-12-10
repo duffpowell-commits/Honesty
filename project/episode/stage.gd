@@ -428,9 +428,6 @@ func sync_hydra(heads: Array, scanned: bool, emerged := true, fable := false) ->
 			neck.minis[k].visible = k < neck.splits and st != "verified"
 		neck.note.text = "FIXED?  NOT VERIFIED" if st == "fixed" else ""
 		neck.note.modulate = Color("#ffe2a3")
-		if st == "drift" and scanned:
-			neck.note.text = "NEEDS " + ["VIG", "FABLE" if fable else "CLAUDE", "BLITZO"][h]
-			neck.note.modulate = Color("#abe5cf")
 		drawer_goal[2 - h] = 0.0 if neck.goal == 0.0 else 1.0
 		if reduced:
 			neck.out = neck.goal

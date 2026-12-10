@@ -11,7 +11,7 @@ judge() {  # name, log, pass-line
 }
 godot --headless --path . --script res://tests/episode_rules_tests.gd > "$out/rules.log" 2>&1
 judge "rules" "$out/rules.log" "EPISODE RULES PASS"
-for spec in ${EPISODE_RUNS:-win:844x390 lose:844x390 resume:844x390 menu:844x390 win:390x844}; do
+for spec in ${EPISODE_RUNS:-win:844x390 lose:844x390 lose_drift:844x390 lose_scope:844x390 resume:844x390 menu:844x390 win:390x844 lose:390x844}; do
 	mode="${spec%%:*}"; size="${spec##*:}"
 	timeout 600 xvfb-run -a godot --path . --rendering-driver opengl3 --resolution "$size" \
 		--script res://tests/episode_touch_run.gd -- "$mode" > "$out/$mode-$size.log" 2>&1

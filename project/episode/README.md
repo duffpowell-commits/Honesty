@@ -9,7 +9,7 @@ cabinet, three incidents, no hit points. This folder is the whole episode; the e
 | Beat | What happens | Where |
 | --- | --- | --- |
 | 1 | The printer prints "WE COME IN PEACE. (PROBABLY.)" and the cabinet blows open | `episode.gd` `opening()` |
-| 2 | The gray patties: scan, brief, glint, sear, verify. Seven turns | `rules.gd` "patty" |
+| 2 | The gray patties: scan, brief, glint, sear, verify. Eight turns | `rules.gd` "patty" |
 | 3 | The rejected-assets drawer produces the Drift Hydra. "It's us." | `belch()` |
 | 4 | The studio budget runs out; Claude goes gray for three turns, until payday | `outage()`, `rules.gd` `_drift_clock` |
 | 5 | He comes back as Fable. "Apparently I have an upgrade." | `fable_returns()` |
@@ -19,13 +19,15 @@ cabinet, three incidents, no hit points. This folder is the whole episode; the e
 ## The rules, in one paragraph
 
 The team shares four **Context**. A job costs what its button says, and most jobs end the turn.
-Each incident has a turn **deadline** (7, 10 and 14); missing it is the only way to lose, and you
-retry that incident from its start. Every wrong call adds a point of **chaos**, which stays on the
+Each incident has a turn **deadline** (8, 10 and 14); missing it is the only way to lose, and you
+retry that incident from its start. When no line of play can still make the deadline the game
+says so once and offers the retry there and then. Every wrong call adds a point of **chaos**, which stays on the
 floor for the rest of the episode; every third point calls a "mess sync" that costs one Context.
-Torque's **Scan** never costs a turn, and what it finds is written on the thing itself: on the
-patties' cards, on the Hydra's heads, and on every Scope Creep ticket from then on, including the
-ones that print later. A plain fix on a Hydra head wears off if Torque does not verify it in time;
-Fable's diagnostic sweep fixes a head so that it holds. Claude's outage counts only actions that
+Torque's **Scan** never costs a turn, and what it finds stays on screen: in the brief, and as a
+green or red line on every job button it has something to say about ("Scan: yours", "Scan: needs
+Vig", "MUST SHIP", "NOBODY ASKED"), including Scope Creep tickets that print later. A plain fix on a Hydra head wears off if Torque does not verify it in time;
+Fable's diagnostic sweep fixes a head so that it holds, and payday brings two Context back with
+him. Blitzo's tape costs a turn but no Context. Claude's outage counts only actions that
 take a turn, so scanning, a Verify with nothing to verify against, the menu, and closing the game
 do not run it down.
 
@@ -50,8 +52,8 @@ From `project/`:
 tools/episode_checks.sh
 ```
 
-It runs the rules tests headless, then five touch runs (`win`, `lose`, `resume` and `menu` at
-844x390, `win` at 390x844), and ends with `EPISODE CHECKS PASS` or `EPISODE CHECKS FAIL`. A run
+It runs the rules tests headless, then eight touch runs (`win`, `lose`, `lose_drift`, `lose_scope`,
+`resume` and `menu` at 844x390; `win` and `lose` at 390x844), and ends with `EPISODE CHECKS PASS` or `EPISODE CHECKS FAIL`. A run
 counts only if it prints its own PASS line and the engine logged no script error on the way.
 Set `EPISODE_LOGS` to keep the logs, `EPISODE_RUNS` to choose runs. One run on its own:
 
@@ -61,7 +63,9 @@ xvfb-run -a godot --path . --rendering-driver opengl3 --resolution 844x390 --scr
 
 The touch runs tap the real buttons where they are on screen and use their own save file. `win`
 plays the shortest winning line; it measures animation time only, not a person reading. `menu`
-leaves for the title screen in the middle of a timed pause and restarts an incident. Every frame,
+leaves for the title screen in the middle of a timed pause and restarts an incident. The lose runs
+run the clock out in one incident each and retry it; `lose_scope` takes the "retry now" offer
+instead. `win` also taps a fox twice in a row once, and the second tap must not start a job. Every frame,
 all runs check that button titles fit their buttons and that no text is taller than its box.
 
 ## Where everything on screen comes from (for the jam logbook)
@@ -86,7 +90,11 @@ Engine: Godot 4.7.2, Compatibility renderer, GDScript only.
 - Whether the cast models may be distributed publicly was still an open question in the earlier
   disclosure (`/prior-build-disclosure.md`); this episode does not change that.
 - No independent playtest has passed this episode yet. The builder's runs are not that.
-- The four-fox finisher has one right order (close, find, fix, prove) and a fox who is tapped out
-  of turn says why. It cannot be failed, only fumbled.
-- The turn counts on the SHIPPED card include attempts that were abandoned and retried.
+- The four-fox finisher has one right order (close, find, fix, prove) in four slots that do not
+  move, and a fox who is tapped out of turn says why. It cannot be failed, only fumbled, and
+  nothing from the three incidents feeds into it.
+- The exact "can this still be won" search is too slow to run every turn, so before the last three
+  turns the game only catches dead ends it can count (more jobs left than turns). Some hopeless
+  positions are therefore announced late.
+- The turn count on the SHIPPED card includes retried attempts, and says so.
 - Not checked on a real phone, and the sound has not been judged by ear.

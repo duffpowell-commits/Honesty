@@ -23,12 +23,12 @@ func fresh(enc: String, fable := false) -> Rules:
 	r.start(enc, 0, fable)
 	return r
 
-## Four turns that leave Button Drift alone: tape another head, coffee, tape, coffee. Returns turns passed.
+## Four turns that leave Button Drift alone: fix another head, coffee, fix a third, coffee. Returns turns passed.
 func burn(r: Rules) -> int:
 	var before := r.turns
-	r.act(B, "tape", 2)
+	r.act(V, "pin", 0)        # the right fox on another head: a turn, and nothing done to head 1
 	r.act(K, "coffee")
-	r.act(B, "tape", 0)
+	r.act(B, "stamp", 2)
 	r.act(K, "coffee")
 	return r.turns - before
 
@@ -76,8 +76,8 @@ func patty() -> void:
 		guard += 1
 		if r.act(B, "glint", 1).is_empty() and r.act(C, "sear", 0).is_empty():
 			r.act(K, "coffee")
-	check(r.outcome == "lost" and r.turns == 7 and "DEADLINE" in r.message,
-		"patty: wrong choices all the way run out the seven turns: game over on turn %d" % r.turns)
+	check(r.outcome == "lost" and r.turns == Rules.DEADLINES.patty and "DEADLINE" in r.message,
+		"patty: wrong choices all the way run out the turns: game over on turn %d" % r.turns)
 	check(r.act(V, "brief").is_empty() and r.find_action(V, "brief").note == "Closed", "patty: nothing acts after the deadline")
 	var best := solve("patty")
 	check(best == 5, "patty: fastest possible win is 5 turns (found %d)" % best)
@@ -102,8 +102,8 @@ func drift() -> void:
 	ev = r.act(T, "verify")
 	check(r.heads[0].state == "verified" and has(ev, "fable_return") and r.outage == 0 and r.fable,
 		"drift: after the third real turn Claude is back as Fable")
-	check(r.claude_name() == "Fable" and r.find_action(C, "sweep").enabled == false and r.find_action(C, "sweep").note == "Need 2 Context",
-		"drift: Fable's sweep is on the menu at 2 Context (he has %d)" % r.context)
+	check(r.claude_name() == "Fable" and r.context == 1 + Rules.PAYDAY_CONTEXT and r.find_action(C, "sweep").enabled,
+		"drift: payday brings Context with it, so Fable can afford his own sweep (Context %d)" % r.context)
 	r.act(K, "coffee")
 	ev = r.act(C, "rewire", 1)
 	check(r.heads[1].state == "fixed" and r.outcome == "", "drift: Fable rewires the buttons; it is not a win until Torque checks it")
@@ -187,6 +187,63 @@ func scope() -> void:
 	burn(r)
 	check(r.heads[1].state == "drift", "drift: ...while a plain rewire still wears off")
 	check(solve("scope", false) > 0, "scope: still winnable without Fable's sweep (the team, not the upgrade)")
+	cues_and_dead_ends()
+
+## What the scan puts on the buttons, and the game knowing when an incident can no longer be closed.
+func cues_and_dead_ends() -> void:
+	var r := fresh("patty")
+	check(r.cue(B, "glint", 0).is_empty(), "cue: nothing on the buttons before a scan")
+	r.act(T, "scan")
+	check(r.cue(B, "glint", 0) == ["Scan: this one", true] and r.cue(B, "glint", 1)[1] == false and r.cue(C, "sear", 1)[1] == true,
+		"cue: after the scan each patty job says whether it is the right patty")
+	r = fresh("drift")
+	r.act(T, "scan")
+	check(r.cue(V, "pin", 0) == ["Scan: yours", true] and r.cue(V, "pin", 2) == ["Scan: needs Blitzo", false],
+		"cue: after the scan each head job names the fox it needs (%s)" % str(r.cue(V, "pin", 2)))
+	r = fresh("scope", true)
+	check(r.cue(C, "build", 0).is_empty(), "cue: an untagged ticket says nothing")
+	r.act(T, "scan")
+	var must_at := -1
+	var extra_at := -1
+	for i in r.visible_tray().size():
+		if Rules.TICKETS[r.visible_tray()[i]].must:
+			must_at = i
+		else:
+			extra_at = i
+	check(must_at >= 0 and r.cue(C, "build", must_at) == ["MUST SHIP", true] and r.cue(V, "park", must_at) == ["MUST SHIP", false],
+		"cue: a tagged must-ship ticket is right to build and wrong to park")
+	check(extra_at < 0 or r.cue(V, "park", extra_at) == ["NOBODY ASKED", true], "cue: a tagged extra is right to park")
+	# Dead ends: never called on a fresh incident, called once the jobs left outnumber the turns.
+	for enc in ["patty", "drift", "scope"]:
+		r = fresh(enc, enc == "scope")
+		check(not r.hopeless(), "dead end: a fresh %s incident is not called hopeless" % enc)
+	r = fresh("patty")
+	r.act(T, "scan")
+	r.turns = Rules.DEADLINES.patty - 3          # four jobs left, three turns
+	check(r.hopeless(), "dead end: four patty jobs and three turns is called")
+	r.turns = Rules.DEADLINES.patty - 4
+	check(not r.hopeless(), "dead end: four patty jobs and four turns is not")
+	# Agreement with the full search: wherever the game says hopeless, no line wins.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	var called := 0
+	var wrong := 0
+	for enc in ["patty", "drift"]:
+		for game in 60:
+			r = fresh(enc)
+			while not r.over():
+				var menu: Array = []
+				for fox in 5:
+					for a in r.actions(fox):
+						if a.enabled:
+							menu.append([fox, a])
+				var pick: Array = menu[rng.randi() % menu.size()]
+				r.act(pick[0], pick[1].id, pick[1].target)
+				if not r.over() and r.hopeless() and r.turns_left() <= 4:
+					called += 1
+					if solve_from(r) > 0:
+						wrong += 1
+	check(called > 0 and wrong == 0, "dead end: %d states called hopeless in random play, %d of them still winnable" % [called, wrong])
 
 ## Every enabled action takes exactly the Context and turn its button says (plus a meeting the
 ## mess calls, which the events name).
@@ -217,7 +274,9 @@ func costs_are_true() -> void:
 			acts += 1
 			var drains := ev.filter(func(e): return e.t == "mess_sync" or e.t == "sync").size()
 			var want: int = c0 - a.cost + a.get("gain", 0)
-			if ev.is_empty() or r.turns - t0 != int(a.turn) or r.context != maxi(0, want - drains) and r.context != maxi(0, want) - drains:
+			var pay: int = Rules.PAYDAY_CONTEXT if has(ev, "fable_return") else 0
+			var ends: Array = [mini(Rules.MAX_CONTEXT, maxi(0, want - drains) + pay), maxi(0, mini(Rules.MAX_CONTEXT, want + pay) - drains)]
+			if ev.is_empty() or r.turns - t0 != int(a.turn) or not r.context in ends:
 				wrong += 1
 		if not r.over():
 			wrong += 1
@@ -250,7 +309,9 @@ func key(r: Rules) -> String:
 
 ## Fewest turns to win from a fresh start (breadth first over every enabled action), or -1.
 func solve(enc: String, sweep := true) -> int:
-	var first := fresh(enc, enc == "scope")
+	return solve_from(fresh(enc, enc == "scope"), sweep)
+
+func solve_from(first: Rules, sweep := true) -> int:
 	var frontier: Array = [first.to_dict()]
 	var seen := {key(first): true}
 	var r := Rules.new()
