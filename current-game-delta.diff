@@ -1,0 +1,27 @@
+--- ../finale-label/project/desk.gd	2026-12-07 08:14:05.545874479 +0000
++++ project/desk.gd	2026-12-07 13:40:41.843247064 +0000
+@@ -264,7 +264,14 @@
+ 				2:
+ 					delivered = restored and requests == 0
+ 					pass_beat = delivered
+-					message = "Torque checks the credits and signs the release slip." if delivered else "Torque returns the slip. Restore the credits and clear both extras first."
++					if delivered:
++						message = "Torque checks the credits and signs the release slip."
++					elif restored:
++						message = "Torque: “Credits check out. Clear the inbox, then bring the slip back.”"
++					elif requests == 0:
++						message = "Torque: “Inbox is clear. Have Claude restore the credits, then bring the slip back.”"
++					else:
++						message = "Torque: “Two things before I sign. Restore the credits and clear the inbox.”"
+ 				3:
+ 					restored = true
+ 					message = "Claude: “One missing line.” He puts the name back. “The stapler can apply in writing.”"
+@@ -274,7 +281,7 @@
+ func refresh_finale() -> void:
+ 	phase_label.text = "RELEASE DESK   /   FINAL TICKET"
+ 	title_label.text = "Scope Creep"
+-	objective.text = "Ship the credits fix in five turns. Park extras one at a time or spend two Focus to bundle them."
++	objective.text = "Five turns. Restore the credits and clear the inbox, then have Torque verify and ship."
+ 	meter.text = "Focus %d/4     Turns left %d" % [focus,5-turns]
+ 	var queue := ["Clear","Multiplayer stapler","Multiplayer stapler + stapler matchmaking"]
+ 	docket.text = "INBOX   %s\nCREDITS   %s" % [queue[requests],"Ready for proof" if restored else "Missing"]

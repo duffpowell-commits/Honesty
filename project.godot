@@ -1,9 +1,0 @@
-config_version=5
-[application]
-config/name="Engine comparison fixture"
-run/main_scene="res://fixture.tscn"
-[display]
-window/size/viewport_width=360
-window/size/viewport_height=640
-[rendering]
-renderer/rendering_method="gl_compatibility"
