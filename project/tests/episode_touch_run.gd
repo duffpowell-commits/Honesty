@@ -19,7 +19,9 @@ var lose_enc := ""        # lose runs: the incident to run the clock out in
 var start_chaos := -1     # ...and the mess it began with
 var dbl := {}             # the state a double tap was made in, checked on the next look
 var dbl_done := false
+var dbl_again := {}         # the button to tap a second time, next frame
 var cue_seen := false
+var boom_frames := 0
 var ep: Node
 var started := false
 var cool := 0
@@ -143,8 +145,15 @@ func _process(delta: float) -> bool:
 	if OS.has_environment("TOUCH_DEBUG") and frames % 150 == 0:
 		print("[%d] %s mode=%s waiting=%s skipping=%s words=%s taps=%d" % [frames, ep.chapter, ep.hud.mode, ep.hud.waiting, ep.skipping, ep.hud.words.left(40), taps])
 	_fit_check()
+	if not dbl_again.is_empty():
+		tap(dbl_again)           # lands where a job button has just appeared
+		taps -= 1
+		dbl_again = {}
+		return false
 	if cool > 0:
 		cool -= 1
+		return false
+	if ep.hud._held():           # like a person, wait for the bar to settle before the next tap
 		return false
 	if mode == "menu":
 		return _menu_run()
@@ -169,6 +178,10 @@ func _process(delta: float) -> bool:
 			snap("outage_scene")
 		if ep.stage.fable_kit.gear[0].visible and r.enc == "drift":
 			snap("fable_scene")
+		if ep.chapter == "opening" and not ep.stage.bursts.is_empty():
+			boom_frames += 1
+			if boom_frames == 2:
+				snap("boom")
 		if ep.chapter == "belch" and ep.stage.hydra.visible:
 			snap("hydra_scene")
 		if ep.chapter == "end":
@@ -229,15 +242,16 @@ func _process(delta: float) -> bool:
 			tap(b)
 			if step[0] == Rules.COFFEE:
 				_stepped(r, step)
-			elif not dbl_done and mode == "win":
-				dbl_done = true          # once: the same spot again at once, as a thumb does
+			elif not dbl_done and mode == "win" and step[0] == Rules.VIG:
+				# Once, on Vig: in landscape his first job appears exactly where his own button was.
+				dbl_done = true          # the same spot again on the next frame, as a thumb does
 				dbl = {"turns": r.turns, "context": r.context, "scanned": r.scanned}
-				tap(b)
-				taps -= 1
+				dbl_again = b
 		"actions":
 			snap("actions_" + r.enc)
-			if not cue_seen:
-				cue_seen = list.any(func(b): return not b.cue.is_empty())
+			if list.any(func(b): return not b.cue.is_empty()):
+				cue_seen = true
+				snap("cues_" + r.enc)
 			if lose_enc == r.enc and phase == 0:
 				var b := {}
 				for key in ["act:scan:-1", "act:glint:1", "act:tape:0", "act:tape:1", "act:tape:2", "act:pin:1", "act:ship:-1"]:

@@ -68,7 +68,7 @@ func refresh(r: Rules) -> void:
 
 ## A second tap that lands just after the bar was rebuilt was aimed at the old bar. Drop it.
 func _hold() -> void:
-	hold_until = Time.get_ticks_msec() + int(HOLD_MS / maxf(1.0, Engine.time_scale))
+	hold_until = Time.get_ticks_msec() + int(HOLD_MS)     # real time: a thumb does not speed up
 
 func _held() -> bool:
 	return Time.get_ticks_msec() < hold_until

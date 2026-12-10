@@ -649,11 +649,80 @@ func burst(big := false, from = null) -> void:
 	ramp.set_color(1, Color("#f2dfb5"))
 	p.color_initial_ramp = ramp
 	p.emitting = true
+	_keep(p)
+	if big:
+		_debris(p.position)
+
+func _keep(p: CPUParticles3D) -> void:
 	bursts.append(p)
 	get_tree().create_timer(p.lifetime + 0.5).timeout.connect(func():
 		if is_instance_valid(p):
 			bursts.erase(p)
 			p.queue_free())
+
+## The dark half of a big blast, so it reads against a cream wall: drawer splinters, and smoke.
+func _debris(from: Vector3) -> void:
+	var bits := CPUParticles3D.new()
+	add_child(bits)
+	bits.position = from
+	var cube := BoxMesh.new()
+	cube.size = Vector3(0.13, 0.05, 0.09)
+	bits.mesh = cube
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.vertex_color_use_as_albedo = true
+	bits.material_override = m
+	bits.amount = 46
+	bits.lifetime = 2.2
+	bits.one_shot = true
+	bits.explosiveness = 0.95
+	bits.direction = Vector3(-1, 1.1, 0)
+	bits.spread = 60.0
+	bits.initial_velocity_min = 3.0
+	bits.initial_velocity_max = 8.5
+	bits.gravity = Vector3(0, -7.5, 0)
+	bits.angular_velocity_min = -500.0
+	bits.angular_velocity_max = 500.0
+	bits.angle_max = 360.0
+	var tones := Gradient.new()
+	tones.set_color(0, Color("#3a2a33"))
+	tones.set_color(1, Color("#b0452f"))
+	bits.color_initial_ramp = tones
+	bits.emitting = true
+	_keep(bits)
+	var smoke := CPUParticles3D.new()
+	add_child(smoke)
+	smoke.position = from
+	var ball := SphereMesh.new()
+	ball.radius = 0.32
+	ball.height = 0.64
+	ball.radial_segments = 10
+	ball.rings = 5
+	smoke.mesh = ball
+	var sm := StandardMaterial3D.new()
+	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	sm.vertex_color_use_as_albedo = true
+	smoke.material_override = sm
+	smoke.amount = 16
+	smoke.lifetime = 1.7
+	smoke.one_shot = true
+	smoke.explosiveness = 0.85
+	smoke.direction = Vector3(-0.6, 1, 0)
+	smoke.spread = 70.0
+	smoke.initial_velocity_min = 0.8
+	smoke.initial_velocity_max = 2.6
+	smoke.gravity = Vector3(0, 0.9, 0)
+	smoke.damping_min = 1.2
+	smoke.damping_max = 2.0
+	smoke.scale_amount_min = 0.7
+	smoke.scale_amount_max = 1.7
+	var fade := Gradient.new()
+	fade.set_color(0, Color(0.16, 0.12, 0.15, 0.9))
+	fade.set_color(1, Color(0.3, 0.26, 0.28, 0.0))
+	smoke.color_ramp = fade
+	smoke.emitting = true
+	_keep(smoke)
 
 ## A word that pops over a point and fades: STAMP, REJECTED, PROOF OK.
 func pop_word(words: String, at: Vector3, color: Color, px := 56) -> void:
