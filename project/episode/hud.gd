@@ -101,6 +101,8 @@ func clear_line() -> void:
 
 func show_card(data: Dictionary) -> void:
 	card = data
+	for c in fx.get_children():
+		c.queue_free()
 	redraw()
 
 func hide_card() -> void:
@@ -343,6 +345,8 @@ func _bar_items() -> Array:
 		"actions":
 			for a in rules.actions(open_fox):
 				var cost := "Free" if a.cost == 0 else "%d Context" % a.cost
+				if a.has("gain"):
+					cost = "+%d Context" % a.gain
 				var sub: String = (cost + (" · 1 turn" if a.turn else " · no turn")) if a.enabled else a.note
 				out.append([a.label, sub, open_fox, a.enabled, _pick.bind(open_fox, a.id, a.target), "act:%s:%d" % [a.id, a.target],
 					rules.cue(open_fox, a.id, a.target) if a.enabled else []])
@@ -368,9 +372,6 @@ func _bar(list: Array, r: Rect2, columns: int) -> void:
 
 func _open(fox: int) -> void:
 	if _held():
-		return
-	if fox == Rules.COFFEE:
-		_pick(Rules.COFFEE, "coffee", -1)
 		return
 	open_fox = fox
 	mode = "actions"
@@ -574,7 +575,7 @@ func _button(r: Rect2, title: String, sub: String, tint_i: int, enabled: bool, a
 	var area := Vector2(r.size.x - (18 if two else 12) * k, r.size.y * (0.46 if three else (0.6 if two else 1.0)) - 3 * k)
 	# The biggest size at which the whole title fits its space, on one line or wrapped.
 	var px := 15
-	while px > 9 and _lines(title, area.x, px) * _px(px) * 1.25 > area.y:
+	while px > 8 and _lines(title, area.x, px) * _px(px) * 1.25 > area.y:
 		px -= 1
 	var t := _text(title, Rect2(r.position + Vector2((12 if two else 8) * k, 3 * k), area), px, CREAM if enabled else DIM, Kit.UI_FONT)
 	t.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -586,7 +587,7 @@ func _button(r: Rect2, title: String, sub: String, tint_i: int, enabled: bool, a
 		_text(sub, Rect2(r.position + Vector2(12 * k, r.size.y * (0.46 if three else 0.62)), Vector2(r.size.x - 16 * k, r.size.y * (0.26 if three else 0.36))), 10,
 			(GOLD if enabled else RED), Kit.MONO_FONT).clip_text = true
 		if three:
-			_text(cue[0], Rect2(r.position + Vector2(12 * k, r.size.y * 0.71), Vector2(r.size.x - 16 * k, r.size.y * 0.27)), 10,
+			_text(cue[0], Rect2(r.position + Vector2(12 * k, r.size.y - 18 * k), Vector2(r.size.x - 16 * k, 15 * k)), 10,
 				(GREEN if cue[1] else RED), Kit.MONO_FONT).clip_text = true
 	return b
 

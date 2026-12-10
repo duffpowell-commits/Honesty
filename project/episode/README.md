@@ -19,6 +19,7 @@ cabinet, three incidents, no hit points. This folder is the whole episode; the e
 ## The rules, in one paragraph
 
 The team shares four **Context**. A job costs what its button says, and most jobs end the turn.
+Every job is two taps (who, then what), Coffee included, so one stray tap never spends a turn.
 Each incident has a turn **deadline** (8, 10 and 14); missing it is the only way to lose, and you
 retry that incident from its start. When no line of play can still make the deadline the game
 says so once and offers the retry there and then. Every wrong call adds a point of **chaos**, which stays on the
@@ -86,15 +87,28 @@ Engine: Godot 4.7.2, Compatibility renderer, GDScript only.
 
 ## Known gaps
 
-- Play length has only been estimated, not timed with a person.
+Three independent reviews (fresh reviewers, not the builder) scored this episode about 6.5, 7 and
+7.3 out of 10 against a gate of 8.5. None found a blocker in the last two. What keeps it under:
+
+- **Length.** About 9 to 13 minutes in all for a first play, 5 to 7 of them inside the three
+  incidents. The brief asks 20 to 30 and 10 to 15. Estimated, not timed with a person.
+- **Depth.** After a scan, tapping the green option wins most games. Root cause decides Scope
+  Creep; Fable's sweep and Vig's freeze are in no shortest line; the coach names the move.
+- **Touch.** Jobs appear where the fox buttons were. A second tap within 220 ms is ignored, and
+  Coffee is two taps, but a slow double tap (about 300 ms) on a fox still lands on a job.
+- **Dead ends.** The exact "can this still be won" search is too slow to run every turn, so before
+  the last three turns the game only catches dead ends it can count. In Scope Creep a hopeless
+  position is usually announced only at three turns left.
+- **Staging.** The battle line-up is bunched; portrait shows the stage in the top third of the
+  screen; the outage close-up hides Claude's face behind his arm.
+- **Finisher.** One right order (close, find, fix, prove) in four fixed slots; a fox tapped out of
+  turn says why. Nothing from the incidents feeds into it and it cannot fail.
+- The turn count on the SHIPPED card includes retried attempts, and says so.
+- "Larger text" can still overflow the two longest Scope Creep ticket titles (not re-checked).
+- `project.godot` still carries the prototype's name ("The Slop Wars - Proof Kitchen", which is
+  also the web page title) and its portrait orientation lock. Both were left alone: the name is
+  what the save folder is derived from.
+- Not checked on a real phone, and the sound has not been judged by ear.
 - Whether the cast models may be distributed publicly was still an open question in the earlier
   disclosure (`/prior-build-disclosure.md`); this episode does not change that.
-- No independent playtest has passed this episode yet. The builder's runs are not that.
-- The four-fox finisher has one right order (close, find, fix, prove) in four slots that do not
-  move, and a fox who is tapped out of turn says why. It cannot be failed, only fumbled, and
-  nothing from the three incidents feeds into it.
-- The exact "can this still be won" search is too slow to run every turn, so before the last three
-  turns the game only catches dead ends it can count (more jobs left than turns). Some hopeless
-  positions are therefore announced late.
-- The turn count on the SHIPPED card includes retried attempts, and says so.
-- Not checked on a real phone, and the sound has not been judged by ear.
+- No independent playtest by a person has passed this episode yet. The builder's runs are not that.

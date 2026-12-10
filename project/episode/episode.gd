@@ -397,13 +397,13 @@ func battle(enc: String) -> bool:
 		await outage()
 	elif resumed and enc == "drift" and rules.fable and not "fable" in stats.seen:
 		await fable_returns()
-	var told := false
 	while not rules.over():
 		hud.hint = coach()
 		hud.refresh(rules)
 		# No line of play closes this any more: say so once, instead of letting the turns run out.
-		if not told and rules.hopeless():
-			told = true
+		if not "told" in stats.seen and rules.hopeless():
+			stats.seen.append("told")      # once an attempt, and it stays said across a reload
+			_save()
 			var call: String = await card("OUT OF TURNS", "Torque has done the sums",
 				"There aren’t enough turns left to close this one.\nRetry the incident now, or play it out to the deadline.", [["retry", "Retry incident"], ["on", "Play it out"]], Hud.RED)
 			if call == "retry":
@@ -825,6 +825,7 @@ func finish() -> void:
 	done_rules.tray = []
 	done_rules.deck = []
 	stage.sync_creep(done_rules)
+	hud.rules = done_rules          # so Fable's slot keeps his colour after a reload
 	stage.creep_goal = 1.0
 	stage.cut("finale")
 	await say("Torque: Credits, buttons, labels. Tray’s clear. I’ll sign.")

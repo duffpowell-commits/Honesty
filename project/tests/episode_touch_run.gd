@@ -120,6 +120,7 @@ func solve(from: Rules) -> Array:
 func finish(extra := "") -> void:
 	var lines: int = ep.hud.history.size() if is_instance_valid(ep) else 0
 	print("taps %d, smallest target %.0f px, simulated %.0f s%s" % [taps, small, sim, extra])
+	check(seen_cards.count("OUT OF TURNS") <= 1, "OUT OF TURNS was shown %d times in one attempt" % seen_cards.count("OUT OF TURNS"))
 	print("EPISODE TOUCH PASS (%s, %dx%d)" % [mode, root.size.x, root.size.y] if fails.is_empty() else "EPISODE TOUCH FAIL: " + "; ".join(fails))
 	quit(0 if fails.is_empty() else 1)
 
@@ -208,7 +209,13 @@ func _process(delta: float) -> bool:
 				if start_chaos < 0:
 					start_chaos = r.chaos
 				var fox: int = Rules.COFFEE
-				if r.enc == "patty" and not r.scanned:
+				if r.enc == "drift" and r.scanned:
+					var said := false
+					for c in hud.box.get_children():
+						if c is Label and c.text.begins_with("Scan: Logo needs Vig"):
+							said = true
+					check(said, "after the scan the brief doesn’t say which fox each head needs")
+				if not r.scanned and r.enc != "scope" and r.context > 0:
 					fox = Rules.TORQUE
 				elif find(list, "fox%d" % Rules.COFFEE).is_empty():
 					var tape_open: bool = r.actions(Rules.BLITZO).any(func(a): return a.id == "tape" and a.enabled)
@@ -240,21 +247,26 @@ func _process(delta: float) -> bool:
 				finish()
 				return false
 			tap(b)
-			if step[0] == Rules.COFFEE:
-				_stepped(r, step)
-			elif not dbl_done and mode == "win" and step[0] == Rules.VIG:
+			if not dbl_done and mode == "win" and step[0] == Rules.VIG:
 				# Once, on Vig: in landscape his first job appears exactly where his own button was.
 				dbl_done = true          # the same spot again on the next frame, as a thumb does
 				dbl = {"turns": r.turns, "context": r.context, "scanned": r.scanned}
 				dbl_again = b
 		"actions":
 			snap("actions_" + r.enc)
-			if list.any(func(b): return not b.cue.is_empty()):
-				cue_seen = true
-				snap("cues_" + r.enc)
+			for b in list:
+				if not b.cue.is_empty():
+					cue_seen = true
+					snap("cues_" + r.enc)
+					# ...and it has to be drawn, not only known
+					var drawn := false
+					for c in hud.box.get_children():
+						if c is Label and c.text == b.cue[0] and b.rect.encloses(c.get_global_rect().grow(-1)):
+							drawn = true
+					check(drawn, "the scan cue “%s” is not drawn on its button" % b.cue[0])
 			if lose_enc == r.enc and phase == 0:
 				var b := {}
-				for key in ["act:scan:-1", "act:glint:1", "act:tape:0", "act:tape:1", "act:tape:2", "act:pin:1", "act:ship:-1"]:
+				for key in ["act:coffee:-1", "act:scan:-1", "act:glint:1", "act:tape:0", "act:tape:1", "act:tape:2", "act:pin:1", "act:ship:-1"]:
 					if b.is_empty():
 						b = find(list, key)
 				check(not b.is_empty(), "no wrong move to make")

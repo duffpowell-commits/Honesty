@@ -178,7 +178,7 @@ func hopeless() -> bool:
 		return true
 	if turns_left() > 3:
 		return false
-	var budget := [1500]
+	var budget := [700]
 	return not _can_win(to_dict(), {}, budget) and budget[0] > 0
 
 ## The fewest turns any line needs from here: the jobs still to do, plus the coffee to pay for them.
