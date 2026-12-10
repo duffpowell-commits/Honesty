@@ -50,27 +50,42 @@ const FLOOR_TALL := 230   # px of fox floor upright (the foxes stand about two t
 const FLOOR_WIDE := 160   # px sideways, where the floor sits under the title
 var wide := false
 
+## The command panel (meter, four jobs, coffee, phone, map) sits outside the scrolling column and
+## never moves while you play: sideways it's the right half, upright it's pinned to the bottom of the
+## screen. Before Dec 10 the buttons sat in the column under text that grew and shrank with each
+## turn, so a tap landed on whatever button had moved under the finger (Torque, round 1 review).
+var laid_out := false
 func layout_commands(landscape: bool) -> void:
-	if wide == landscape: return
+	if laid_out and wide == landscape: return
+	laid_out = true
 	wide = landscape
 	scroll.anchor_right = 0.45 if wide else 1.0
 	column.custom_minimum_size.x = 0 if wide else 485
-	command_side.visible = wide
-	meter.reparent(command_side if wide else column, false)
-	if wide: command_side.move_child(meter, 0)
+	command_side.anchor_left = 0.45 if wide else 0.0
+	command_side.anchor_top = 0.0 if wide else 1.0
+	command_side.anchor_bottom = 0.0 if wide else 1.0
+	command_side.grow_vertical = Control.GROW_DIRECTION_END if wide else Control.GROW_DIRECTION_BEGIN
+	command_side.offset_top = 10 if wide else -10
+	command_side.offset_bottom = 10 if wide else -10
 	# Sideways the column scrolls past the fold: the two patties and the foxes come right under the
-	# title, and the objective follows them. Upright: objective, meter, patties, foxes.
-	var order: Array = [pad, entrance, fox_floor, objective] if wide else [objective, meter, pad, entrance, fox_floor]
+	# title, and the objective follows them. Upright: objective, patties, foxes.
+	var order: Array = [pad, entrance, fox_floor, objective] if wide else [objective, pad, entrance, fox_floor]
 	var at := title_label.get_index() + 1
 	for node in order:
 		if node == null: continue
 		column.move_child(node, at)
 		at += 1
-	for b in buttons + [rest] + nav:
-		if wide: deck.place(b)
-		else: deck.restore(b, column)
-		if b in buttons: b.get_child(0).visible = not wide
+	if command_side.get_child_count() == 1:
+		meter.reparent(command_side, false)
+		command_side.move_child(meter, 0)
+		for b in buttons + [rest] + nav:
+			deck.place(b)
+			if b in buttons: b.get_child(0).hide()
+	_fit_scroll.call_deferred()
 	refresh()
+
+func _fit_scroll() -> void:
+	scroll.offset_bottom = 0.0 if wide else -(command_side.size.y + 18)
 
 func _ready() -> void:
 	load_shift()
@@ -79,7 +94,7 @@ func _ready() -> void:
 	add_child(bg)
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(command_side)
-	command_side.hide()
+	command_side.resized.connect(_fit_scroll)
 	command_side.anchor_left = 0.45
 	command_side.anchor_right = 1
 	command_side.offset_left = 12
@@ -249,9 +264,8 @@ func refresh() -> void:
 		fox_floor.visible = not celebrating
 		fox_floor.custom_minimum_size.y = FLOOR_WIDE if wide else FLOOR_TALL
 		fox_floor.set_reduced(reduced_motion)
-	for node in [phase_label, title_label, objective, meter]:
+	for node in [phase_label, title_label, objective]:
 		node.visible = not celebrating
-	for b in buttons: b.visible = not celebrating
 	if is_instance_valid(win_stage): win_stage.visible = celebrating
 	entrance.visible = finale and turns == 0
 	pad.visible = not finale
@@ -284,7 +298,7 @@ func refresh() -> void:
 	if not finished():
 		var restored_focus := mini(4, focus + 2) - int(turns == 1)
 		rest.text = "Coffee • net %+d Focus" % (restored_focus - focus)
-		if turns == 1: meter.text += "\nNext turn includes the sync: −1 Focus after work or coffee, down to 0."
+		if turns == 1: report.text += "\n\nNext turn includes the sync: −1 Focus after work or coffee, down to 0."
 	rest.disabled = not finished() and focus >= 4
 
 func start_finale() -> void:
