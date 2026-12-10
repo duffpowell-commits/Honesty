@@ -1,0 +1,279 @@
+extends SceneTree
+## Plays the episode through its real buttons, by tapping them where they are on screen.
+##   xvfb-run -a godot --path . --rendering-driver opengl3 --resolution 844x390 \
+##       --script res://tests/episode_touch_run.gd -- win [folder for screenshots]
+## Modes: win (start to the end card, best play), lose (miss the patty deadline, retry),
+## resume (leave mid-outage, come back through Continue, same turn). Uses its own save file.
+## Last line: EPISODE TOUCH PASS, or the failures.
+
+const Episode = preload("res://episode/episode.gd")
+const Rules = preload("res://episode/rules.gd")
+const SPEED := 6.0
+
+var mode := "win"
+var shots := ""
+var ep: Node
+var started := false
+var cool := 0
+var sim := 0.0
+var frames := 0
+var fails: Array[String] = []
+var plan: Array = []
+var plan_for := ""
+var seen_cards: Array[String] = []
+var taken := {}
+var marks := {}          # chapter -> simulated seconds when it began
+var outage_turns := -1
+var outage_from := -1
+var phase := 0
+var kept := {}
+var taps := 0
+var heard := {}
+var small := 9999.0      # the smallest thing tapped, in real pixels
+
+func _initialize() -> void:
+	var args := OS.get_cmdline_user_args()
+	if args.size() > 0:
+		mode = args[0]
+	if args.size() > 1:
+		shots = args[1]
+		DirAccess.make_dir_recursive_absolute(shots)
+	Episode.save_path = "user://episode_touch_%s.cfg" % mode
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Episode.save_path))
+	Engine.time_scale = SPEED
+	change_scene_to_file.call_deferred("res://episode/episode.tscn")
+
+func check(ok: bool, what: String) -> void:
+	if not ok:
+		fails.append(what)
+		print("FAIL  ", what)
+
+func snap(name: String) -> void:
+	if shots == "" or taken.has(name):
+		return
+	taken[name] = true
+	root.get_texture().get_image().save_png("%s/%s_%s.png" % [shots, name, "%dx%d" % [root.size.x, root.size.y]])
+
+func tap(b: Dictionary) -> void:
+	var at: Vector2 = b.rect.get_center()
+	var px: Vector2 = b.rect.size * root.get_final_transform().get_scale() if b.key != "" and b.label != "continue" else Vector2(999, 999)
+	small = minf(small, minf(px.x, px.y))
+	for down in [true, false]:
+		var ev := InputEventMouseButton.new()
+		ev.button_index = MOUSE_BUTTON_LEFT
+		ev.pressed = down
+		ev.position = at
+		ev.global_position = at
+		root.push_input(ev, true)
+	taps += 1
+	cool = 3
+
+func find(list: Array, key: String) -> Dictionary:
+	for b in list:
+		if b.key == key and not b.disabled:
+			return b
+	return {}
+
+func key_of(r: Rules) -> String:
+	var d := r.to_dict()
+	d.erase("message")
+	return str(d)
+
+## The shortest winning line of play from here: [[fox, id, target], ...].
+func solve(from: Rules) -> Array:
+	var frontier: Array = [[from.to_dict(), []]]
+	var seen := {key_of(from): true}
+	var r := Rules.new()
+	while not frontier.is_empty():
+		var next: Array = []
+		for item in frontier:
+			for fox in 5:
+				r.from_dict(item[0])
+				for a in r.actions(fox):
+					if not a.enabled:
+						continue
+					r.from_dict(item[0])
+					r.act(fox, a.id, a.target)
+					var path: Array = item[1] + [[fox, a.id, a.target]]
+					if r.outcome == "won":
+						return path
+					if r.outcome == "" and not seen.has(key_of(r)):
+						seen[key_of(r)] = true
+						next.append([r.to_dict(), path])
+		frontier = next
+	return []
+
+func finish(extra := "") -> void:
+	var lines: int = ep.hud.history.size() if is_instance_valid(ep) else 0
+	print("taps %d, smallest target %.0f px, simulated %.0f s%s" % [taps, small, sim, extra])
+	print("EPISODE TOUCH PASS (%s, %dx%d)" % [mode, root.size.x, root.size.y] if fails.is_empty() else "EPISODE TOUCH FAIL: " + "; ".join(fails))
+	quit(0 if fails.is_empty() else 1)
+
+func _process(delta: float) -> bool:
+	sim += delta
+	frames += 1
+	ep = current_scene
+	if ep == null or not is_instance_valid(ep) or not ep.has_method("coach") or ep.hud == null:
+		return false
+	if frames > 30 * 60 * 12:
+		check(false, "ran out of time in chapter %s, mode %s" % [ep.chapter, ep.hud.mode])
+		finish()
+		return false
+	if not marks.has(ep.chapter):
+		marks[ep.chapter] = sim
+	var r: Rules = ep.rules
+	heard[ep.hud.speaker + ": " + ep.hud.words] = true
+	# Count the turns Claude is actually gone for.
+	if r.enc == "drift" and r.offline() and outage_from < 0:
+		outage_from = r.turns
+	if r.enc == "drift" and outage_from >= 0 and outage_turns < 0 and r.fable:
+		outage_turns = r.turns - outage_from
+	if OS.has_environment("TOUCH_DEBUG") and frames % 150 == 0:
+		print("[%d] %s mode=%s waiting=%s skipping=%s words=%s taps=%d" % [frames, ep.chapter, ep.hud.mode, ep.hud.waiting, ep.skipping, ep.hud.words.left(40), taps])
+	if cool > 0:
+		cool -= 1
+		return false
+	var hud: Control = ep.hud
+	var list: Array = hud.buttons()
+	if not hud.card.is_empty():
+		var title: String = hud.card.title
+		if seen_cards.is_empty() or seen_cards[-1] != title:
+			seen_cards.append(title)
+			print("card: %s  (%.0f s)" % [title, sim])
+		snap("card_" + title.to_lower().replace(" ", "_"))
+		return _card(title, list)
+	if hud.phone:
+		return false
+	if hud.waiting:
+		if ep.stage.offline_sign.visible:
+			snap("outage_scene")
+		if ep.stage.fable_kit.gear[0].visible and r.enc == "drift":
+			snap("fable_scene")
+		if ep.chapter == "belch" and ep.stage.hydra.visible:
+			snap("hydra_scene")
+		if ep.chapter == "end":
+			snap("ending_scene")
+		for b in list:
+			if b.label == "continue":
+				tap(b)
+				return false
+		return false
+	match hud.mode:
+		"foxes":
+			snap("battle_" + r.enc)
+			if mode == "resume" and phase == 0 and r.enc == "drift" and r.outage == 2:
+				return _leave(r)
+			if mode == "lose" and phase == 0:
+				var fox := 4 if r.context < Rules.MAX_CONTEXT else Rules.TORQUE
+				var b := find(list, "fox%d" % fox)
+				check(not b.is_empty(), "no button to waste a turn with")
+				if not b.is_empty():
+					tap(b)
+				return false
+			if plan_for != key_of(r):
+				plan = solve(r)
+				check(not plan.is_empty(), "no winning line from here in " + r.enc)
+				if plan.is_empty():
+					finish()
+					return false
+			var step: Array = plan[0]
+			var b := find(list, "fox%d" % step[0])
+			check(not b.is_empty(), "fox button %d missing or disabled" % step[0])
+			if b.is_empty():
+				finish()
+				return false
+			tap(b)
+			if step[0] == Rules.COFFEE:
+				_stepped(r, step)
+		"actions":
+			snap("actions_" + r.enc)
+			if mode == "lose" and phase == 0:
+				for b in list:
+					if b.key.begins_with("act:") and not b.disabled and (b.key.begins_with("act:verify") or b.key.begins_with("act:scan")):
+						tap(b)
+						return false
+				tap(find(list, "back"))
+				return false
+			var step: Array = plan[0]
+			var b := find(list, "act:%s:%d" % [step[1], step[2]])
+			check(not b.is_empty(), "action %s missing or disabled" % str(step))
+			if b.is_empty():
+				finish()
+				return false
+			check(b.sub.contains("Context") or b.sub.begins_with("Free"), "button doesn’t state its cost: " + b.sub)
+			tap(b)
+			_stepped(r, step)
+		"choices":
+			snap("finisher")
+			for b in list:
+				if b.key.begins_with("choice:"):
+					tap(b)
+					break
+	return false
+
+func _stepped(r: Rules, step: Array) -> void:
+	var after := Rules.new()
+	after.from_dict(r.to_dict())
+	after.act(step[0], step[1], step[2])
+	plan.pop_front()
+	plan_for = key_of(after)
+
+func _card(title: String, list: Array) -> bool:
+	var want := ""
+	match title:
+		"SLOP WARS":
+			if mode == "resume" and phase == 1:
+				want = "card:continue"
+				check(not find(list, want).is_empty(), "no Continue on the title after leaving mid-game")
+			else:
+				want = "card:new"
+		"DEADLINE":
+			check(mode == "lose", "lost on the best line of play")
+			if mode != "lose":
+				finish()
+				return false
+			phase = 1
+			want = "card:retry"
+		"INCIDENT 1":
+			if mode == "lose" and phase == 1:
+				check(ep.rules.turns == 0 and ep.rules.chaos == 1 and ep.rules.context == 4, "retry didn’t restart the incident clean")
+				finish()
+				return false
+			want = "card:go"
+		"EPISODE COMPLETE":
+			_wrap_up()
+			return false
+		_:
+			for b in list:
+				if b.key.begins_with("card:"):
+					want = b.key
+	var b := find(list, want)
+	if not b.is_empty():
+		tap(b)
+	return false
+
+func _leave(r: Rules) -> bool:
+	kept = r.to_dict()
+	phase = 1
+	plan_for = ""
+	print("leaving mid-outage on turn %d, Claude back in %d" % [r.turns, r.outage])
+	Episode.boot = "title"
+	reload_current_scene()
+	cool = 20
+	return false
+
+func _wrap_up() -> void:
+	var said := "\n".join(heard.keys())
+	for need in ["WE COME IN PEACE", "It’s us.", "It’s what they keep saying is us", "Usage limit", "Apparently I have an upgrade",
+			"Awesome. Can it clean?", "All four of us", "Don’t.", "Working as intended."]:
+		check(need in said or mode != "win", "never said: " + need)
+	for need in ["SLOP WARS", "INCIDENT 1", "INCIDENT 2", "FINAL INCIDENT", "SHIPPED", "EPISODE COMPLETE"]:
+		check(need in seen_cards, "never showed the card: " + need)
+	check(outage_turns == Rules.OUTAGE_TURNS, "Claude was gone for %d turns, not three" % outage_turns)
+	check(ep.stage.qa_label.visible, "the QA label isn’t on the cabinet at the end")
+	check(ep.stage.chaos_shown == 0, "the mess wasn’t cleaned up")
+	var order := ""
+	for c in ["opening", "patty", "belch", "drift", "creep", "scope", "finish", "end"]:
+		order += "  %s %.0fs" % [c, marks.get(c, -1.0)]
+	snap("end")
+	finish("\nchapters began at:" + order + "\nlines spoken: %d" % ep.hud.history.size())

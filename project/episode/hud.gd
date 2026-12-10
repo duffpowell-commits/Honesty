@@ -1,0 +1,523 @@
+extends Control
+## Everything the player reads and taps: the shared Context, the deadline, the mess, the fox
+## buttons and what each one's action really costs, the line being spoken, the phone. It is drawn
+## again from its state whenever anything changes, so a rotated phone just draws the other layout:
+## landscape lays the buttons over the bottom of the stage, portrait stacks them under it.
+
+signal picked(fox: int, id: String, target: int)
+signal advanced              # the player tapped past a line
+signal chose(id: String)     # a card, finisher or phone button
+
+const Rules = preload("res://episode/rules.gd")
+const Kit = preload("res://episode/kit.gd")
+const Voice = preload("res://voice.gd")
+const INK := Color("#141219")
+const CHAR := Color("#211f29")
+const GOLD := Color("#f2bf73")
+const CREAM := Color("#f7f2df")
+const DIM := Color("#a79fb3")
+const RED := Color("#ff6a5c")
+const GREEN := Color("#8fe3b4")
+const FABLE := Color("#3fe6ff")
+const TINTS := [Color("#f0843c"), Color("#e0483c"), Color("#aab3c0"), Color("#d07a44"), Color("#c9a06a")]
+const ROLES := ["Plans. Parks. Freezes scope.", "Finds the bug. Stamps it. Tapes it.", "Scans. Verifies. Signs.",
+	"Builds and rewires.", "Two Context back. Costs the turn."]
+const CHAPTERS := [["patty", "The Gray Patties"], ["drift", "Drift Hydra"], ["scope", "Scope Creep"]]
+
+var box := Control.new()     # redrawn
+var fx := Control.new()      # toasts, kept across redraws
+var k := 1.0
+var wide := true
+var stage_rect := Rect2()
+var rules: Rules
+var mode := "none"           # none | foxes | actions | choices
+var open_fox := -1
+var speaker := ""
+var words := ""
+var waiting := false
+var cinema := false
+var hint := ""
+var card := {}               # {title, sub, body, buttons: [[id, label], ...], tone}
+var options: Array = []      # choices mode: [[id, title, sub, tint index], ...]
+var phone := false
+var tab := 0
+var history: Array[String] = []
+var prefs := {"reduce": false, "large": false, "sound": true}
+var progress := {"chapter": "", "done": [], "mistakes": 0, "turns": 0}
+var logo: Texture2D
+var quiet := false           # no meters or objective (the finisher, the ending)
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for layer in [box, fx]:
+		layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(layer)
+	resized.connect(redraw)
+	redraw()
+
+# ---------------------------------------------------------------- what the episode tells it
+
+func refresh(r: Rules) -> void:
+	rules = r
+	redraw()
+
+func set_mode(m: String) -> void:
+	mode = m
+	open_fox = -1
+	redraw()
+
+## A line in the strip. "Vig: ..." puts Vig's name on it. With `wait`, the caller awaits `advanced`.
+func line(text: String, wait := false) -> void:
+	var first := text.split("\n")[0]
+	var who := first.find(":")
+	speaker = first.substr(0, who) if who > 0 and who < 12 else ""
+	words = text.substr(who + 2) if speaker != "" else text
+	waiting = wait
+	if text != "":
+		history.append(text)
+		if history.size() > 80:
+			history.pop_front()
+	redraw()
+
+func clear_line() -> void:
+	speaker = ""
+	words = ""
+	waiting = false
+	redraw()
+
+func show_card(data: Dictionary) -> void:
+	card = data
+	redraw()
+
+func hide_card() -> void:
+	card = {}
+	redraw()
+
+func ask(list: Array) -> void:
+	options = list
+	mode = "choices"
+	redraw()
+
+func toast(text: String, color := GOLD) -> void:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_override("font", Kit.TITLE_FONT)
+	l.add_theme_font_size_override("font_size", int(22 * k))
+	l.add_theme_color_override("font_color", color)
+	l.add_theme_color_override("font_outline_color", INK)
+	l.add_theme_constant_override("outline_size", int(8 * k))
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fx.add_child(l)
+	var y := stage_rect.size.y * (0.2 if wide else 0.12) + fx.get_child_count() * 26.0 * k
+	l.position = Vector2(0, y)
+	l.size = Vector2(size.x, 30 * k)
+	var tw := l.create_tween()
+	tw.tween_interval(1.3)
+	tw.tween_property(l, "modulate:a", 0.0, 0.5)
+	tw.tween_callback(l.queue_free)
+
+# ---------------------------------------------------------------- drawing
+
+func redraw() -> void:
+	for c in box.get_children():
+		c.queue_free()
+	var s := size
+	if s.x < 16 or s.y < 16:
+		return
+	wide = s.x > s.y * 1.15
+	k = s.y / 390.0 if wide else s.x / 390.0
+	stage_rect = Rect2(Vector2.ZERO, s) if wide else Rect2(0, 0, s.x, roundf(s.x * 0.8))
+	if waiting and card.is_empty() and not phone:
+		var catcher := Button.new()
+		catcher.flat = true
+		catcher.focus_mode = Control.FOCUS_NONE
+		catcher.position = Vector2.ZERO
+		catcher.size = s
+		catcher.set_meta("label", "continue")
+		catcher.pressed.connect(_advance)
+		for state in ["normal", "hover", "pressed", "focus"]:
+			catcher.add_theme_stylebox_override(state, StyleBoxEmpty.new())
+		box.add_child(catcher)
+	if wide:
+		_wide(s)
+	else:
+		_tall(s)
+	if not card.is_empty():
+		_card(s)
+	if phone:
+		_phone(s)
+
+func _wide(s: Vector2) -> void:
+	var pad := 8.0 * k
+	var bar_h := 0.0
+	var rows := 1
+	var list := _bar_items()
+	if not list.is_empty():
+		rows = 2 if list.size() > 5 else 1
+		bar_h = rows * 56.0 * k + (rows - 1) * 5.0 * k
+	var bar := Rect2(pad, s.y - pad - bar_h, s.x - 2 * pad, bar_h)
+	_bar(list, bar, int(ceil(list.size() / float(rows))))
+	if words != "":
+		var w := minf(s.x - 2 * pad, 640.0 * k)
+		var h := _talk_height(w)
+		_talk(Rect2((s.x - w) / 2.0, bar.position.y - (6.0 * k if bar_h > 0 else 0.0) - h, w, h))
+	if rules != null and not cinema and not quiet:
+		_meters(Rect2(s.x - pad - 44 * k - 6 * k - 292 * k, pad, 292 * k, 50 * k))
+		_brief(Rect2(pad, pad, minf(300 * k, s.x * 0.4), 0))
+	_corner(s, pad)
+
+func _tall(s: Vector2) -> void:
+	var pad := 8.0 * k
+	var y := stage_rect.size.y
+	_panel(Rect2(0, y, s.x, s.y - y), INK, INK, 0)
+	y += 6 * k
+	if rules != null and not cinema and not quiet:
+		_meters(Rect2(pad, y, s.x - 2 * pad - 50 * k, 50 * k))
+		y += 56 * k
+		y += _brief(Rect2(pad, y, s.x - 2 * pad, 0)) + 6 * k
+	if words != "":
+		var h := maxf(_talk_height(s.x - 2 * pad), 70 * k)
+		_talk(Rect2(pad, y, s.x - 2 * pad, h))
+		y += h + 6 * k
+	var list := _bar_items()
+	if not list.is_empty():
+		var rows := int(ceil(list.size() / 2.0))
+		var h := rows * 54.0 * k + (rows - 1) * 5.0 * k
+		_bar(list, Rect2(pad, s.y - pad - h, s.x - 2 * pad, h), 2)
+	_corner(s, pad)
+
+## The menu button (always), and Skip while a scene is playing.
+func _corner(s: Vector2, pad: float) -> void:
+	var at := Vector2(s.x - pad - 44 * k, pad) if wide else Vector2(s.x - pad - 44 * k, stage_rect.size.y + 6 * k)
+	_button(Rect2(at, Vector2(44, 50) * k), "≡", "", 4, true, func():
+		phone = true
+		redraw(), "menu")
+	if cinema and card.is_empty():
+		var w := 96 * k
+		_button(Rect2(s.x - pad - w, (pad + 56 * k) if wide else pad, w, 40 * k), "Skip ▸▸", "", 4, true,
+			func(): chose.emit("skip"), "skip")
+
+func _meters(r: Rect2) -> void:
+	_panel(r)
+	var third := r.size.x / 3.0
+	# Context: four pips the whole team spends from.
+	_text("CONTEXT", Rect2(r.position + Vector2(10, 5) * k, Vector2(third, 14 * k)), 10, DIM, Kit.MONO_FONT)
+	for i in Rules.MAX_CONTEXT:
+		var pip := _panel(Rect2(r.position + Vector2(10 + i * 19, 22) * k, Vector2(15, 19) * k),
+			FABLE if i < rules.context else Color("#3a3644"), INK, 4)
+		pip.set_meta("pip", i < rules.context)
+	var left := rules.turns_left()
+	_text("TURNS LEFT", Rect2(r.position + Vector2(third + 6 * k, 5 * k), Vector2(third, 14 * k)), 10, DIM, Kit.MONO_FONT)
+	_text(str(left), Rect2(r.position + Vector2(third + 6 * k, 17 * k), Vector2(third, 30 * k)), 24,
+		RED if left <= 2 else CREAM, Kit.TITLE_FONT)
+	if rules.offline():
+		_text("CLAUDE\nBACK IN %d" % rules.outage, Rect2(r.position + Vector2(third + 40 * k, 19 * k), Vector2(third, 30 * k)), 9, RED, Kit.MONO_FONT)
+	_text("CHAOS", Rect2(r.position + Vector2(third * 2 + 2 * k, 5 * k), Vector2(third, 14 * k)), 10, DIM, Kit.MONO_FONT)
+	_text(str(rules.chaos), Rect2(r.position + Vector2(third * 2 + 2 * k, 17 * k), Vector2(40 * k, 30 * k)), 24,
+		GOLD if rules.chaos > 0 else CREAM, Kit.TITLE_FONT)
+	var to_sync: int = Rules.SYNC_EVERY - rules.chaos % Rules.SYNC_EVERY
+	_text("mess sync\nin %d" % to_sync, Rect2(r.position + Vector2(third * 2 + 36 * k, 19 * k), Vector2(third, 30 * k)), 9, DIM, Kit.MONO_FONT)
+
+## The objective, what the scan found, and the coach's hint. Returns its height.
+func _brief(r: Rect2) -> float:
+	var lines: Array = [[rules.objective(), CREAM, 12]]
+	for c in rules.cues():
+		lines.append(["• " + c, GREEN, 11])
+	if hint != "":
+		lines.append(["▶ " + hint, GOLD, 12])
+	var inner := r.size.x - 20 * k
+	var h := 8.0 * k
+	var rows: Array = []
+	for l in lines:
+		var px: int = l[2]
+		var n := _lines(l[0], inner, px)
+		rows.append([l, h, n * px * 1.32 * k])
+		h += n * px * 1.32 * k + 3 * k
+	h += 5 * k
+	_panel(Rect2(r.position, Vector2(r.size.x, h)))
+	for row in rows:
+		_text(row[0][0], Rect2(r.position + Vector2(10 * k, row[1]), Vector2(inner, row[2])), row[0][2], row[0][1])
+	return h
+
+func _talk_px() -> int:
+	return 17 if prefs.large else 14
+
+func _talk_height(w: float) -> float:
+	var n := 0
+	for part in words.split("\n"):
+		n += _lines(part, w - 28 * k, _talk_px())
+	return n * _talk_px() * 1.36 * k + (30 if speaker != "" else 16) * k
+
+func _talk(r: Rect2) -> void:
+	var who := Voice.NAMES.find("Claude" if speaker == "Fable" else speaker)
+	var tint: Color = FABLE if speaker == "Fable" else (TINTS[who] if who >= 0 and who < 4 else GOLD)
+	var p := _panel(r, Color(CHAR, 0.94), tint)
+	p.set_meta("talk", words)
+	var y := 6.0 * k
+	if speaker != "":
+		_text(speaker.to_upper(), Rect2(r.position + Vector2(14 * k, 5 * k), Vector2(r.size.x, 16 * k)), 11, tint, Kit.MONO_FONT)
+		y = 21 * k
+	var face: Font = Voice.FACES[who] if who >= 0 and who < 4 else Kit.UI_FONT
+	_text(words, Rect2(r.position + Vector2(14 * k, y), Vector2(r.size.x - 28 * k, r.size.y - y - 4 * k)), _talk_px(), CREAM, face)
+	if waiting:
+		_text("tap ▸", Rect2(r.position + Vector2(r.size.x - 60 * k, r.size.y - 18 * k), Vector2(52 * k, 14 * k)), 10, GOLD,
+			Kit.MONO_FONT, HORIZONTAL_ALIGNMENT_RIGHT)
+
+## What the bar holds right now: [title, sub, tint, enabled, callback, key].
+func _bar_items() -> Array:
+	var out: Array = []
+	if not card.is_empty() or phone:
+		return out
+	match mode:
+		"foxes":
+			for fox in 5:
+				var acts: Array = rules.actions(fox)
+				var live := acts.filter(func(a): return a.enabled).size()
+				var title: String = "Coffee" if fox == Rules.COFFEE else rules.fox_name(fox)
+				var sub := "%d move%s" % [live, "" if live == 1 else "s"]
+				if fox == Rules.COFFEE:
+					sub = ("+%d Context · 1 turn" % acts[0].gain) if live > 0 else acts[0].note
+				elif fox == Rules.CLAUDE and rules.offline():
+					sub = "Offline · back in %d" % rules.outage
+				out.append([title, sub, fox, live > 0, _open.bind(fox), "fox%d" % fox])
+		"actions":
+			for a in rules.actions(open_fox):
+				var cost := "Free" if a.cost == 0 else "%d Context" % a.cost
+				var sub: String = (cost + (" · 1 turn" if a.turn else " · no turn")) if a.enabled else a.note
+				out.append([a.label, sub, open_fox, a.enabled, _pick.bind(open_fox, a.id, a.target), "act:%s:%d" % [a.id, a.target]])
+			out.append(["‹ Back", "", 4, true, set_mode.bind("foxes"), "back"])
+		"choices":
+			for o in options:
+				out.append([o[1], o[2], o[3], true, _choose.bind(o[0]), "choice:" + o[0]])
+	return out
+
+func _bar(list: Array, r: Rect2, columns: int) -> void:
+	if list.is_empty():
+		return
+	var gap := 5.0 * k
+	var rows := int(ceil(list.size() / float(columns)))
+	var h := (r.size.y - (rows - 1) * gap) / rows
+	for i in list.size():
+		var row := i / columns
+		var in_row := mini(columns, list.size() - row * columns)
+		var w := (r.size.x - (in_row - 1) * gap) / in_row
+		var item: Array = list[i]
+		_button(Rect2(r.position + Vector2((i % columns) * (w + gap), row * (h + gap)), Vector2(w, h)), item[0], item[1], item[2],
+			item[3], item[4], item[5])
+
+func _open(fox: int) -> void:
+	if fox == Rules.COFFEE:
+		_pick(Rules.COFFEE, "coffee", -1)
+		return
+	open_fox = fox
+	mode = "actions"
+	redraw()
+
+func _pick(fox: int, id: String, target: int) -> void:
+	mode = "none"
+	redraw()
+	picked.emit(fox, id, target)
+
+func _choose(id: String) -> void:
+	chose.emit(id)
+
+func _advance() -> void:
+	if waiting:
+		waiting = false
+		redraw()
+		advanced.emit()
+
+func _card(s: Vector2) -> void:
+	var shade := _panel(Rect2(Vector2.ZERO, s), Color(INK, 0.62), INK, 0)
+	shade.mouse_filter = Control.MOUSE_FILTER_STOP
+	var w := minf(s.x - 24 * k, 470 * k)
+	var body: String = card.get("body", "")
+	var body_h := _lines(body, w - 40 * k, 13) * 13 * 1.4 * k if body != "" else 0.0
+	var art := 96 * k if card.get("logo", false) else 0.0
+	var buttons: Array = card.get("buttons", [])
+	var h := 26 * k + art + 40 * k + (24 * k if card.get("sub", "") != "" else 0.0) + body_h + (64 * k if not buttons.is_empty() else 12 * k)
+	var r := Rect2((s.x - w) / 2.0, maxf(6 * k, (s.y - h) / 2.0), w, h)
+	var tone: Color = card.get("tone", GOLD)
+	_panel(r, CHAR, tone, 16)
+	var y := r.position.y + 16 * k
+	if art > 0.0 and logo != null:
+		var pic := TextureRect.new()
+		pic.texture = logo
+		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		pic.position = Vector2(r.position.x, y)
+		pic.size = Vector2(w, art - 6 * k)
+		pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		box.add_child(pic)
+		y += art
+	_text(card.get("title", ""), Rect2(r.position.x, y, w, 36 * k), 26, tone, Kit.TITLE_FONT, HORIZONTAL_ALIGNMENT_CENTER)
+	y += 38 * k
+	if card.get("sub", "") != "":
+		_text(card.sub, Rect2(r.position.x, y, w, 20 * k), 13, CREAM, Kit.MONO_FONT, HORIZONTAL_ALIGNMENT_CENTER)
+		y += 24 * k
+	if body != "":
+		_text(body, Rect2(r.position.x + 20 * k, y, w - 40 * k, body_h), 13, CREAM, Kit.UI_FONT, HORIZONTAL_ALIGNMENT_CENTER)
+		y += body_h
+	var bw := (w - 32 * k - (buttons.size() - 1) * 8 * k) / maxf(1, buttons.size())
+	for i in buttons.size():
+		var b: Array = buttons[i]
+		_button(Rect2(r.position.x + 16 * k + i * (bw + 8 * k), r.end.y - 62 * k, bw, 48 * k), b[1], "", 4, true,
+			_choose.bind(b[0]), "card:" + b[0])
+
+func _phone(s: Vector2) -> void:
+	var shade := _panel(Rect2(Vector2.ZERO, s), Color(INK, 0.7), INK, 0)
+	shade.mouse_filter = Control.MOUSE_FILTER_STOP
+	var w := minf(s.x - 16 * k, 520 * k)
+	var h := minf(s.y - 16 * k, 520 * k)
+	var r := Rect2((s.x - w) / 2.0, (s.y - h) / 2.0, w, h)
+	_panel(r, CHAR, GOLD, 18)
+	var tabs := ["Messages", "Team", "Progress", "Settings"]
+	var tw := (w - 20 * k - 46 * k) / tabs.size()
+	for i in tabs.size():
+		_button(Rect2(r.position + Vector2(10 * k + i * tw, 10 * k), Vector2(tw - 4 * k, 40 * k)), tabs[i], "", 3 if i == tab else 4, true,
+			func():
+				tab = i
+				redraw(), "tab:" + tabs[i])
+	_button(Rect2(r.position + Vector2(w - 50 * k, 10 * k), Vector2(40, 40) * k), "✕", "", 1, true, func():
+		phone = false
+		redraw(), "close")
+	var inner := Rect2(r.position + Vector2(16, 60) * k, r.size - Vector2(32, 72) * k)
+	match tab:
+		0:
+			var px := 12
+			var y := inner.end.y
+			for i in range(history.size() - 1, -1, -1):
+				var lh := _lines(history[i], inner.size.x, px) * px * 1.36 * k + 6 * k
+				y -= lh
+				if y < inner.position.y:
+					break
+				_text(history[i], Rect2(inner.position.x, y, inner.size.x, lh), px, CREAM if i == history.size() - 1 else DIM)
+			if history.is_empty():
+				_text("Nothing yet. It’s a quiet morning.", inner, 13, DIM)
+		1:
+			var row := minf(64 * k, inner.size.y / 5.0)
+			for fox in 5:
+				var name_now: String = "Coffee" if fox == 4 else (rules.fox_name(fox) if rules != null else Voice.NAMES[fox])
+				var at := inner.position + Vector2(0, fox * row)
+				_panel(Rect2(at, Vector2(6 * k, row - 8 * k)), TINTS[fox], TINTS[fox], 3)
+				_text(name_now, Rect2(at + Vector2(14 * k, 0), Vector2(inner.size.x, 20 * k)), 15, TINTS[fox], Kit.TITLE_FONT)
+				var does: String = ROLES[fox]
+				if fox == 3 and rules != null and rules.fable:
+					does = "Builds, rewires, and runs the diagnostic sweep (2 Context)."
+				_text(does, Rect2(at + Vector2(14 * k, 21 * k), Vector2(inner.size.x - 14 * k, row - 24 * k)), 12, CREAM)
+		2:
+			var y := inner.position.y
+			for c in CHAPTERS:
+				var state := "—"
+				if c[0] in progress.done:
+					state = "closed"
+				elif c[0] == progress.chapter:
+					state = "in progress"
+				_text(c[1], Rect2(inner.position.x, y, inner.size.x, 22 * k), 16, CREAM, Kit.TITLE_FONT)
+				_text(state.to_upper(), Rect2(inner.position.x, y, inner.size.x, 22 * k), 11, GREEN if state == "closed" else GOLD, Kit.MONO_FONT,
+					HORIZONTAL_ALIGNMENT_RIGHT)
+				y += 30 * k
+			_text("Turns taken: %d\nWrong calls: %d\nSaved automatically after every turn." % [progress.turns, progress.mistakes],
+				Rect2(inner.position.x, y + 8 * k, inner.size.x, 80 * k), 12, DIM, Kit.MONO_FONT)
+		3:
+			var names := [["reduce", "Reduce motion"], ["large", "Larger text"], ["sound", "Sound"]]
+			var bh := minf(46 * k, (inner.size.y - 16 * k) / 5.0)
+			for i in names.size():
+				var key: String = names[i][0]
+				_button(Rect2(inner.position + Vector2(0, i * (bh + 5 * k)), Vector2(inner.size.x, bh)),
+					"%s: %s" % [names[i][1], "ON" if prefs[key] else "OFF"], "", 3 if prefs[key] else 4, true,
+					_choose.bind("set:" + key), "set:" + key)
+			_button(Rect2(inner.position + Vector2(0, 3 * (bh + 5 * k)), Vector2(inner.size.x / 2.0 - 3 * k, bh)), "Restart incident", "", 1,
+				rules != null, _choose.bind("restart"), "restart")
+			_button(Rect2(inner.position + Vector2(inner.size.x / 2.0 + 3 * k, 3 * (bh + 5 * k)), Vector2(inner.size.x / 2.0 - 3 * k, bh)),
+				"Title screen", "", 1, true, _choose.bind("title"), "title")
+
+# ---------------------------------------------------------------- parts
+
+func _panel(r: Rect2, fill := Color(CHAR, 0.92), edge := Color(GOLD, 0.55), radius := 10.0) -> Panel:
+	var p := Panel.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = fill
+	sb.border_color = edge
+	sb.set_border_width_all(maxi(1, int(1.5 * k)) if radius > 0 else 0)
+	sb.set_corner_radius_all(int(radius * k))
+	p.add_theme_stylebox_override("panel", sb)
+	p.position = r.position
+	p.size = r.size
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(p)
+	return p
+
+func _text(text: String, r: Rect2, px: int, color: Color, font: Font = Kit.UI_FONT, align := HORIZONTAL_ALIGNMENT_LEFT) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_override("font", font)
+	l.add_theme_font_size_override("font_size", maxi(6, int(px * k)))
+	l.add_theme_color_override("font_color", color)
+	l.add_theme_constant_override("line_spacing", int(px * 0.12 * k))
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.horizontal_alignment = align
+	l.clip_text = false
+	l.position = r.position
+	l.size = r.size
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(l)
+	return l
+
+func _button(r: Rect2, title: String, sub: String, tint_i: int, enabled: bool, action: Callable, key := "") -> Button:
+	var b := Button.new()
+	b.position = r.position
+	b.size = r.size
+	b.disabled = not enabled
+	b.focus_mode = Control.FOCUS_NONE
+	b.set_meta("label", title)
+	b.set_meta("key", key)
+	b.set_meta("sub", sub)
+	var tint: Color = TINTS[tint_i]
+	if tint_i == 3 and rules != null and rules.fable:
+		tint = FABLE
+	for state in ["normal", "hover", "pressed", "disabled"]:
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = {"normal": Color(CHAR, 0.96), "hover": Color("#2c2936"), "pressed": Color("#4a3f2c"), "disabled": Color(INK, 0.9)}[state]
+		sb.border_color = tint if enabled else Color(tint, 0.3)
+		sb.set_border_width_all(maxi(1, int(1.5 * k)))
+		sb.border_width_left = int(6 * k)
+		sb.set_corner_radius_all(int(9 * k))
+		b.add_theme_stylebox_override(state, sb)
+	b.pressed.connect(action)
+	box.add_child(b)
+	var two := sub != ""
+	var px := 15 if title.length() < 16 else (13 if title.length() < 30 else 11)
+	var t := _text(title, Rect2(r.position + Vector2(12 * k, 3 * k), Vector2(r.size.x - 16 * k, r.size.y * (0.62 if two else 1.0) - 3 * k)), px,
+		CREAM if enabled else DIM, Kit.UI_FONT)
+	t.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	t.clip_text = true
+	if not two:
+		t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		t.position.x = r.position.x + 4 * k
+		t.size.x = r.size.x - 8 * k
+	else:
+		_text(sub, Rect2(r.position + Vector2(12 * k, r.size.y * 0.62), Vector2(r.size.x - 16 * k, r.size.y * 0.36)), 10,
+			(GOLD if enabled else RED), Kit.MONO_FONT).clip_text = true
+	return b
+
+## How many lines `text` takes at `px` in a column `w` wide (measured, not guessed).
+func _lines(text: String, w: float, px: int) -> int:
+	var n := 0
+	for part in text.split("\n"):
+		var size_px := maxi(6, int(px * k))
+		var width := Kit.UI_FONT.get_string_size(part, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px).x * 1.06
+		n += maxi(1, int(ceil(width / maxf(1.0, w))))
+	return n
+
+## Every button on screen, for the touch tests: [{key, label, sub, rect, disabled}].
+func buttons() -> Array:
+	var out: Array = []
+	for c in box.get_children():
+		if c is Button and not c.is_queued_for_deletion():
+			out.append({"key": c.get_meta("key", ""), "label": c.get_meta("label", ""), "sub": c.get_meta("sub", ""),
+				"rect": c.get_global_rect(), "disabled": c.disabled})
+	return out

@@ -1,0 +1,748 @@
+extends Node3D
+## The studio: one oak office that the whole episode happens in. It starts tidy; every mistake
+## leaves something on the floor; the cabinet on the right is where the trouble comes from. This
+## node owns the room, the four foxes (walking on the fox_walk crew), the camera and the three
+## things the team faces: the gray patties, the Drift Hydra, the Scope Creep. It shows what it is
+## told; the rules live in rules.gd.
+
+const FoxCrew = preload("res://fox_walk/fox_crew.gd")
+const Acting = preload("res://episode/acting.gd")
+const Kit = preload("res://episode/kit.gd")
+const Wardrobe = preload("res://episode/wardrobe.gd")
+const Rules = preload("res://episode/rules.gd")
+const NAMES := ["vig", "blitzo", "torque", "claude"]
+const CAST := [preload("res://cast/vig.glb"), preload("res://cast/blitzo.glb"),
+	preload("res://cast/torque.glb"), preload("res://cast/claude.glb")]
+const GAIT := [preload("res://cast/gait/vig.res"), preload("res://cast/gait/blitzo.res"),
+	preload("res://cast/gait/torque.res"), preload("res://cast/gait/claude.res")]
+const RIGHT := PI / 2          # yaw that faces +X, where the cabinet is
+const CAB := Vector3(3.2, 0, -0.45)
+const TABLE := Vector3(1.75, 0, 0.35)
+const SLOTS := [Vector3(2.0, 2.0, -1.2), Vector3(1.4, 1.55, 0.0), Vector3(1.95, 1.05, 1.05)]      # where the Creep holds its three cards
+const HEADS_AT := [Vector3(1.35, 1.95, -1.0), Vector3(0.8, 1.45, 0.15), Vector3(1.5, 0.95, 1.25)]   # where the Hydra's heads hang
+## Camera set-ups: where it stands, what it looks at, field of view.
+static var SHOTS := {
+	"office": [Vector3(0.1, 2.5, 7.4), Vector3(0.1, 1.1, -0.4), 40.0],
+	"desk_row": [Vector3(-0.4, 1.8, 3.4), Vector3(-0.2, 1.25, -1.2), 42.0],
+	"plate": [Vector3(0.5, 1.55, 2.6), Vector3(0.9, 1.15, -0.1), 34.0],
+	"claude": [Vector3(0.2, 1.6, 2.1), Vector3(1.2, 1.35, -0.3), 36.0],
+	"cabinet": [Vector3(1.2, 1.5, 3.4), Vector3(3.0, 1.0, -0.4), 34.0],
+	"cabinet_low": [Vector3(1.6, 0.6, 2.4), Vector3(3.0, 1.2, -0.5), 40.0],
+	"battle": [Vector3(0.45, 2.15, 6.3), Vector3(0.45, 1.2, -0.1), 38.0],
+	"party": [Vector3(-0.2, 1.7, 3.9), Vector3(-1.1, 1.2, 0.1), 36.0],
+	"threat": [Vector3(0.4, 1.7, 3.6), Vector3(2.2, 1.5, -0.2), 40.0],
+	"act": [Vector3(0.7, 1.65, 3.6), Vector3(1.45, 1.3, 0.1), 38.0],
+	"hero": [Vector3(0.1, 1.0, 3.3), Vector3(-0.6, 1.35, 0.2), 44.0],
+	"door": [Vector3(-0.8, 1.6, 2.6), Vector3(-2.4, 1.3, 0.9), 38.0],
+	"finale": [Vector3(0.7, 1.5, 6.0), Vector3(0.7, 1.4, -0.1), 38.0],
+	"ending": [Vector3(0.6, 2.0, 5.6), Vector3(0.9, 1.15, -0.3), 36.0],
+}
+const SCRAPS := [Color("#f2e6ba"), Color("#e9cd9f"), Color("#d6f0e6"), Color("#f7b7a3"), Color("#cfd8ff")]
+const JUNK := [Color("#f2e6ba"), Color("#3fb37f"), Color("#e9695f"), Color("#5b6ee1"), Color("#f2bf73"), Color("#8f9aa8"),
+	Color("#c98bd9")]
+
+var crew: Node3D
+var acts: Array = []           # Acting, by fox index
+var fable_kit := {}
+var cam := Camera3D.new()
+var cam_pos := Vector3.ZERO
+var cam_look := Vector3.ZERO
+var cam_tween: Tween
+var cam_fov := 40.0
+var aspect := 1.78          # of the picture the stage is drawn into
+var lift := 0.0             # metres the picture is raised, to clear the command bar
+var shake := 0.0
+var reduced := false
+var clock := 0.0
+var chaos_items: Array = []    # [node, home transform]
+var chaos_shown := 0
+var cabinet := Node3D.new()
+var drawers: Array = []        # Node3D, bottom to top
+var drawer_open: Array[float] = [0.0, 0.0, 0.0]
+var drawer_goal: Array[float] = [0.0, 0.0, 0.0]
+var rattle := 0.0
+var printer: Node3D
+var table := Node3D.new()
+var patties: Array = []        # [{glint, sear, tag, wet}]
+var brief_sheet: MeshInstance3D
+var hydra := Node3D.new()
+var necks: Array = []          # one dictionary per head
+var creep := Node3D.new()
+var creep_arms: Array = []
+var creep_size := 0.0
+var creep_goal := 0.0
+var cards: Array = []          # the three ticket cards
+var offline_sign: Label3D
+var draper: Node3D
+var qa_label: Node3D
+var paint: StandardMaterial3D
+var gray_paint: StandardMaterial3D
+var bursts: Array = []
+var lamp: OmniLight3D
+
+func _ready() -> void:
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color("#17151d")
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color("#e7d8d2")
+	env.ambient_light_energy = 0.9
+	var world := WorldEnvironment.new()
+	world.environment = env
+	add_child(world)
+	_sun(Vector3(-42, -32, 0), Color("#ffe0b5"), 1.55)
+	_sun(Vector3(-24, 150, 0), Color("#9fcfef"), 1.1)
+	add_child(cam)
+	cam.current = true
+	cam.keep_aspect = Camera3D.KEEP_HEIGHT
+	cut("office")
+	_room()
+	_cabinet()
+	_table()
+	_cast()
+	_hydra()
+	_creep()
+	_chaos()
+	_extras()
+
+func _sun(angles: Vector3, tint: Color, energy: float) -> void:
+	var s := DirectionalLight3D.new()
+	s.rotation_degrees = angles
+	s.light_color = tint
+	s.light_energy = energy
+	add_child(s)
+
+# ---------------------------------------------------------------- the room
+
+func _room() -> void:
+	var shell: Node3D = preload("res://models/office-shell.glb").instantiate()
+	add_child(shell)
+	shell.get_node("rug").position.y = 0.018
+	shell.get_node("rug inset").position.y = 0.042
+	Kit.box(self, Vector3(0.16, 3.04, 5.8), Vector3(4.02, 1.52, 0), Color("#d8c79c"))       # the wall the model leaves open
+	Kit.box(self, Vector3(8.2, 0.3, 0.2), Vector3(0, 3.15, -2.86), Color("#a9683f"))         # picture rail
+	var desks := [["brief-desk", Vector3(-2.55, 0, -2.1), 0.0], ["review-board", Vector3(0.25, 0, -2.1), 0.0],
+		["build-terminal", Vector3(2.5, 0, -2.1), 0.0], ["brief-desk", Vector3(-3.25, 0, 0.75), PI / 2]]
+	for d in desks:
+		var desk: Node3D = load("res://models/%s.glb" % d[0]).instantiate()
+		add_child(desk)
+		desk.position = d[1]
+		desk.rotation.y = d[2]
+		if d[2] != 0.0:      # Blitzo's QA desk: an ink pad and a stamp instead of the brief
+			desk.get_node("brief").hide()
+			Kit.box(desk, Vector3(0.34, 0.05, 0.24), Vector3(0.4, 1.105, 0.05), Color("#7a1f2b"))
+			Kit.disc(desk, 0.07, 0.16, Vector3(-0.1, 1.17, 0.1), Color("#b23a48"), 10)
+			Kit.disc(desk, 0.035, 0.14, Vector3(-0.1, 1.31, 0.1), Color("#5a3a2a"), 8)
+	# The studio's mark, framed over Torque's board: the exact splash art.
+	var frame := Kit.box(self, Vector3(0.86, 0.86, 0.05), Vector3(3.2, 2.25, -2.74), Color("#a9683f"))
+	Kit.picture(frame, Wardrobe.LOGO, Vector2(0.76, 0.76), Vector3(0, 0, 0.03))
+	Kit.sign(self, "3i’d Fox Studios", Vector3(3.2, 1.68, -2.72), 40, Color("#f2bf73"), Kit.TITLE_FONT, false)
+	lamp = OmniLight3D.new()
+	lamp.light_color = Color("#ffcf8a")
+	lamp.light_energy = 0.0
+	lamp.omni_range = 4.0
+	lamp.position = CAB + Vector3(-0.9, 1.6, 0.2)
+	add_child(lamp)
+
+func _cabinet() -> void:
+	add_child(cabinet)
+	cabinet.position = CAB
+	cabinet.rotation.y = -PI / 2      # its front (+Z of the model) faces the room
+	printer = preload("res://models/scope-printer.glb").instantiate()
+	cabinet.add_child(printer)
+	for i in 3:
+		var d := Node3D.new()
+		cabinet.add_child(d)
+		d.position = Vector3(0, 0.2 + i * 0.32, 0.5)
+		Kit.box(d, Vector3(1.1, 0.27, 0.06), Vector3(0, 0, 0.03), Color("#e0745c"))
+		Kit.box(d, Vector3(0.34, 0.045, 0.05), Vector3(0, 0.02, 0.08), Color("#f3e3c2"))
+		Kit.box(d, Vector3(1.02, 0.2, 0.5), Vector3(0, -0.02, -0.25), Color("#3a2a33"))
+		drawers.append(d)
+	qa_label = Node3D.new()
+	drawers[2].add_child(qa_label)
+	qa_label.position = Vector3(-0.3, -0.02, 0.066)
+	Kit.box(qa_label, Vector3(0.36, 0.16, 0.006), Vector3.ZERO, Color("#f7f2df"))
+	var words := Kit.sign(qa_label, "QA: WORKING\nAS INTENDED", Vector3(0, 0, 0.006), 22, Color("#7a1f2b"), Kit.MONO_FONT, false)
+	words.outline_size = 0
+	words.pixel_size = 0.0021
+	qa_label.rotation.z = -0.09
+	qa_label.hide()
+
+func drawer_point(i: int, out := 0.6) -> Vector3:
+	return cabinet.to_global(Vector3(0, 0.2 + i * 0.32, 0.5 + out))
+
+func open_drawer(i: int, amount: float) -> void:
+	drawer_goal[i] = amount
+	if reduced:
+		drawer_open[i] = amount
+
+func rattle_cabinet(strength: float) -> void:
+	rattle = 0.0 if reduced else strength
+
+# ---------------------------------------------------------------- the cast
+
+func _cast() -> void:
+	paint = StandardMaterial3D.new()
+	paint.vertex_color_use_as_albedo = true
+	paint.roughness = 0.92
+	paint.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+	paint.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	var outline := ShaderMaterial.new()
+	var ink := Shader.new()
+	ink.code = "shader_type spatial; render_mode cull_front, unshaded; void vertex(){VERTEX += NORMAL * 0.008;} void fragment(){ALBEDO = vec3(0.045,0.029,0.068);}"
+	outline.shader = ink
+	paint.next_pass = outline
+	gray_paint = paint.duplicate()
+	gray_paint.albedo_color = Color(0.42, 0.44, 0.5)
+	crew = FoxCrew.new()
+	crew.auto_drive = false
+	add_child(crew)
+	# Where everyone stands: at their desks, and in line when something comes out of the cabinet.
+	var desks := [Vector3(-2.3, 0, -1.15), Vector3(-2.35, 0, 0.9), Vector3(0.1, 0, -1.15), Vector3(2.0, 0, -1.2)]
+	# A diagonal, back-left to front-right, so the camera sees all four faces.
+	var lines := [Vector3(-2.0, 0, -0.3), Vector3(-0.2, 0, 1.1), Vector3(-2.9, 0, -1.0), Vector3(-1.1, 0, 0.4)]
+	var row := [Vector3(-0.55, 0, -0.7), Vector3(-1.1, 0, 0.75), Vector3(0.55, 0, -0.55), Vector3(0.05, 0, 0.9)]
+	for i in 4:
+		var n: String = NAMES[i]
+		crew.set_mark("desk_" + n, desks[i], [0.5, 1.1, 0.3, -0.5][i])
+		crew.set_mark("line_" + n, lines[i], 1.2)
+		crew.set_mark("row_" + n, row[i], 0.5)
+		crew.set_mark("bow_" + n, Vector3(-1.45 + i * 1.1, 0, 0.75), 0.25 - i * 0.12)
+		crew.set_mark(crew.home_mark(n), desks[i], [0.5, 1.1, 0.3, -0.5][i])
+		var m: Node3D = crew.add_fox(n, CAST[i], GAIT[i], crew.home_mark(n))
+		for part in m.fox.find_children("*", "MeshInstance3D", true, false):
+			part.set_surface_override_material(0, paint)
+		Wardrobe.patch(m.fox)
+		_shadow(m)
+		acts.append(Acting.new(m, i))
+	fable_kit = Wardrobe.tailor_fable(crew.movers["claude"].fox)
+	crew.set_mark("act", Vector3(0.95, 0, 0.3), 1.35)
+	crew.set_mark("plate", Vector3(0.85, 0, 0.35), 1.45)
+	crew.set_mark("cab_front", Vector3(1.9, 0, 0.1), 1.45)
+	crew.set_mark("stumble_in", Vector3(-3.1, 0, 2.3), 1.2)
+	crew.set_mark("stumble_to", Vector3(-1.3, 0, 1.45), 1.25)
+	offline_sign = Kit.sign(self, "OFFLINE", Vector3.ZERO, 44, Color("#c7ccd6"), Kit.MONO_FONT)
+	offline_sign.hide()
+
+func _shadow(m: Node3D) -> void:
+	var blob := Kit.disc(m, 0.42, 0.002, Vector3(0, 0.012, 0), Color(0.05, 0.03, 0.08, 0.34), 20)
+	blob.material_override = Kit.mat(Color(0.05, 0.03, 0.08, 0.34), 0.0, true)
+	blob.scale = Vector3(0.8, 1, 1.25)
+
+func mover(i: int) -> Node3D:
+	return crew.movers[NAMES[i]]
+
+func head_point(i: int) -> Vector3:
+	return mover(i).global_position + Vector3(0, 1.8, 0)
+
+## A gesture with whichever arm the camera can see.
+func gesture(i: int, pose: String, time := 0.22) -> void:
+	acts[i].mirror = _far_side(i)
+	acts[i].gesture(pose, time)
+
+func play(i: int, steps: Array) -> void:
+	acts[i].mirror = _far_side(i)
+	acts[i].play(steps)
+
+func _far_side(i: int) -> bool:
+	# Poses are written for the R arm; true when the L arm is the one facing the camera.
+	var m := mover(i)
+	return m.global_transform.basis.x.dot(cam.global_position - m.global_position) < 0.0
+
+func everyone(pose: String, mood := "") -> void:
+	for i in 4:
+		if acts[i].frozen.is_empty():
+			gesture(i, pose)
+			acts[i].mood(mood)
+
+func watch(point) -> void:
+	for i in 4:
+		acts[i].look_at(point)
+
+func go(i: int, mark: String, run := false) -> void:
+	crew.cue(NAMES[i], [["hurry", run], ["go", mark], ["hurry", false]])
+
+func place(i: int, mark: String) -> void:
+	crew.place(NAMES[i], mark)
+
+## Everyone to the same kind of mark: "desk", "line" or "row".
+func formation(kind: String, walk := true) -> void:
+	for i in 4:
+		if not acts[i].frozen.is_empty():
+			continue
+		if walk and not reduced:
+			go(i, kind + "_" + NAMES[i], kind == "line")
+		else:
+			place(i, kind + "_" + NAMES[i])
+
+## Claude switched off where he stands, gray, with a sign over his head; or back on.
+func set_offline(on: bool) -> void:
+	if on == offline_sign.visible:
+		return
+	var m := mover(Rules.CLAUDE)
+	if on:
+		crew.cue("claude", [])
+		m.stop()
+		gesture(Rules.CLAUDE, "reach", 0.05)
+		acts[Rules.CLAUDE].apply(0.2)
+	acts[Rules.CLAUDE].freeze(on)
+	Wardrobe.mesh_of(m.fox).set_surface_override_material(0, gray_paint if on else paint)
+	offline_sign.visible = on
+	offline_sign.position = m.global_position + Vector3(0, 2.55, 0)
+
+func set_fable(on: bool) -> void:
+	Wardrobe.wear(fable_kit, on)
+
+# ---------------------------------------------------------------- the gray patties
+
+func _table() -> void:
+	add_child(table)
+	table.position = TABLE
+	Kit.disc(table, 0.07, 0.92, Vector3(0, 0.46, 0), Color("#a9683f"), 8)
+	Kit.disc(table, 0.34, 0.05, Vector3(0, 0.03, 0), Color("#a9683f"), 14)
+	Kit.disc(table, 0.62, 0.06, Vector3(0, 0.95, 0), Color("#e9b872"), 22)
+	Kit.disc(table, 0.52, 0.03, Vector3(0, 1.0, 0), Color("#f7f2df"), 22)
+	for p in 2:
+		var at := Vector3(-0.24 + p * 0.48, 1.06, 0.02)
+		var patty := Kit.disc(table, 0.19, 0.09, at, Color("#8f8b8d"), 16)
+		Kit.disc(patty, 0.195, 0.03, Vector3(0, -0.035, 0), Color("#5d5558"), 16)
+		var glint := Kit.box(patty, Vector3(0.16, 0.012, 0.035), Vector3(-0.03, 0.05, 0.05), Color("#ffffff"), 0.6)
+		glint.rotation.y = 0.5
+		var sear := Node3D.new()
+		patty.add_child(sear)
+		for b in 3:
+			Kit.box(sear, Vector3(0.03, 0.012, 0.26), Vector3(-0.09 + b * 0.09, 0.05, 0), Color("#3a2620")).rotation.y = 0.35
+		var card := Kit.box(table, Vector3(0.34, 0.2, 0.02), at + Vector3(0, 0.2, -0.3), Color("#f2dfb5"))
+		card.rotation.x = -0.25
+		var name_tag := Kit.sign(card, Rules.PATTIES[p], Vector3(0, 0.035, 0.012), 30, Color("#493530"), Kit.MONO_FONT, false)
+		name_tag.outline_size = 0
+		var tag := Kit.sign(card, "AWAITING PROOF", Vector3(0, -0.05, 0.012), 13, Color("#685449"), Kit.MONO_FONT, false)
+		tag.outline_size = 0
+		patties.append({"node": patty, "glint": glint, "sear": sear, "tag": tag})
+	brief_sheet = Kit.box(table, Vector3(0.3, 0.012, 0.22), Vector3(0, 1.022, 0.36), Color("#fff6d8"))
+	Kit.box(brief_sheet, Vector3(0.2, 0.004, 0.02), Vector3(0, 0.008, -0.05), Color("#b05e18"))
+	Kit.box(brief_sheet, Vector3(0.2, 0.004, 0.02), Vector3(0, 0.008, 0.02), Color("#493530"))
+	sync_patty(false, [false, false], [false, false])
+
+## The plate as the rules have it. `wet` 0 or 1 marks the patty somebody just did the wrong thing to.
+func sync_patty(brief: bool, made: Array, verified: Array, wrong := -1) -> void:
+	brief_sheet.visible = brief
+	for p in 2:
+		var bit: Dictionary = patties[p]
+		bit.glint.visible = (p == 0 and made[0]) or (wrong == p and p == 1)
+		bit.sear.visible = (p == 1 and made[1]) or (wrong == p and p == 0)
+		bit.node.material_override = Kit.mat(Color("#c97474") if p == 0 and made[0] else (Color("#995b39") if p == 1 and made[1] else Color("#8f8b8d")))
+		bit.tag.text = "PROOF OK" if verified[p] else "AWAITING PROOF"
+		bit.tag.modulate = Color("#235f48") if verified[p] else Color("#685449")
+
+func show_table(on: bool) -> void:
+	table.visible = on
+
+# ---------------------------------------------------------------- Drift Hydra
+
+func _hydra() -> void:
+	add_child(hydra)
+	hydra.hide()
+	var sources := [CAST[0], CAST[3], CAST[1]]     # "It's us." Vig's, Claude's and Blitzo's heads, drawn wrong
+	for h in 3:
+		var neck := {"out": 0.0, "goal": 0.0, "droop": 0.0, "droop_goal": 0.0, "state": "drift", "tape": false,
+			"splits": 0, "jolt": 0.0, "bits": [], "phase": h * 2.1}
+		for s in 12:
+			var size := Vector3(0.28 + 0.16 * Kit.noise(s, h), 0.16 + 0.14 * Kit.noise(s, h + 9), 0.28 + 0.14 * Kit.noise(s, h + 5))
+			var bit := Kit.box(hydra, size, Vector3.ZERO, JUNK[(s * 3 + h * 2) % JUNK.size()])
+			if (s + h) % 3 == 0:      # a rejected button, a stray check mark
+				var tag := Kit.sign(bit, ["OK", "QUIT", "✔", "v2", "FINAL", "SAVE"][(s + h * 2) % 6], Vector3(0, 0, size.z / 2 + 0.004), 26,
+					Color("#201a24"), Kit.MONO_FONT, false)
+				tag.outline_size = 0
+			neck.bits.append(bit)
+		var head := Node3D.new()
+		hydra.add_child(head)
+		var skull := MeshInstance3D.new()
+		skull.mesh = Wardrobe.drifted_head(sources[h], h)
+		skull.material_override = paint
+		skull.scale = Vector3.ONE * [1.25, 1.15, 1.2][h]
+		head.add_child(skull)
+		var plate := Kit.box(head, Vector3(0.34, 0.34, 0.03), Vector3(0, -0.2, 0.2), Color("#141018"))
+		Kit.picture(plate, Wardrobe.WRONG, Vector2(0.31, 0.31), Vector3(0, 0, 0.018))
+		var tape := Kit.box(head, Vector3(0.44, 0.2, 0.5), Vector3(0, 0.22, 0.33), Color("#d9c38a"))
+		tape.hide()
+		var note := Kit.sign(head, "", Vector3(0, 1.25, 0), 40, Color("#abe5cf"), Kit.UI_FONT)
+		var minis: Array = []
+		for k in 3:
+			var mini := MeshInstance3D.new()
+			mini.mesh = skull.mesh
+			mini.material_override = paint
+			mini.scale = Vector3.ONE * 0.42
+			mini.position = Vector3([-0.55, 0.55, 0.0][k], [0.5, 0.35, 1.05][k], -0.1)
+			mini.rotation.z = [0.5, -0.5, 0.0][k]
+			mini.hide()
+			head.add_child(mini)
+			minis.append(mini)
+		neck["head"] = head
+		neck["tape_node"] = tape
+		neck["note"] = note
+		neck["minis"] = minis
+		necks.append(neck)
+
+## The three heads as the rules have them. `emerged` false tucks them all in the drawers.
+func sync_hydra(heads: Array, scanned: bool, emerged := true) -> void:
+	hydra.visible = true
+	for h in 3:
+		var neck: Dictionary = necks[h]
+		var st: String = heads[h].state
+		neck.state = st
+		neck.goal = 0.0 if not emerged or st == "verified" else 1.0
+		neck.droop_goal = 1.0 if st == "fixed" else 0.0
+		neck.tape = heads[h].tape > 0
+		neck.splits = mini(3, heads[h].splits)
+		neck.tape_node.visible = neck.tape
+		for k in 3:
+			neck.minis[k].visible = k < neck.splits and st != "verified"
+		neck.note.text = "FIXED?  NOT VERIFIED" if st == "fixed" else ""
+		neck.note.modulate = Color("#ffe2a3")
+		drawer_goal[2 - h] = 0.0 if neck.goal == 0.0 else 1.0
+		if reduced:
+			neck.out = neck.goal
+			neck.droop = neck.droop_goal
+
+func hide_hydra() -> void:
+	hydra.hide()
+
+func jolt_head(h: int) -> void:
+	necks[h].jolt = 0.0 if reduced else 1.0
+
+func head_at(h: int) -> Vector3:
+	return necks[h].head.global_position
+
+func _step_hydra(delta: float) -> void:
+	if not hydra.visible:
+		return
+	for h in 3:
+		var neck: Dictionary = necks[h]
+		neck.out = move_toward(neck.out, neck.goal, delta * (1.6 if neck.goal > neck.out else 2.4))
+		neck.droop = move_toward(neck.droop, neck.droop_goal, delta * 2.0)
+		neck.jolt = maxf(0.0, neck.jolt - delta * 2.2)
+		var mouth := drawer_point(2 - h, 0.35)
+		var lively: float = (0.25 if neck.tape else 1.0) * (0.35 if neck.state == "fixed" else 1.0)
+		var t: float = clock * 1.3 + neck.phase
+		var sway := Vector3(sin(t) * 0.16, sin(t * 1.7) * 0.1, cos(t * 0.8) * 0.14) * lively
+		var rest: Vector3 = HEADS_AT[h] + sway + Vector3(-0.35 * neck.jolt, 0.2 * neck.jolt, 0) + Vector3(0.25, -0.75, 0) * neck.droop
+		var tip: Vector3 = mouth.lerp(rest, neck.out)
+		var bend: Vector3 = mouth + Vector3(-0.9, 0.35 + h * 0.2, 0) * neck.out
+		for s in neck.bits.size():
+			var u: float = (s + 0.5) / (neck.bits.size() + 0.6)
+			var bit: MeshInstance3D = neck.bits[s]
+			var p: Vector3 = mouth.lerp(bend, u).lerp(bend.lerp(tip, u), u)
+			bit.position = p + Vector3(0, sin(t * 2.0 + s) * 0.03 * lively, 0)
+			bit.rotation = Vector3(sin(t + s * 1.3) * 0.3, s * 0.9 + t * 0.2 * lively, cos(t * 0.7 + s) * 0.3)
+			bit.visible = neck.out > 0.03 and u <= neck.out + 0.1
+		var head: Node3D = neck.head
+		head.visible = neck.out > 0.03
+		head.position = tip
+		head.scale = Vector3.ONE * maxf(0.05, minf(1.0, neck.out * 1.4))
+		var aim := Vector3(-1.2, 1.5, 0.3) - tip
+		head.rotation = Vector3(0.5 * neck.droop + sin(t * 1.1) * 0.08 * lively, atan2(aim.x, aim.z) + 0.25 + sin(t * 0.9) * 0.2 * lively,
+			0.5 * neck.droop + sin(t * 1.4) * 0.12 * lively)
+
+# ---------------------------------------------------------------- Scope Creep
+
+func _creep() -> void:
+	add_child(creep)
+	creep.hide()
+	for a in 6:
+		var arm: Array = []
+		for s in 7:
+			arm.append(Kit.box(creep, Vector3(0.26, 0.012, 0.34), Vector3.ZERO, SCRAPS[(a + s) % SCRAPS.size()]))
+		creep_arms.append(arm)
+	for e in 2:
+		var eye := Kit.ball(printer, 0.1, Vector3(-0.36 + e * 0.72, 1.49, 0.53), Color("#ff5a4a"), 2.0)
+		eye.name = "eye%d" % e
+		Kit.box(eye, Vector3(0.3, 0.06, 0.06), Vector3(0, 0.12, 0.04), Color("#2a2230")).rotation.z = 0.45 - e * 0.9
+		eye.hide()
+	for c in 3:
+		var card := Kit.box(creep, Vector3(1.05, 0.5, 0.02), SLOTS[c], Color("#fff6d8"))
+		var title := Kit.sign(card, "", Vector3(0, 0.07, 0.014), 30, Color("#2a2230"), Kit.UI_FONT, false)
+		title.outline_size = 0
+		title.width = 250
+		title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		title.pixel_size = 0.0036
+		var tag := Kit.sign(card, "", Vector3(0, -0.16, 0.014), 22, Color("#7a1f2b"), Kit.MONO_FONT, false)
+		tag.outline_size = 0
+		var slot := Kit.sign(card, str(c + 1), Vector3(-0.44, 0.17, 0.014), 30, Color("#b05e18"), Kit.MONO_FONT, false)
+		slot.outline_size = 0
+		cards.append({"node": card, "title": title, "tag": tag, "show": 0.0, "goal": 0.0})
+
+## The tray as the rules have it: up to three ticket cards held out, the rest still in the printer.
+func sync_creep(rules: Rules) -> void:
+	creep.visible = true
+	var shown := rules.visible_tray()
+	for c in 3:
+		var card: Dictionary = cards[c]
+		card.goal = 1.0 if c < shown.size() else 0.0
+		if c < shown.size():
+			var id: String = shown[c]
+			card.title.text = Rules.TICKETS[id].title
+			if id in rules.known:
+				card.tag.text = "MUST SHIP" if Rules.TICKETS[id].must else "NOBODY ASKED"
+				card.tag.modulate = Color("#235f48") if Rules.TICKETS[id].must else Color("#7a1f2b")
+			else:
+				card.tag.text = "? ? ?"
+				card.tag.modulate = Color("#685449")
+		if reduced:
+			card.show = card.goal
+	creep_goal = clampf(0.35 + 0.13 * rules.tray.size() + 0.05 * rules.deck.size(), 0.0, 1.4)
+	for e in 2:
+		printer.get_node("eye%d" % e).show()
+
+func hide_creep() -> void:
+	creep.hide()
+	creep_goal = 0.0
+	creep_size = 0.0
+	printer.scale = Vector3.ONE
+	printer.position = Vector3.ZERO
+	printer.rotation = Vector3.ZERO
+	for e in 2:
+		printer.get_node("eye%d" % e).hide()
+
+func _step_creep(delta: float) -> void:
+	creep_size = move_toward(creep_size, creep_goal, delta * 0.8)
+	if not creep.visible:
+		return
+	var t := clock
+	printer.position.y = creep_size * 0.5 + sin(t * 2.1) * 0.03 * creep_size
+	printer.rotation.z = sin(t * 1.3) * 0.07 * creep_size
+	printer.rotation.x = sin(t * 0.9) * 0.05 * creep_size
+	printer.scale = Vector3.ONE * (1.0 + 0.22 * creep_size)
+	var lid: Node3D = printer.get_node_or_null("stapler top")
+	if lid:
+		lid.rotation.x = -absf(sin(t * 3.0)) * 0.5 * minf(1.0, creep_size)
+	var slot: Vector3 = cabinet.to_global(Vector3(0, 1.75 + creep_size * 0.6, 0.15))
+	for a in creep_arms.size():
+		var arm: Array = creep_arms[a]
+		var card: Dictionary = cards[a] if a < 3 else {}
+		if a < 3:
+			card.show = move_toward(card.show, card.goal, delta * 2.5)
+		var reach: float = card.show if a < 3 else clampf(creep_size - 0.5 - (a - 3) * 0.25, 0.0, 1.0)
+		var tip: Vector3 = (SLOTS[a] + Vector3(0.55, 0, 0)) if a < 3 else Vector3(2.4 - (a - 3) * 0.5, 2.7 - (a - 3) * 0.35, -1.6 + (a - 3) * 1.4)
+		tip += Vector3(sin(t * 1.4 + a) * 0.06, cos(t * 1.1 + a * 2.0) * 0.06, 0)
+		var bend: Vector3 = slot + Vector3(-0.5, 0.7 - a * 0.15, (a - 1) * 0.35)
+		for s in arm.size():
+			var u: float = (s + 0.5) / arm.size()
+			var bit: MeshInstance3D = arm[s]
+			bit.visible = reach > 0.02 and u <= reach
+			bit.position = slot.lerp(bend, u).lerp(bend.lerp(tip, u), u)
+			bit.rotation = Vector3(0.4 + sin(t * 2.0 + s) * 0.2, 0.3 * s, 1.2)
+		if a < 3:
+			var node: MeshInstance3D = card.node
+			node.visible = card.show > 0.02
+			node.position = slot.lerp(SLOTS[a] + Vector3(0, sin(t * 1.6 + a * 2.0) * 0.04, 0), card.show)
+			node.scale = Vector3.ONE * maxf(0.05, card.show)
+			node.rotation = Vector3(0, -0.35, sin(t * 1.2 + a) * 0.04)
+
+# ---------------------------------------------------------------- chaos, and tidying it
+
+func _chaos() -> void:
+	# Thirty-six things that end up where they shouldn't, in the order they turn up.
+	for i in 36:
+		var kind := i % 4
+		var node: Node3D
+		var at := Vector3(-3.2 + Kit.noise(i) * 6.2, 0.07, -1.5 + Kit.noise(i, 3) * 3.9)
+		match kind:
+			0, 1:   # paper on the floor
+				node = Kit.box(self, Vector3(0.3, 0.008, 0.4), at, SCRAPS[i % SCRAPS.size()])
+				Kit.box(node, Vector3(0.2, 0.003, 0.02), Vector3(0, 0.006, -0.08), Color("#765d44"))
+				Kit.box(node, Vector3(0.16, 0.003, 0.02), Vector3(0.02, 0.006, 0.0), Color("#765d44"))
+				node.rotation.y = Kit.noise(i, 7) * TAU
+			2:      # a sticky note on the back wall
+				node = Kit.box(self, Vector3(0.24, 0.24, 0.01), Vector3(-3.4 + Kit.noise(i, 5) * 6.4, 0.9 + Kit.noise(i, 11) * 1.6, -2.74), [Color("#ffe27a"), Color("#ff9fb1"), Color("#9fe0ff")][i % 3])
+				node.rotation.z = (Kit.noise(i, 13) - 0.5) * 0.5
+			_:      # a rejected asset piece
+				node = Kit.box(self, Vector3(0.22, 0.22, 0.22) * (0.7 + Kit.noise(i, 17)), at + Vector3(0, 0.1, 0), JUNK[i % JUNK.size()])
+				node.rotation = Vector3(Kit.noise(i, 19), Kit.noise(i, 23), Kit.noise(i, 29)) * TAU
+		node.hide()
+		chaos_items.append([node, node.transform])
+
+## Shows `level` points of mess (three things each). New things drop in from the cabinet.
+func set_chaos(level: int, animate := true) -> void:
+	var want := clampi(level * 3, 0, chaos_items.size())
+	for i in chaos_items.size():
+		var node: Node3D = chaos_items[i][0]
+		var home: Transform3D = chaos_items[i][1]
+		if i < want and not node.visible:
+			node.show()
+			node.transform = home
+			if animate and not reduced:
+				node.position = CAB + Vector3(-0.6, 1.7, 0)
+				node.scale = Vector3.ONE * 0.2
+				var tw := create_tween().set_parallel()
+				tw.tween_property(node, "position", home.origin, 0.55 + Kit.noise(i) * 0.3).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+				tw.tween_property(node, "scale", Vector3.ONE, 0.3)
+		elif i >= want and node.visible:
+			if animate and not reduced:
+				var tw := create_tween().set_parallel()
+				tw.tween_property(node, "position", CAB + Vector3(-0.5, 0.9, 0), 0.5 + Kit.noise(i) * 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+				tw.tween_property(node, "scale", Vector3.ONE * 0.1, 0.6)
+				tw.chain().tween_callback(node.hide)
+			else:
+				node.hide()
+	chaos_shown = level
+
+## Paper out of the cabinet. `big` is the opening and the belch.
+func burst(big := false, from = null) -> void:
+	if reduced:
+		return
+	var p := CPUParticles3D.new()
+	add_child(p)
+	p.position = from if from != null else CAB + Vector3(-0.75, 1.0, 0)
+	var q := QuadMesh.new()
+	q.size = Vector2(0.22, 0.3)
+	p.mesh = q
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.vertex_color_use_as_albedo = true
+	p.material_override = m
+	p.amount = 90 if big else 26
+	p.lifetime = 2.6 if big else 1.6
+	p.one_shot = true
+	p.explosiveness = 0.92
+	p.direction = Vector3(-1, 0.9, 0)
+	p.spread = 48.0
+	p.initial_velocity_min = 2.5
+	p.initial_velocity_max = 7.5 if big else 4.5
+	p.gravity = Vector3(0, -5.5, 0)
+	p.angular_velocity_min = -400.0
+	p.angular_velocity_max = 400.0
+	p.angle_max = 360.0
+	p.damping_min = 0.6
+	p.damping_max = 1.4
+	var ramp := Gradient.new()
+	ramp.set_color(0, Color("#fff6d8"))
+	ramp.set_color(1, Color("#f2dfb5"))
+	p.color_initial_ramp = ramp
+	p.emitting = true
+	bursts.append(p)
+	get_tree().create_timer(p.lifetime + 0.5).timeout.connect(func():
+		if is_instance_valid(p):
+			bursts.erase(p)
+			p.queue_free())
+
+## A word that pops over a point and fades: STAMP, REJECTED, PROOF OK.
+func pop_word(words: String, at: Vector3, color: Color, px := 56) -> void:
+	var l := Kit.sign(self, words, at, px, color, Kit.TITLE_FONT)
+	l.no_depth_test = true
+	if reduced:
+		get_tree().create_timer(1.2).timeout.connect(l.queue_free)
+		return
+	l.scale = Vector3.ONE * 0.3
+	var tw := create_tween()
+	tw.tween_property(l, "scale", Vector3.ONE * 1.15, 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(l, "scale", Vector3.ONE, 0.1)
+	tw.tween_property(l, "position:y", at.y + 0.5, 0.9)
+	tw.parallel().tween_property(l, "modulate:a", 0.0, 0.9).set_delay(0.3)
+	tw.tween_callback(l.queue_free)
+
+## Torque's scanner: a sheet of light across whatever the team is facing.
+func sweep(color := Color(0.25, 0.9, 1.0, 0.35)) -> void:
+	if reduced:
+		return
+	var beam := Kit.box(self, Vector3(0.04, 2.6, 3.2), Vector3(0.9, 1.4, 0), color, 1.5)
+	beam.material_override = Kit.mat(color, 1.5, true)
+	var tw := create_tween()
+	tw.tween_property(beam, "position:x", 3.4, 0.7).set_trans(Tween.TRANS_SINE)
+	tw.tween_callback(beam.queue_free)
+
+func _extras() -> void:
+	# Draper: only ever a shape passing the window, with a great deal of scarf.
+	draper = Node3D.new()
+	add_child(draper)
+	draper.position = Vector3(-4.2, 1.2, -2.66)
+	var dark := Color("#141018")
+	Kit.disc(draper, 0.26, 0.9, Vector3(0, 0.35, 0), dark, 10)
+	Kit.ball(draper, 0.3, Vector3(0, 1.05, 0), dark)
+	Kit.box(draper, Vector3(0.12, 0.34, 0.05), Vector3(-0.2, 1.38, 0), dark).rotation.z = 0.35
+	Kit.box(draper, Vector3(0.12, 0.34, 0.05), Vector3(0.2, 1.38, 0), dark).rotation.z = -0.35
+	Kit.box(draper, Vector3(0.9, 0.12, 0.05), Vector3(-0.5, 0.78, 0), dark).rotation.z = 0.2
+	draper.hide()
+
+## The shape crosses the window once.
+func draper_pass() -> void:
+	if reduced:
+		return
+	draper.show()
+	draper.position.x = -2.5
+	var tw := create_tween()
+	tw.tween_property(draper, "position:x", 0.5, 2.6)
+	tw.tween_callback(draper.hide)
+
+# ---------------------------------------------------------------- the camera
+
+func cut(name: String) -> void:
+	if cam_tween:
+		cam_tween.kill()
+	var s: Array = SHOTS[name]
+	cam_pos = s[0]
+	cam_look = s[1]
+	cam_fov = s[2]
+	_aim()
+
+func shot(name: String, time := 0.8) -> void:
+	if reduced or time <= 0.0:
+		cut(name)
+		return
+	if cam_tween:
+		cam_tween.kill()
+	var s: Array = SHOTS[name]
+	cam_tween = create_tween().set_parallel().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	cam_tween.tween_property(self, "cam_pos", s[0], time)
+	cam_tween.tween_property(self, "cam_look", s[1], time)
+	cam_tween.tween_property(self, "cam_fov", s[2], time)
+
+## The camera on one fox, from the open side of the line. The fox turns to it.
+func close_up(i: int, time := 0.6, wide := false) -> void:
+	var at := mover(i).global_position
+	SHOTS["close"] = [at + Vector3(-0.7, 1.25, 3.4 if wide else 2.7), at + Vector3(0.1, 1.38, 0), 38.0 if wide else 33.0]
+	shot("close", time)
+
+func jolt(amount := 0.25) -> void:
+	shake = 0.0 if reduced else amount
+
+func _aim() -> void:
+	var wobble := Vector3(sin(clock * 47.0), cos(clock * 53.0), 0) * shake
+	cam.look_at_from_position(cam_pos + wobble, cam_look + wobble * 0.5)
+	# Shots are framed for 16:9. Narrower pictures keep the same width; the view gets taller instead.
+	var f := cam_fov
+	if aspect < 1.7:
+		f = rad_to_deg(2.0 * atan(tan(deg_to_rad(cam_fov) / 2.0) * 1.7 / aspect))
+	cam.fov = clampf(f, 10.0, 100.0)
+	cam.v_offset = -lift
+
+func set_reduced(on: bool) -> void:
+	reduced = on
+	crew.reduced = on
+	for a in acts:
+		a.still = on
+
+func _process(delta: float) -> void:
+	step(delta)
+
+func step(delta: float) -> void:
+	clock += delta
+	crew.step(delta)
+	for a in acts:
+		a.apply(delta)
+	shake = maxf(0.0, shake - delta * 0.9)
+	rattle = maxf(0.0, rattle - delta * 0.6)
+	cabinet.position = CAB + Vector3(sin(clock * 61.0), 0, cos(clock * 57.0)) * 0.03 * rattle
+	cabinet.rotation.z = sin(clock * 43.0) * 0.04 * rattle
+	for i in 3:
+		drawer_open[i] = move_toward(drawer_open[i], drawer_goal[i], delta * 3.0)
+		drawers[i].position.z = 0.5 + drawer_open[i] * 0.5 + (sin(clock * 50.0 + i) * 0.04 * rattle)
+	lamp.light_energy = rattle * 3.0
+	_step_hydra(delta)
+	_step_creep(delta)
+	if offline_sign.visible:
+		offline_sign.modulate.a = 0.65 + 0.35 * sin(clock * 3.0)
+	var halo: Node3D = fable_kit.gear[1].get_node("halo")
+	halo.scale = Vector3.ONE * (1.0 + 0.15 * sin(clock * 2.4))
+	_aim()
