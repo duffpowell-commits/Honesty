@@ -23,6 +23,15 @@ func fresh(enc: String, fable := false) -> Rules:
 	r.start(enc, 0, fable)
 	return r
 
+## Four turns that leave Button Drift alone: tape another head, coffee, tape, coffee. Returns turns passed.
+func burn(r: Rules) -> int:
+	var before := r.turns
+	r.act(B, "tape", 2)
+	r.act(K, "coffee")
+	r.act(B, "tape", 0)
+	r.act(K, "coffee")
+	return r.turns - before
+
 func _initialize() -> void:
 	patty()
 	drift()
@@ -155,7 +164,28 @@ func scope() -> void:
 	check(r.deck.size() == 5, "scope: then it prints again")
 	var best := solve("scope")
 	check(best > 0 and best <= 11, "scope: fastest possible win is %d turns of %d" % [best, r.deadline()])
-	check(lose_by("scope", [[C, "build", 0], [K, "coffee", -1]]) == 13, "scope: building everything the printer asks for loses on turn 13")
+	check(lose_by("scope", [[C, "build", 0], [K, "coffee", -1]]) == Rules.DEADLINES.scope, "scope: building everything the printer asks for loses on the deadline")
+	# Torque's scanner stays on: one scan tags the tray and every ticket printed after it.
+	r = fresh("scope", true)
+	r.act(T, "scan")
+	r.act(K, "coffee")
+	r.act(V, "park", 0)
+	var untagged: Array = r.tray.filter(func(id): return not id in r.known)
+	check(r.tray.size() >= 3 and untagged.is_empty(), "scope: tickets printed after the scan arrive tagged (untagged: %s)" % str(untagged))
+	check(not r.find_action(T, "scan").enabled, "scope: there is nothing left to pay a second scan for")
+	# Fable's sweep in the Hydra fight: its fix is labelled, so it does not wear off before Torque signs.
+	r = fresh("drift", true)
+	r.outage = 0
+	r.act(C, "sweep")
+	var passed := burn(r)
+	check(passed == 4, "drift: the test really let four turns pass (%d)" % passed)
+	check(r.heads[1].state == "fixed", "drift: a swept fix holds without Verify (state %s after four turns)" % r.heads[1].state)
+	r = fresh("drift", true)
+	r.outage = 0
+	r.act(T, "scan")
+	r.act(C, "rewire", 1)
+	burn(r)
+	check(r.heads[1].state == "drift", "drift: ...while a plain rewire still wears off")
 	check(solve("scope", false) > 0, "scope: still winnable without Fable's sweep (the team, not the upgrade)")
 
 ## Every enabled action takes exactly the Context and turn its button says (plus a meeting the

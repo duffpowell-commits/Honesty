@@ -17,7 +17,7 @@ const TORQUE := 2
 const CLAUDE := 3
 const COFFEE := 4
 const MAX_CONTEXT := 4
-const DEADLINES := {"patty": 7, "drift": 10, "scope": 13}
+const DEADLINES := {"patty": 7, "drift": 10, "scope": 14}
 const SYNC_EVERY := 3      # every third point of chaos the mess calls a meeting: one Context gone
 const OUTAGE_TURNS := 3
 const REGROW_AFTER := 2    # turns an unverified fix lasts
@@ -347,7 +347,8 @@ func _drift_act(fox: int, id: String, target: int, events: Array) -> void:
 			scanned = true
 			if heads[1].state == "drift":
 				_fix(1)
-				message = "Fable: “Running diagnostics.” Cyan lines cross the room. “The buttons were wired to each other. Fixed. Torque, check me.”"
+				heads[1].timer = 99   # a diagnosed fix is labelled: it holds until Torque signs it
+				message = "Fable: “Running diagnostics.” Cyan lines cross the room. “The buttons were wired to each other. Fixed, and labelled so it stays fixed. Torque, check me.”"
 			else:
 				message = "Fable: “Diagnostics.” Every head gets a tidy cyan label. “That’s what’s wrong with each. You’re welcome.”"
 			events.append({"t": "sweep"})
@@ -390,7 +391,8 @@ func _scope_act(fox: int, id: String, target: int, events: Array) -> void:
 			for t in shown:
 				if not t in known:
 					known.append(t)
-			message = "Torque: “Tagged. MUST SHIP on the left. NOBODY ASKED on the right.”"
+			scanned = true
+			message = "Torque: “Tagged. MUST SHIP in green, NOBODY ASKED in red. I’ll tag the new ones as they print.”"
 			events.append({"t": "scan"})
 		"freeze":
 			freeze = 2
@@ -492,6 +494,8 @@ func _end_turn(events: Array) -> void:
 				elif not deck.is_empty():
 					var t: String = deck.pop_front()
 					tray.append(t)
+					if scanned and not t in known:
+						known.append(t)   # the scanner is still on
 					events.append({"t": "print", "id": t})
 					if tray.size() > TRAY:
 						events.append({"t": "overflow"})

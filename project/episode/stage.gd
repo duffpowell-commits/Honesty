@@ -35,13 +35,16 @@ static var SHOTS := {
 	"hero": [Vector3(0.1, 1.0, 3.3), Vector3(-0.6, 1.35, 0.2), 44.0],
 	"door": [Vector3(-0.8, 1.6, 2.6), Vector3(-2.4, 1.3, 0.9), 38.0],
 	"finale": [Vector3(0.7, 1.5, 6.0), Vector3(0.7, 1.4, -0.1), 38.0],
+	"label": [Vector3(-0.2, 1.6, -0.35), Vector3(2.9, 1.22, 0.3), 36.0],
 	"ending": [Vector3(0.6, 2.0, 5.6), Vector3(0.9, 1.15, -0.3), 36.0],
 }
+const TAG_COLORS := [Color("#f0843c"), Color("#ff6a5c"), Color("#c7ccd6"), Color("#e39a5a")]
 const SCRAPS := [Color("#f2e6ba"), Color("#e9cd9f"), Color("#d6f0e6"), Color("#f7b7a3"), Color("#cfd8ff")]
 const JUNK := [Color("#f2e6ba"), Color("#3fb37f"), Color("#e9695f"), Color("#5b6ee1"), Color("#f2bf73"), Color("#8f9aa8"),
 	Color("#c98bd9")]
 
 var crew: Node3D
+var tags: Array = []           # a name over each fox, shown during an incident
 var acts: Array = []           # Acting, by fox index
 var fable_kit := {}
 var cam := Camera3D.new()
@@ -68,6 +71,7 @@ var brief_sheet: MeshInstance3D
 var hydra := Node3D.new()
 var necks: Array = []          # one dictionary per head
 var creep := Node3D.new()
+var creep_face := Node3D.new()
 var creep_arms: Array = []
 var creep_size := 0.0
 var creep_goal := 0.0
@@ -160,11 +164,11 @@ func _cabinet() -> void:
 		drawers.append(d)
 	qa_label = Node3D.new()
 	drawers[2].add_child(qa_label)
-	qa_label.position = Vector3(-0.3, -0.02, 0.066)
-	Kit.box(qa_label, Vector3(0.36, 0.16, 0.006), Vector3.ZERO, Color("#f7f2df"))
+	qa_label.position = Vector3(0.1, -0.01, 0.112)     # slapped on over the handle
+	Kit.box(qa_label, Vector3(0.7, 0.25, 0.006), Vector3.ZERO, Color("#f7f2df"))
 	var words := Kit.sign(qa_label, "QA: WORKING\nAS INTENDED", Vector3(0, 0, 0.006), 22, Color("#7a1f2b"), Kit.MONO_FONT, false)
 	words.outline_size = 0
-	words.pixel_size = 0.0021
+	words.pixel_size = 0.0037
 	qa_label.rotation.z = -0.09
 	qa_label.hide()
 
@@ -200,7 +204,8 @@ func _cast() -> void:
 	# Where everyone stands: at their desks, and in line when something comes out of the cabinet.
 	var desks := [Vector3(-2.3, 0, -1.15), Vector3(-2.35, 0, 0.9), Vector3(0.1, 0, -1.15), Vector3(2.0, 0, -1.2)]
 	# A diagonal, back-left to front-right, so the camera sees all four faces.
-	var lines := [Vector3(-2.0, 0, -0.3), Vector3(-0.2, 0, 1.1), Vector3(-2.9, 0, -1.0), Vector3(-1.1, 0, 0.4)]
+	# Vig, Blitzo, Torque, Claude: the same order as their buttons.
+	var lines := [Vector3(-2.9, 0, -1.0), Vector3(-2.0, 0, -0.3), Vector3(-1.1, 0, 0.4), Vector3(-0.2, 0, 1.1)]
 	var row := [Vector3(-0.55, 0, -0.7), Vector3(-1.1, 0, 0.75), Vector3(0.55, 0, -0.55), Vector3(0.05, 0, 0.9)]
 	for i in 4:
 		var n: String = NAMES[i]
@@ -216,10 +221,14 @@ func _cast() -> void:
 		Wardrobe.patch(m.fox)
 		_shadow(m)
 		acts.append(Acting.new(m, i))
+		var tag := Kit.sign(m, n.capitalize(), Vector3(0, 2.08, 0), 30, TAG_COLORS[i], Kit.UI_FONT)
+		tag.hide()
+		tags.append(tag)
 	fable_kit = Wardrobe.tailor_fable(crew.movers["claude"].fox)
 	crew.set_mark("act", Vector3(0.95, 0, 0.3), 1.35)
 	crew.set_mark("plate", Vector3(0.85, 0, 0.35), 1.45)
-	crew.set_mark("cab_front", Vector3(1.9, 0, 0.1), 1.45)
+	crew.set_mark("cab_front", Vector3(2.3, 0, 0.75), 2.3)
+	crew.set_mark("cab_side", Vector3(2.55, 0, 0.75), -1.75)     # beside the drawers, facing the room
 	crew.set_mark("stumble_in", Vector3(-3.1, 0, 2.3), 1.2)
 	crew.set_mark("stumble_to", Vector3(-1.3, 0, 1.45), 1.25)
 	offline_sign = Kit.sign(self, "OFFLINE", Vector3.ZERO, 44, Color("#c7ccd6"), Kit.MONO_FONT)
@@ -298,16 +307,23 @@ func set_offline(on: bool) -> void:
 	acts[Rules.CLAUDE].freeze(on)
 	Wardrobe.mesh_of(m.fox).set_surface_override_material(0, gray_paint if on else paint)
 	offline_sign.visible = on
-	offline_sign.position = m.global_position + Vector3(0, 2.55, 0)
+	offline_sign.position = m.global_position + Vector3(0, 2.42, 0)
 
 func set_fable(on: bool) -> void:
 	Wardrobe.wear(fable_kit, on)
+	tags[Rules.CLAUDE].text = "Fable" if on else "Claude"
+	tags[Rules.CLAUDE].modulate = Color("#3fe6ff") if on else TAG_COLORS[Rules.CLAUDE]
+
+func show_tags(on: bool) -> void:
+	for t in tags:
+		t.visible = on
 
 # ---------------------------------------------------------------- the gray patties
 
 func _table() -> void:
 	add_child(table)
 	table.position = TABLE
+	table.scale = Vector3.ONE * 1.3      # the patties have to read on a phone
 	Kit.disc(table, 0.07, 0.92, Vector3(0, 0.46, 0), Color("#a9683f"), 8)
 	Kit.disc(table, 0.34, 0.05, Vector3(0, 0.03, 0), Color("#a9683f"), 14)
 	Kit.disc(table, 0.62, 0.06, Vector3(0, 0.95, 0), Color("#e9b872"), 22)
@@ -335,7 +351,7 @@ func _table() -> void:
 	sync_patty(false, [false, false], [false, false])
 
 ## The plate as the rules have it. `wet` 0 or 1 marks the patty somebody just did the wrong thing to.
-func sync_patty(brief: bool, made: Array, verified: Array, wrong := -1) -> void:
+func sync_patty(brief: bool, made: Array, verified: Array, wrong := -1, scanned := false) -> void:
 	brief_sheet.visible = brief
 	for p in 2:
 		var bit: Dictionary = patties[p]
@@ -343,6 +359,8 @@ func sync_patty(brief: bool, made: Array, verified: Array, wrong := -1) -> void:
 		bit.sear.visible = (p == 1 and made[1]) or (wrong == p and p == 0)
 		bit.node.material_override = Kit.mat(Color("#c97474") if p == 0 and made[0] else (Color("#995b39") if p == 1 and made[1] else Color("#8f8b8d")))
 		bit.tag.text = "PROOF OK" if verified[p] else "AWAITING PROOF"
+		if scanned and not made[p]:      # what the scan found, written where it applies
+			bit.tag.text = ["GLINT: BLITZO", "SEAR: CLAUDE"][p]
 		bit.tag.modulate = Color("#235f48") if verified[p] else Color("#685449")
 
 func show_table(on: bool) -> void:
@@ -395,7 +413,7 @@ func _hydra() -> void:
 		necks.append(neck)
 
 ## The three heads as the rules have them. `emerged` false tucks them all in the drawers.
-func sync_hydra(heads: Array, scanned: bool, emerged := true) -> void:
+func sync_hydra(heads: Array, scanned: bool, emerged := true, fable := false) -> void:
 	hydra.visible = true
 	for h in 3:
 		var neck: Dictionary = necks[h]
@@ -410,6 +428,9 @@ func sync_hydra(heads: Array, scanned: bool, emerged := true) -> void:
 			neck.minis[k].visible = k < neck.splits and st != "verified"
 		neck.note.text = "FIXED?  NOT VERIFIED" if st == "fixed" else ""
 		neck.note.modulate = Color("#ffe2a3")
+		if st == "drift" and scanned:
+			neck.note.text = "NEEDS " + ["VIG", "FABLE" if fable else "CLAUDE", "BLITZO"][h]
+			neck.note.modulate = Color("#abe5cf")
 		drawer_goal[2 - h] = 0.0 if neck.goal == 0.0 else 1.0
 		if reduced:
 			neck.out = neck.goal
@@ -464,11 +485,13 @@ func _creep() -> void:
 		for s in 7:
 			arm.append(Kit.box(creep, Vector3(0.26, 0.012, 0.34), Vector3.ZERO, SCRAPS[(a + s) % SCRAPS.size()]))
 		creep_arms.append(arm)
+	printer.add_child(creep_face)
+	creep_face.hide()
 	for e in 2:
-		var eye := Kit.ball(printer, 0.1, Vector3(-0.36 + e * 0.72, 1.49, 0.53), Color("#ff5a4a"), 2.0)
-		eye.name = "eye%d" % e
+		var eye := Kit.ball(creep_face, 0.1, Vector3(-0.36 + e * 0.72, 1.49, 0.53), Color("#ff5a4a"), 2.0)
 		Kit.box(eye, Vector3(0.3, 0.06, 0.06), Vector3(0, 0.12, 0.04), Color("#2a2230")).rotation.z = 0.45 - e * 0.9
-		eye.hide()
+	for tooth in 9:
+		Kit.box(creep_face, Vector3(0.07, 0.11, 0.05), Vector3(-0.36 + tooth * 0.09, 1.3 + (tooth % 2) * 0.08, 0.6), Color("#fffdf2")).rotation.z = 0.2 - (tooth % 2) * 0.4
 	for c in 3:
 		var card := Kit.box(creep, Vector3(1.05, 0.5, 0.02), SLOTS[c], Color("#fff6d8"))
 		var title := Kit.sign(card, "", Vector3(0, 0.07, 0.014), 30, Color("#2a2230"), Kit.UI_FONT, false)
@@ -501,8 +524,7 @@ func sync_creep(rules: Rules) -> void:
 		if reduced:
 			card.show = card.goal
 	creep_goal = clampf(0.35 + 0.13 * rules.tray.size() + 0.05 * rules.deck.size(), 0.0, 1.4)
-	for e in 2:
-		printer.get_node("eye%d" % e).show()
+	creep_face.show()
 
 func hide_creep() -> void:
 	creep.hide()
@@ -511,8 +533,7 @@ func hide_creep() -> void:
 	printer.scale = Vector3.ONE
 	printer.position = Vector3.ZERO
 	printer.rotation = Vector3.ZERO
-	for e in 2:
-		printer.get_node("eye%d" % e).hide()
+	creep_face.hide()
 
 func _step_creep(delta: float) -> void:
 	creep_size = move_toward(creep_size, creep_goal, delta * 0.8)
@@ -712,6 +733,12 @@ func shot(name: String, time := 0.8) -> void:
 func close_up(i: int, time := 0.6, wide := false) -> void:
 	var at := mover(i).global_position
 	SHOTS["close"] = [at + Vector3(-0.7, 1.25, 3.4 if wide else 2.7), at + Vector3(0.1, 1.38, 0), 38.0 if wide else 33.0]
+	shot("close", time)
+
+## The camera in front of one fox, looking back at its face and whatever hangs over its head.
+func face_up(i: int, time := 0.6) -> void:
+	var at := mover(i).global_position
+	SHOTS["close"] = [at + Vector3(1.9, 1.5, 2.3), at + Vector3(0, 1.72, 0), 40.0]
 	shot("close", time)
 
 func jolt(amount := 0.25) -> void:

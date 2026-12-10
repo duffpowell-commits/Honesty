@@ -19,11 +19,15 @@ cabinet, three incidents, no hit points. This folder is the whole episode; the e
 ## The rules, in one paragraph
 
 The team shares four **Context**. A job costs what its button says, and most jobs end the turn.
-Each incident has a turn **deadline**; missing it is the only way to lose, and you retry that
-incident from its start. Every wrong call adds a point of **chaos**, which stays on the floor for
-the rest of the episode; every third point calls a "mess sync" that costs one Context. Torque's
-**Scan** never costs a turn. Claude's outage counts only actions that take a turn, so scanning,
-a Verify with nothing to verify against, the menu, and closing the game do not run it down.
+Each incident has a turn **deadline** (7, 10 and 14); missing it is the only way to lose, and you
+retry that incident from its start. Every wrong call adds a point of **chaos**, which stays on the
+floor for the rest of the episode; every third point calls a "mess sync" that costs one Context.
+Torque's **Scan** never costs a turn, and what it finds is written on the thing itself: on the
+patties' cards, on the Hydra's heads, and on every Scope Creep ticket from then on, including the
+ones that print later. A plain fix on a Hydra head wears off if Torque does not verify it in time;
+Fable's diagnostic sweep fixes a head so that it holds. Claude's outage counts only actions that
+take a turn, so scanning, a Verify with nothing to verify against, the menu, and closing the game
+do not run it down.
 
 ## Files
 
@@ -43,15 +47,22 @@ except that a first run honours the old "reduce motion" setting.
 From `project/`:
 
 ```
-godot --headless --path . --script res://tests/episode_rules_tests.gd
-xvfb-run -a godot --path . --rendering-driver opengl3 --resolution 844x390 --script res://tests/episode_touch_run.gd -- win
-xvfb-run -a godot --path . --rendering-driver opengl3 --resolution 844x390 --script res://tests/episode_touch_run.gd -- lose
-xvfb-run -a godot --path . --rendering-driver opengl3 --resolution 844x390 --script res://tests/episode_touch_run.gd -- resume
-xvfb-run -a godot --path . --rendering-driver opengl3 --resolution 390x844 --script res://tests/episode_touch_run.gd -- win
+tools/episode_checks.sh
+```
+
+It runs the rules tests headless, then five touch runs (`win`, `lose`, `resume` and `menu` at
+844x390, `win` at 390x844), and ends with `EPISODE CHECKS PASS` or `EPISODE CHECKS FAIL`. A run
+counts only if it prints its own PASS line and the engine logged no script error on the way.
+Set `EPISODE_LOGS` to keep the logs, `EPISODE_RUNS` to choose runs. One run on its own:
+
+```
+xvfb-run -a godot --path . --rendering-driver opengl3 --resolution 844x390 --script res://tests/episode_touch_run.gd -- win [folder for screenshots]
 ```
 
 The touch runs tap the real buttons where they are on screen and use their own save file. `win`
-plays the shortest winning line; it measures animation time only, not a person reading.
+plays the shortest winning line; it measures animation time only, not a person reading. `menu`
+leaves for the title screen in the middle of a timed pause and restarts an incident. Every frame,
+all runs check that button titles fit their buttons and that no text is taller than its box.
 
 ## Where everything on screen comes from (for the jam logbook)
 
@@ -75,3 +86,6 @@ Engine: Godot 4.7.2, Compatibility renderer, GDScript only.
 - Whether the cast models may be distributed publicly was still an open question in the earlier
   disclosure (`/prior-build-disclosure.md`); this episode does not change that.
 - No independent playtest has passed this episode yet. The builder's runs are not that.
+- The four-fox finisher is four taps in any order; there is no decision in it.
+- The turn counts on the SHIPPED card include attempts that were abandoned and retried.
+- Not checked on a real phone, and the sound has not been judged by ear.

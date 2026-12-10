@@ -3,7 +3,9 @@ extends SceneTree
 ##   xvfb-run -a godot --path . --rendering-driver opengl3 --resolution 844x390 \
 ##       --script res://tests/episode_touch_run.gd -- win [folder for screenshots]
 ## Modes: win (start to the end card, best play), lose (miss the patty deadline, retry),
-## resume (leave mid-outage, come back through Continue, same turn). Uses its own save file.
+## resume (leave mid-outage, come back through Continue, same turn), menu (Title screen from the
+## menu in the middle of a timed pause, then Restart incident: neither may hang). Uses its own save
+## file. Every run also checks that each button's words and each spoken line fit their boxes.
 ## Last line: EPISODE TOUCH PASS, or the failures.
 
 const Episode = preload("res://episode/episode.gd")
@@ -29,7 +31,10 @@ var phase := 0
 var kept := {}
 var taps := 0
 var heard := {}
-var small := 9999.0      # the smallest thing tapped, in real pixels
+var small := 9999.0
+var phase_at := 0
+var advances := 0
+var misfits := {}      # the smallest thing tapped, in real pixels
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
@@ -130,9 +135,12 @@ func _process(delta: float) -> bool:
 		outage_turns = r.turns - outage_from
 	if OS.has_environment("TOUCH_DEBUG") and frames % 150 == 0:
 		print("[%d] %s mode=%s waiting=%s skipping=%s words=%s taps=%d" % [frames, ep.chapter, ep.hud.mode, ep.hud.waiting, ep.skipping, ep.hud.words.left(40), taps])
+	_fit_check()
 	if cool > 0:
 		cool -= 1
 		return false
+	if mode == "menu":
+		return _menu_run()
 	var hud: Control = ep.hud
 	var list: Array = hud.buttons()
 	if not hud.card.is_empty():
@@ -153,14 +161,21 @@ func _process(delta: float) -> bool:
 			snap("hydra_scene")
 		if ep.chapter == "end":
 			snap("ending_scene")
+			if ep.stage.qa_label.visible:
+				snap("label_scene")
 		for b in list:
 			if b.label == "continue":
 				tap(b)
 				return false
 		return false
+	for c in hud.fx.get_children():
+		if c.has_meta("stamp") and c.scale.x < 1.05:
+			snap("stamp")
 	match hud.mode:
 		"foxes":
 			snap("battle_" + r.enc)
+			if r.scanned and r.turns > 0:
+				snap("scanned_" + r.enc)
 			if mode == "resume" and phase == 0 and r.enc == "drift" and r.outage == 2:
 				return _leave(r)
 			if mode == "lose" and phase == 0:
@@ -222,6 +237,85 @@ func _process(delta: float) -> bool:
 				if b.key.begins_with("choice:"):
 					tap(b)
 					break
+	return false
+
+## Words that don't fit the box they are drawn in: a button title, or a line in the strip.
+func _fit_check() -> void:
+	for c in ep.hud.box.get_children():
+		if c is Label and not c.is_queued_for_deletion():
+			var bad := ""
+			if c.has_meta("fits") and not c.get_meta("fits"):
+				bad = "button title too long: "
+			elif c.autowrap_mode != TextServer.AUTOWRAP_OFF and not c.clip_text and c.has_meta("box") and c.get_line_count() * c.get_line_height() > float(c.get_meta("box")) + c.get_line_height() * 0.25:
+				bad = "text taller than its box: "
+			if bad != "" and not misfits.has(c.text):
+				misfits[c.text] = true
+				check(false, bad + c.text.left(60))
+
+func _go(to: int) -> void:
+	phase = to
+	phase_at = frames
+
+## Leaves by the menu at the two moments that used to hang or lose track: a timed pause, a live turn.
+func _menu_run() -> bool:
+	var hud: Control = ep.hud
+	var list: Array = hud.buttons()
+	if frames - phase_at > 900:
+		check(false, "stuck at step %d of the menu run (chapter %s)" % [phase, ep.chapter])
+		finish()
+		return false
+	var title: String = hud.card.get("title", "")
+	match phase:
+		0, 4:
+			if title == "SLOP WARS" or title == "START OVER?":
+				tap(find(list, "card:new"))
+				if title == "SLOP WARS" and phase == 4:
+					print("back at the title after leaving mid-pause")
+			elif ep.chapter == "opening" and hud.cinema and title == "":
+				_go(1 if phase == 0 else 5)
+		1:      # tap through the first seven lines; the eighth thing is a timed pause
+			if hud.waiting:
+				for b in list:
+					if b.label == "continue":
+						tap(b)
+						advances += 1
+				if hud.words.begins_with("Nobody open"):
+					_go(2)
+		2:
+			if not hud.waiting and not find(list, "menu").is_empty():
+				tap(find(list, "menu"))
+				_go(3)
+		3, 7:
+			if not find(list, "tab:Settings").is_empty() and hud.tab != 3:
+				tap(find(list, "tab:Settings"))
+			elif phase == 3 and not find(list, "title").is_empty():
+				tap(find(list, "title"))
+				cool = 12
+				_go(4)
+			elif phase == 7 and not find(list, "restart").is_empty():
+				tap(find(list, "restart"))
+				if find(list, "restart").label == "Tap again to restart":
+					cool = 12
+					_go(8)
+		5:
+			if title == "INCIDENT 1":
+				tap(find(list, "card:go"))
+			elif not find(list, "skip").is_empty():
+				tap(find(list, "skip"))
+			elif hud.mode == "foxes":
+				_go(6)
+		6:      # take one turn, so a restart has something to undo
+			if hud.mode == "foxes" and ep.rules.turns == 0 and not ep.rules.scanned:
+				tap(find(list, "fox2"))
+			elif hud.mode == "actions":
+				tap(find(list, "act:scan:-1"))
+			elif hud.mode == "foxes" and ep.rules.scanned:
+				tap(find(list, "menu"))
+				_go(7)
+		8:
+			if title == "INCIDENT 1":
+				check(not ep.rules.scanned and ep.rules.turns == 0, "Restart incident kept the old turn")
+				finish()
 	return false
 
 func _stepped(r: Rules, step: Array) -> void:

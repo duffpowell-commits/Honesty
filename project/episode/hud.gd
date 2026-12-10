@@ -45,6 +45,7 @@ var history: Array[String] = []
 var prefs := {"reduce": false, "large": false, "sound": true}
 var progress := {"chapter": "", "done": [], "mistakes": 0, "turns": 0}
 var logo: Texture2D
+var armed := false           # Restart incident has been tapped once
 var quiet := false           # no meters or objective (the finisher, the ending)
 
 func _ready() -> void:
@@ -119,6 +120,32 @@ func toast(text: String, color := GOLD) -> void:
 	tw.tween_property(l, "modulate:a", 0.0, 0.5)
 	tw.tween_callback(l.queue_free)
 
+## One huge word stamped across the picture: SHIPPED.
+func stamp(text: String, color := GOLD) -> void:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_override("font", Kit.TITLE_FONT)
+	l.add_theme_font_size_override("font_size", int((76 if wide else 58) * k))
+	l.add_theme_color_override("font_color", color)
+	l.add_theme_color_override("font_outline_color", INK)
+	l.add_theme_constant_override("outline_size", int(16 * k))
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	l.set_meta("stamp", text)
+	fx.add_child(l)
+	l.size = Vector2(size.x, 110 * k)
+	l.position = Vector2(0, stage_rect.size.y * 0.3 - 55 * k)
+	l.pivot_offset = l.size / 2.0
+	l.rotation = -0.06
+	var tw := l.create_tween()
+	if not prefs.reduce:
+		l.scale = Vector2.ONE * 2.4
+		tw.tween_property(l, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(2.6)
+	tw.tween_property(l, "modulate:a", 0.0, 0.5)
+	tw.tween_callback(l.queue_free)
+
 # ---------------------------------------------------------------- drawing
 
 func redraw() -> void:
@@ -147,6 +174,7 @@ func redraw() -> void:
 		_tall(s)
 	if not card.is_empty():
 		_card(s)
+	_corner(s, 8.0 * k)
 	if phone:
 		_phone(s)
 
@@ -165,9 +193,8 @@ func _wide(s: Vector2) -> void:
 		var h := _talk_height(w)
 		_talk(Rect2((s.x - w) / 2.0, bar.position.y - (6.0 * k if bar_h > 0 else 0.0) - h, w, h))
 	if rules != null and not cinema and not quiet:
-		_meters(Rect2(s.x - pad - 44 * k - 6 * k - 292 * k, pad, 292 * k, 50 * k))
-		_brief(Rect2(pad, pad, minf(300 * k, s.x * 0.4), 0))
-	_corner(s, pad)
+		_meters(Rect2(s.x - pad - 62 * k - 6 * k - 330 * k, pad, 330 * k, 50 * k))
+		_brief(Rect2(pad, pad, minf(290 * k, s.x * 0.36), 0))
 
 func _tall(s: Vector2) -> void:
 	var pad := 8.0 * k
@@ -175,7 +202,7 @@ func _tall(s: Vector2) -> void:
 	_panel(Rect2(0, y, s.x, s.y - y), INK, INK, 0)
 	y += 6 * k
 	if rules != null and not cinema and not quiet:
-		_meters(Rect2(pad, y, s.x - 2 * pad - 50 * k, 50 * k))
+		_meters(Rect2(pad, y, s.x - 2 * pad, 50 * k))
 		y += 56 * k
 		y += _brief(Rect2(pad, y, s.x - 2 * pad, 0)) + 6 * k
 	if words != "":
@@ -187,17 +214,16 @@ func _tall(s: Vector2) -> void:
 		var rows := int(ceil(list.size() / 2.0))
 		var h := rows * 54.0 * k + (rows - 1) * 5.0 * k
 		_bar(list, Rect2(pad, s.y - pad - h, s.x - 2 * pad, h), 2)
-	_corner(s, pad)
 
-## The menu button (always), and Skip while a scene is playing.
+## The menu button (always, and above any card), and Skip while a scene is playing.
 func _corner(s: Vector2, pad: float) -> void:
-	var at := Vector2(s.x - pad - 44 * k, pad) if wide else Vector2(s.x - pad - 44 * k, stage_rect.size.y + 6 * k)
-	_button(Rect2(at, Vector2(44, 50) * k), "Menu", "", 4, true, func():
+	var at := Vector2(s.x - pad - 62 * k, pad)
+	_button(Rect2(at, Vector2(62, 50 if wide else 40) * k), "Menu", "", 4, true, func():
 		phone = true
+		armed = false
 		redraw(), "menu")
 	if cinema and card.is_empty():
-		var w := 96 * k
-		_button(Rect2(s.x - pad - w, (pad + 56 * k) if wide else pad, w, 40 * k), "Skip »", "", 4, true,
+		_button(Rect2(s.x - pad - 96 * k, pad + (56 if wide else 46) * k, 96 * k, 40 * k), "Skip »", "", 4, true,
 			func(): chose.emit("skip"), "skip")
 
 func _meters(r: Rect2) -> void:
@@ -209,33 +235,43 @@ func _meters(r: Rect2) -> void:
 		var pip := _panel(Rect2(r.position + Vector2(10 + i * 19, 22) * k, Vector2(15, 19) * k),
 			FABLE if i < rules.context else Color("#3a3644"), INK, 4)
 		pip.set_meta("pip", i < rules.context)
+	# Each number has room for two digits before the small print beside it.
 	var left := rules.turns_left()
-	_text("TURNS LEFT", Rect2(r.position + Vector2(third + 6 * k, 5 * k), Vector2(third, 14 * k)), 10, DIM, Kit.MONO_FONT)
-	_text(str(left), Rect2(r.position + Vector2(third + 6 * k, 17 * k), Vector2(third, 30 * k)), 24,
-		RED if left <= 2 else CREAM, Kit.TITLE_FONT)
+	var x1 := third + 2 * k
+	_text("TURNS LEFT", Rect2(r.position + Vector2(x1, 5 * k), Vector2(third, 14 * k)), 10, DIM, Kit.MONO_FONT)
+	_text(str(left), Rect2(r.position + Vector2(x1, 17 * k), Vector2(40 * k, 30 * k)), 24, RED if left <= 2 else CREAM, Kit.TITLE_FONT)
 	if rules.offline():
-		_text("PAYDAY\nIN %d" % rules.outage, Rect2(r.position + Vector2(third + 40 * k, 19 * k), Vector2(third, 30 * k)), 9, RED, Kit.MONO_FONT)
-	_text("CHAOS", Rect2(r.position + Vector2(third * 2 + 2 * k, 5 * k), Vector2(third, 14 * k)), 10, DIM, Kit.MONO_FONT)
-	_text(str(rules.chaos), Rect2(r.position + Vector2(third * 2 + 2 * k, 17 * k), Vector2(40 * k, 30 * k)), 24,
-		GOLD if rules.chaos > 0 else CREAM, Kit.TITLE_FONT)
+		_text("PAYDAY\nIN %d" % rules.outage, Rect2(r.position + Vector2(x1 + 44 * k, 19 * k), Vector2(third - 46 * k, 30 * k)), 9, RED, Kit.MONO_FONT)
+	var x2 := third * 2 + 2 * k
+	_text("CHAOS", Rect2(r.position + Vector2(x2, 5 * k), Vector2(third, 14 * k)), 10, DIM, Kit.MONO_FONT)
+	_text(str(rules.chaos), Rect2(r.position + Vector2(x2, 17 * k), Vector2(40 * k, 30 * k)), 24, GOLD if rules.chaos > 0 else CREAM, Kit.TITLE_FONT)
 	var to_sync: int = Rules.SYNC_EVERY - rules.chaos % Rules.SYNC_EVERY
-	_text("mess sync\nin %d" % to_sync, Rect2(r.position + Vector2(third * 2 + 36 * k, 19 * k), Vector2(third, 30 * k)), 9, DIM, Kit.MONO_FONT)
+	_text("mess sync\nin %d" % to_sync, Rect2(r.position + Vector2(x2 + 44 * k, 19 * k), Vector2(third - 46 * k, 30 * k)), 9, DIM, Kit.MONO_FONT)
 
-## The objective, what the scan found, and the coach's hint. Returns its height.
+## The objective until the first move, then just what the screen can't show, and the coach's hint.
+## (What a scan finds is written on the patties and the heads themselves.) Returns its height.
 func _brief(r: Rect2) -> float:
-	var lines: Array = [[rules.objective(), CREAM, 12]]
-	for c in rules.cues():
-		lines.append(["• " + c, GREEN, 11])
+	var lines: Array = []
+	if rules.turns == 0 and not rules.scanned:
+		lines.append([rules.objective(), CREAM, 12])
+	if rules.enc == "patty" and rules.turns < 2:
+		lines.append(["Scheduled sync after turn 2: -1 Context", DIM, 11])
+	if rules.enc == "scope":
+		var spill: int = maxi(0, rules.tray.size() - Rules.TRAY)
+		lines.append(["Tray %d/%d%s · %d more to print · %d of 3 musts built" % [mini(rules.tray.size(), Rules.TRAY), Rules.TRAY,
+			(" (+%d spilling)" % spill) if spill > 0 else "", rules.deck.size(), rules.musts_built()], GREEN, 11])
 	if hint != "":
 		lines.append(["» " + hint, GOLD, 12])
+	if lines.is_empty():
+		return 0.0
 	var inner := r.size.x - 20 * k
 	var h := 8.0 * k
 	var rows: Array = []
 	for l in lines:
 		var px: int = l[2]
-		var n := _lines(l[0], inner, px)
-		rows.append([l, h, n * px * 1.32 * k])
-		h += n * px * 1.32 * k + 3 * k
+		var tall := _lines(l[0], inner, px) * _px(px) * 1.32
+		rows.append([l, h, tall])
+		h += tall + 3 * k
 	h += 5 * k
 	_panel(Rect2(r.position, Vector2(r.size.x, h)))
 	for row in rows:
@@ -243,16 +279,22 @@ func _brief(r: Rect2) -> float:
 	return h
 
 func _talk_px() -> int:
-	return 17 if prefs.large else 14
+	return 14
+
+func _who() -> int:
+	return Voice.NAMES.find("Claude" if speaker == "Fable" else speaker)
+
+## The font a line is drawn in: the speaker's own, so its height has to be measured in it too.
+func _face() -> Font:
+	var who := _who()
+	return Voice.FACES[who] if who >= 0 and who < 4 else Kit.UI_FONT
 
 func _talk_height(w: float) -> float:
-	var n := 0
-	for part in words.split("\n"):
-		n += _lines(part, w - 28 * k, _talk_px())
-	return n * _talk_px() * 1.36 * k + (30 if speaker != "" else 16) * k
+	var n := _lines(words, w - 28 * k, _talk_px(), _face())
+	return n * _px(_talk_px()) * 1.4 + (32 if speaker != "" else 18) * k
 
 func _talk(r: Rect2) -> void:
-	var who := Voice.NAMES.find("Claude" if speaker == "Fable" else speaker)
+	var who := _who()
 	var tint: Color = FABLE if speaker == "Fable" else (TINTS[who] if who >= 0 and who < 4 else GOLD)
 	var p := _panel(r, Color(CHAR, 0.94), tint)
 	p.set_meta("talk", words)
@@ -260,8 +302,7 @@ func _talk(r: Rect2) -> void:
 	if speaker != "":
 		_text(speaker.to_upper(), Rect2(r.position + Vector2(14 * k, 5 * k), Vector2(r.size.x, 16 * k)), 11, tint, Kit.MONO_FONT)
 		y = 21 * k
-	var face: Font = Voice.FACES[who] if who >= 0 and who < 4 else Kit.UI_FONT
-	_text(words, Rect2(r.position + Vector2(14 * k, y), Vector2(r.size.x - 28 * k, r.size.y - y - 4 * k)), _talk_px(), CREAM, face)
+	_text(words, Rect2(r.position + Vector2(14 * k, y), Vector2(r.size.x - 28 * k, r.size.y - y - 4 * k)), _talk_px(), CREAM, _face())
 	if waiting:
 		_text("tap »", Rect2(r.position + Vector2(r.size.x - 60 * k, r.size.y - 18 * k), Vector2(52 * k, 14 * k)), 10, GOLD,
 			Kit.MONO_FONT, HORIZONTAL_ALIGNMENT_RIGHT)
@@ -337,7 +378,7 @@ func _card(s: Vector2) -> void:
 	shade.mouse_filter = Control.MOUSE_FILTER_STOP
 	var w := minf(s.x - 24 * k, 470 * k)
 	var body: String = card.get("body", "")
-	var body_h := _lines(body, w - 40 * k, 13) * 13 * 1.4 * k if body != "" else 0.0
+	var body_h := _lines(body, w - 40 * k, 13) * _px(13) * 1.4 if body != "" else 0.0
 	var art := 96 * k if card.get("logo", false) else 0.0
 	var buttons: Array = card.get("buttons", [])
 	var h := 26 * k + art + 40 * k + (24 * k if card.get("sub", "") != "" else 0.0) + body_h + (64 * k if not buttons.is_empty() else 12 * k)
@@ -392,7 +433,7 @@ func _phone(s: Vector2) -> void:
 			var px := 12
 			var y := inner.end.y
 			for i in range(history.size() - 1, -1, -1):
-				var lh := _lines(history[i], inner.size.x, px) * px * 1.36 * k + 6 * k
+				var lh := _lines(history[i], inner.size.x, px) * _px(px) * 1.36 + 6 * k
 				y -= lh
 				if y < inner.position.y:
 					break
@@ -432,8 +473,13 @@ func _phone(s: Vector2) -> void:
 				_button(Rect2(inner.position + Vector2(0, i * (bh + 5 * k)), Vector2(inner.size.x, bh)),
 					"%s: %s" % [names[i][1], "ON" if prefs[key] else "OFF"], "", 3 if prefs[key] else 4, true,
 					_choose.bind("set:" + key), "set:" + key)
-			_button(Rect2(inner.position + Vector2(0, 3 * (bh + 5 * k)), Vector2(inner.size.x / 2.0 - 3 * k, bh)), "Restart incident", "", 1,
-				rules != null, _choose.bind("restart"), "restart")
+			_button(Rect2(inner.position + Vector2(0, 3 * (bh + 5 * k)), Vector2(inner.size.x / 2.0 - 3 * k, bh)),
+				"Tap again to restart" if armed else "Restart incident", "", 1, rules != null, func():
+					if armed:
+						chose.emit("restart")
+					else:
+						armed = true
+						redraw(), "restart")
 			_button(Rect2(inner.position + Vector2(inner.size.x / 2.0 + 3 * k, 3 * (bh + 5 * k)), Vector2(inner.size.x / 2.0 - 3 * k, bh)),
 				"Title screen", "", 1, true, _choose.bind("title"), "title")
 
@@ -453,11 +499,15 @@ func _panel(r: Rect2, fill := Color(CHAR, 0.92), edge := Color(GOLD, 0.55), radi
 	box.add_child(p)
 	return p
 
+## Font size on screen: the layout's scale, and the player's "larger text" on everything.
+func _px(px: int) -> float:
+	return px * k * (1.14 if prefs.large else 1.0)
+
 func _text(text: String, r: Rect2, px: int, color: Color, font: Font = Kit.UI_FONT, align := HORIZONTAL_ALIGNMENT_LEFT) -> Label:
 	var l := Label.new()
 	l.text = text
 	l.add_theme_font_override("font", font)
-	l.add_theme_font_size_override("font_size", maxi(6, int(px * k)))
+	l.add_theme_font_size_override("font_size", maxi(6, int(_px(px))))
 	l.add_theme_color_override("font_color", color)
 	l.add_theme_constant_override("line_spacing", int(px * 0.12 * k))
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -465,6 +515,7 @@ func _text(text: String, r: Rect2, px: int, color: Color, font: Font = Kit.UI_FO
 	l.clip_text = false
 	l.position = r.position
 	l.size = r.size
+	l.set_meta("box", r.size.y)      # a wrapping label grows past this by itself; the tests compare
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_child(l)
 	return l
@@ -492,27 +543,39 @@ func _button(r: Rect2, title: String, sub: String, tint_i: int, enabled: bool, a
 	b.pressed.connect(action)
 	box.add_child(b)
 	var two := sub != ""
-	var px := 15 if title.length() < 16 else (13 if title.length() < 30 else 11)
-	var t := _text(title, Rect2(r.position + Vector2(12 * k, 3 * k), Vector2(r.size.x - 16 * k, r.size.y * (0.62 if two else 1.0) - 3 * k)), px,
-		CREAM if enabled else DIM, Kit.UI_FONT)
+	var area := Vector2(r.size.x - (18 if two else 12) * k, r.size.y * (0.6 if two else 1.0) - 3 * k)
+	# The biggest size at which the whole title fits its space, on one line or wrapped.
+	var px := 15
+	while px > 9 and _lines(title, area.x, px) * _px(px) * 1.25 > area.y:
+		px -= 1
+	var t := _text(title, Rect2(r.position + Vector2((12 if two else 8) * k, 3 * k), area), px, CREAM if enabled else DIM, Kit.UI_FONT)
 	t.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	t.clip_text = true
+	t.set_meta("fits", _lines(title, area.x, px) * _px(px) * 1.25 <= area.y)
+	t.set_meta("button_title", key)
 	if not two:
 		t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		t.position.x = r.position.x + 4 * k
-		t.size.x = r.size.x - 8 * k
 	else:
 		_text(sub, Rect2(r.position + Vector2(12 * k, r.size.y * 0.62), Vector2(r.size.x - 16 * k, r.size.y * 0.36)), 10,
 			(GOLD if enabled else RED), Kit.MONO_FONT).clip_text = true
 	return b
 
-## How many lines `text` takes at `px` in a column `w` wide (measured, not guessed).
-func _lines(text: String, w: float, px: int) -> int:
+## How many lines `text` takes at `px` in a column `w` wide, measured in the font it is drawn in.
+## Words wrap whole, so a line's leftover space is counted too.
+func _lines(text: String, w: float, px: int, font: Font = Kit.UI_FONT) -> int:
 	var n := 0
+	var size_px := maxi(6, int(_px(px)))
+	var space := font.get_string_size(" ", HORIZONTAL_ALIGNMENT_LEFT, -1, size_px).x
 	for part in text.split("\n"):
-		var size_px := maxi(6, int(px * k))
-		var width := Kit.UI_FONT.get_string_size(part, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px).x * 1.06
-		n += maxi(1, int(ceil(width / maxf(1.0, w))))
+		var x := 0.0
+		var lines := 1
+		for word in part.split(" "):
+			var ww := font.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px).x
+			if x > 0.0 and x + space + ww > w:
+				lines += 1
+				x = ww
+			else:
+				x += (space if x > 0.0 else 0.0) + ww
+		n += lines
 	return n
 
 ## Every button on screen, for the touch tests: [{key, label, sub, rect, disabled}].

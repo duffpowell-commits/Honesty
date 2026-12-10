@@ -22,7 +22,7 @@ const TITLES := {"patty": ["INCIDENT 1", "THE GRAY PATTIES"], "drift": ["INCIDEN
 	"scope": ["FINAL INCIDENT", "SCOPE CREEP"]}
 const OPENERS := {"patty": "Vig: Seven turns. Torque, start with the evidence.",
 	"drift": "Vig: Ten turns. Right fox, right head. Then Torque signs.",
-	"scope": "Vig: Thirteen turns. Musts first. Everything else gets parked."}
+	"scope": "Vig: Fourteen turns. Musts first. Everything else gets parked."}
 ## What a job looks like: the pose, the word when it lands, the word when it was the wrong call.
 const MOVES := {"brief": ["write", "BRIEFED", ""], "glint": ["sticker", "GLINT", "WRONG PATTY"],
 	"sear": ["stamp_down", "SEARED", "WRONG PATTY"], "pin": ["present", "PINNED", "IT SPLIT"],
@@ -30,6 +30,8 @@ const MOVES := {"brief": ["write", "BRIEFED", ""], "glint": ["sticker", "GLINT",
 	"park": ["stop", "PARKED", "WE NEEDED THAT"], "build": ["type", "BUILT", "NOBODY ASKED"],
 	"rootcause": ["point", "ONE STAPLE!", "NO BUG HERE"], "sweep": ["check_hands", "DIAGNOSED", ""]}
 const SOUNDS := ["tap", "good", "bad", "boom", "stamp", "whoosh", "down", "up", "print", "win", "lose", "scan", "creak"]
+
+signal never                    # nothing emits this: a scene that has been replaced waits on it for good
 
 static var boot := "title"     # "title", or "resume" to go straight back in after a reload
 static var save_path := "user://episode_v1.cfg"   # the tests point this at a file of their own
@@ -42,10 +44,11 @@ var flash := ColorRect.new()
 var rules := Rules.new()
 var chapter := "opening"
 var carry := 0                 # chaos carried into the next incident
-var stats := {"turns": 0, "mistakes": 0, "done": []}
+var stats := {"turns": 0, "mistakes": 0, "done": [], "seen": []}
 var saved_rules := {}
 var prefs := {"reduce": false, "large": false, "sound": true}
 var skipping := false
+var dead := false              # a reload has been asked for: nothing here may run on
 var clock := 0.0
 var players: Array = []
 var streams := {}
@@ -110,6 +113,8 @@ func _load() -> void:
 		var s = cfg.get_value("run", "stats", {})
 		if s is Dictionary and s.has("turns") and s.has("mistakes") and s.get("done") is Array:
 			stats = s
+			if not stats.get("seen") is Array:
+				stats["seen"] = []
 		var r = cfg.get_value("run", "rules", {})
 		saved_rules = r if r is Dictionary else {}
 		for key in prefs:
@@ -121,6 +126,8 @@ func _load() -> void:
 			prefs.reduce = bool(old.get_value("accessibility", "reduce_motion", false))
 
 func _save(with_rules := true) -> void:
+	if dead:
+		return
 	var cfg := ConfigFile.new()
 	cfg.set_value("run", "chapter", chapter)
 	cfg.set_value("run", "carry", carry)
@@ -161,6 +168,7 @@ func _on_chose(id: String) -> void:
 				cfg.save(save_path)
 
 func _reload(how: String) -> void:
+	dead = true
 	boot = how
 	get_tree().reload_current_scene()
 
@@ -168,6 +176,8 @@ func _reload(how: String) -> void:
 func choice(ids: Array) -> String:
 	while true:
 		var id: String = await hud.chose
+		if dead:
+			await never
 		if id in ids:
 			sfx("tap")
 			return id
@@ -206,6 +216,8 @@ func sfx(n: String, pitch := 1.0) -> void:
 func pause(t: float) -> void:
 	var end := clock + (t * 0.5 if prefs.reduce else t)
 	while clock < end and not skipping:
+		if dead or not is_inside_tree():
+			await never
 		await get_tree().process_frame
 
 ## A spoken line the player taps past.
@@ -215,6 +227,8 @@ func say(text: String) -> void:
 	_speak(text)
 	hud.line(text, true)
 	await hud.advanced
+	if dead:
+		await never
 	sfx("tap", 1.3)
 
 ## Strings are lines, numbers are pauses, anything else is something to do.
@@ -283,10 +297,12 @@ func _begin() -> void:
 			buttons = [["continue", "Continue"], ["new", "New game"]]
 		var id: String = await card("SLOP WARS", "Episode 1 · We Come in Peace (Probably)",
 			"A turn-based morning at 3i’d Fox Studios.\nFour foxes. One filing cabinet. No hit points: only the deadline.", buttons, Hud.GOLD, true)
+		if id == "new" and has_run() and chapter != "end":
+			id = await card("START OVER?", "This erases the saved run", "", [["new", "Erase and start"], ["continue", "Keep playing"]], Hud.RED)
 		if id == "new":
 			chapter = "opening"
 			carry = 0
-			stats = {"turns": 0, "mistakes": 0, "done": []}
+			stats = {"turns": 0, "mistakes": 0, "done": [], "seen": []}
 			saved_rules = {}
 			_save(false)
 	boot = "title"
@@ -346,9 +362,9 @@ func show_rules() -> void:
 	match rules.enc:
 		"patty":
 			stage.show_table(true)
-			stage.sync_patty(rules.brief, rules.made, rules.verified)
+			stage.sync_patty(rules.brief, rules.made, rules.verified, -1, rules.scanned)
 		"drift":
-			stage.sync_hydra(rules.heads, rules.scanned)
+			stage.sync_hydra(rules.heads, rules.scanned, true, rules.fable)
 		"scope":
 			stage.sync_creep(rules)
 	stage.set_fable(rules.fable)
@@ -361,16 +377,26 @@ func show_rules() -> void:
 
 func battle(enc: String) -> bool:
 	dress(enc)
-	var resumed := not saved_rules.is_empty() and rules.from_dict(saved_rules) and rules.enc == enc and not rules.over()
+	var loaded := not saved_rules.is_empty() and rules.from_dict(saved_rules) and rules.enc == enc
+	saved_rules = {}
+	if loaded and rules.outcome == "won":
+		return true            # saved on the winning turn: it stays won
+	var resumed := loaded and not rules.over()
 	if not resumed:
+		stats.seen = []
 		rules.start(enc, maxi(1, carry), ORDER.find(enc) >= 4)
 		var head: Array = TITLES[enc]
 		await card(head[0], head[1], rules.objective(), [["go", "Start"]])
-	saved_rules = {}
 	show_rules()
+	stage.show_tags(true)
 	hud.line(OPENERS[enc] if not resumed else "Vig: Where were we. Right. " + rules.objective())
 	_speak("Vig:")
 	_save()
+	# A save taken while one of these scenes was playing comes back to the scene, not past it.
+	if resumed and enc == "drift" and rules.offline() and not "outage" in stats.seen:
+		await outage()
+	elif resumed and enc == "drift" and rules.fable and not "fable" in stats.seen:
+		await fable_returns()
 	while not rules.over():
 		hud.hint = coach()
 		hud.refresh(rules)
@@ -387,6 +413,7 @@ func battle(enc: String) -> bool:
 	hud.hint = ""
 	hud.refresh(rules)
 	hud.set_mode("none")
+	stage.show_tags(false)
 	return rules.outcome == "won"
 
 ## The one thing worth doing next, said plainly.
@@ -411,17 +438,24 @@ func coach() -> String:
 				return "A fix wears off in two turns. Torque’s Verify locks it in."
 			return "Right fox, right head. The wrong fox makes it split."
 		_:
-			for id in rules.visible_tray():
-				if not id in rules.known:
-					return "Torque’s scan tags the tray: MUST SHIP, or NOBODY ASKED."
+			if not rules.scanned:
+				return "Torque’s scan tags this tray and every ticket after it. It doesn’t cost a turn."
 			if rules.musts_built() == 3 and rules.tray.is_empty():
 				return "Tap TORQUE, then Verify & ship."
+			var shown: Array = rules.visible_tray()
+			var extras: int = shown.filter(func(id): return not Rules.TICKETS[id].must).size()
+			if extras >= 2:
+				return "Blitzo’s root cause clears every NOBODY ASKED ticket on the tray at once."
+			if shown.size() - extras >= 2:
+				return "Fable’s sweep builds every MUST SHIP ticket on the tray at once."
+			if rules.tray.size() >= 3 and rules.freeze == 0 and not rules.deck.is_empty():
+				return "The tray is full. Vig’s scope freeze stops the printer for two turns."
 			return "Build the musts. Park the rest. An overfull tray spills."
 
 func target_point(id: String, target: int) -> Vector3:
 	match rules.enc:
 		"patty":
-			return Stage.TABLE + Vector3(-0.24 + maxi(0, target) * 0.48, 1.55, 0.1)
+			return Stage.TABLE + Vector3(-0.31 + maxi(0, target) * 0.62, 1.95, 0.1)
 		"drift":
 			return stage.head_at(clampi(target, 0, 2)) + Vector3(0, 0.6, 0.3)
 	return Stage.SLOTS[clampi(target, 0, 2)] + Vector3(-0.2, 0.45, 0.3) if target >= 0 else Stage.CAB + Vector3(-0.9, 2.3, 0.3)
@@ -449,7 +483,7 @@ func play(events: Array, actor: int) -> void:
 				await pause(0.3)
 				show_rules()
 				if rules.enc == "patty" and not e.good:
-					stage.sync_patty(rules.brief, rules.made, rules.verified, e.target)
+					stage.sync_patty(rules.brief, rules.made, rules.verified, e.target, rules.scanned)
 				var at := target_point(e.id, e.target)
 				if e.id == "sweep":
 					stage.sweep(Color(0.25, 0.9, 1.0, 0.4))
@@ -674,7 +708,7 @@ func outage() -> void:
 	stage.set_offline(true)
 	sfx("down")
 	stage.jolt(0.15)
-	stage.close_up(C, 0.6, true)
+	stage.face_up(C, 0.6)
 	stage.watch(stage.head_point(C))
 	await say(rules.message.split("\n")[-1] if rules.message.contains("\n") else rules.message)
 	stage.gesture(B, "point")
@@ -689,6 +723,9 @@ func outage() -> void:
 	stage.cut("battle") if skipping else stage.shot("battle", 0.6)
 	stage.set_offline(true)
 	cinema(false)
+	if not "outage" in stats.seen:
+		stats.seen.append("outage")
+	_save()
 	hud.line("Claude is offline until payday. Three turns. The Hydra has noticed.")
 
 # ---------------------------------------------------------------- beat 5: Fable
@@ -714,7 +751,7 @@ func fable_returns() -> void:
 		"Fable: …and rewire the buttons. Hm.",
 		"Fable: Apparently I have an upgrade.",
 		"Blitzo: Awesome. Can it clean?",
-		"Fable: It can run diagnostics. Two Context, and I’ll tell you what’s actually wrong.",
+		"Fable: It can run diagnostics. Two Context, and what I fix stays fixed until Torque gets to it.",
 		"Torque: New jacket. Same rules. I still check his work.",
 		"Fable: Please do.",
 	])
@@ -725,7 +762,10 @@ func fable_returns() -> void:
 	stage.place(C, "line_claude")
 	stage.cut("battle") if skipping else stage.shot("battle", 0.6)
 	cinema(false)
-	hud.line("Fable is online. The diagnostic sweep costs two Context.")
+	if not "fable" in stats.seen:
+		stats.seen.append("fable")
+	_save()
+	hud.line("Fable is online. His diagnostic sweep costs two Context and its fixes don’t wear off.")
 
 # ---------------------------------------------------------------- beat 6: the printer has a roadmap
 
@@ -822,7 +862,7 @@ func finish() -> void:
 	sfx("boom")
 	sfx("win")
 	stage.hide_creep()
-	pop("SHIPPED", Vector3(0.6, 2.4, 0.5), Hud.GOLD)
+	hud.stamp("SHIPPED")
 	for i in 4:
 		stage.mover(i).emote("Celebrate")
 	stage.draper_pass()
@@ -867,13 +907,15 @@ func ending() -> void:
 			stage.shot("cabinet", 1.2),
 		1.0,
 		"Vig: Don’t.",
-		func(): stage.go(B, "cab_front"),
+		func(): stage.go(B, "cab_side", true),
 		2.8,
 		func():
+			stage.place(B, "cab_side")
+			stage.shot("label", 0.7)
 			stage.play(B, ["sticker", 0.9])
 			stage.qa_label.show()
 			sfx("stamp", 1.3),
-		0.6,
+		0.9,
 		"Blitzo: Working as intended.",
 		func():
 			stage.open_drawer(0, 0.45)
@@ -881,16 +923,16 @@ func ending() -> void:
 		0.8,
 		"The drawer does not close. According to the label, that’s fine.",
 	])
-	stage.place(B, "cab_front")
+	stage.place(B, "cab_side")
 	stage.qa_label.show()
 	stage.open_drawer(0, 0.45)
 	cinema(false)
 	_save(false)
 	var id: String = await card("EPISODE COMPLETE", "Slop Wars · We Come in Peace (Probably)",
 		"A 3i’d Fox Studios game, made for the Honest AI Jam.\nBuilt by a small studio with AI collaborators; the game page says who did what.\nThe cabinet will return.",
-		[["again", "Play again"], ["title", "Title screen"]], Hud.GOLD, true)
+		[["again", "Play again"], ["to_title", "Title screen"]], Hud.GOLD, true)
 	chapter = "opening"
 	carry = 0
-	stats = {"turns": 0, "mistakes": 0, "done": []}
+	stats = {"turns": 0, "mistakes": 0, "done": [], "seen": []}
 	_save(false)
 	_reload("resume" if id == "again" else "title")
