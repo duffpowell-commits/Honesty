@@ -42,6 +42,7 @@ func _run() -> void:
 	await save_reload()
 	await slow_frames()
 	await verify_needs_a_cue()
+	await verify_without_brief_is_free()
 	crew_watchdog()
 	cost()
 	_restore_save()
@@ -330,6 +331,26 @@ func verify_needs_a_cue() -> void:
 	_clear_save()
 	check(empty_locked and fits and no_spend and open_after_cue and signed and locked_again and lesson_kept,
 		"verify: locked with nothing new to sign for (no Focus spent, label fits), opens after a cue; the no-brief lesson stays")
+
+## Verify before the brief is the lesson, not a cost (Duff, Dec 10: "Make it free"): it says
+## "Verified against what?" and spends no Focus and no turn, even on the sync turn.
+func verify_without_brief_is_free() -> void:
+	_clear_save()
+	var desk: Control = await new_desk()
+	var free_label: bool = "Free" in desk.buttons[2].text and not desk.buttons[2].disabled
+	desk.act(2)
+	var first: bool = desk.focus == 4 and desk.turns == 0 and "against what" in desk.message
+	desk.act(1)   # Blitzo: focus 3, turn 1
+	desk.act(3)   # Claude: focus 2, turn 2, the sync takes 1 more
+	var focus: int = desk.focus
+	var turns: int = desk.turns
+	desk.act(2)
+	var later: bool = desk.focus == focus and desk.turns == turns and "against what" in desk.message
+	desk.queue_free()
+	await process_frame
+	_clear_save()
+	check(free_label and first and later,
+		"verify without a brief: says 'Verified against what?', reads Free, spends no Focus or turn (fresh: %s, after the sync turn: %s)" % [first, later])
 
 ## A cue that never ends (a stuck walk, a lost emote) can't hold the floor busy for good.
 func crew_watchdog() -> void:

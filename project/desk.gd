@@ -228,6 +228,13 @@ func act(i: int) -> void:
 		focus = mini(4, focus + 2); turns += 1
 		message = "Coffee acquired. It tastes like a meeting that ended early."
 		_foxes_home()
+	elif i == 2 and not brief:
+		# The lesson is free (Duff, Dec 10: "Make it free"): no Focus, no turn, no sync.
+		message = "Torque: “Verified against what?” Write the brief before the next proof."
+		_foxes_work(i, false)
+		save_shift()
+		refresh()
+		return
 	else:
 		if focus < 1: return
 		if (i == 0 and brief) or (i == 1 and made[0]) or (i == 3 and made[1]): return
@@ -244,13 +251,10 @@ func act(i: int) -> void:
 				made[1] = true
 				message = "Claude: “I drew up a rotating grill.” He inks three bars. “This fits on the patty.”"
 			2:
-				if brief:
-					var previous_quality := quality()
-					verified = made.duplicate()
-					pass_beat = previous_quality < 2 and quality() == 2
-					message = "Torque: “Same two samples. Same brief. I can sign for %d of 2 cues.”" % quality()
-				else:
-					message = "Torque: “Verified against what?” Write the brief before the next proof."
+				var previous_quality := quality()
+				verified = made.duplicate()
+				pass_beat = previous_quality < 2 and quality() == 2
+				message = "Torque: “Same two samples. Same brief. I can sign for %d of 2 cues.”" % quality()
 		_foxes_work(i, pass_beat)
 	if turns == 2:
 		focus = maxi(0, focus - 1)
@@ -285,11 +289,12 @@ func refresh() -> void:
 		reset_speaker()
 		report.text = "PROOF ACCEPTED   /   Both cues read. The printer files a formal apology." if quality() == 2 else "DEADLINE   /   The proof sheet went out with %d of 2 cues verified." % quality()
 	for i in 4:
-		buttons[i].disabled = finished() or focus == 0 or (i == 0 and brief) or (i == 1 and made[0]) or (i == 3 and made[1]) \
+		buttons[i].disabled = finished() or (focus == 0 and not (i == 2 and not brief)) or (i == 0 and brief) or (i == 1 and made[0]) or (i == 3 and made[1]) \
 			or (i == 2 and nothing_to_verify())
 		var status := "%d Focus" % (mini(focus, 2) if turns == 1 else 1)
 		if finished(): status = "Closed"
 		elif [brief, made[0], false, made[1]][i]: status = "Done"
+		elif i == 2 and not brief: status = "Free"
 		elif focus == 0: status = "No Focus"
 		elif i == 2 and nothing_to_verify(): status = "Waiting"
 		buttons[i].text += "   ·   " + status
