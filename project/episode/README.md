@@ -97,7 +97,7 @@ all runs check that button titles fit their buttons and that no text is taller t
 | Drift Hydra | Built in code: copies of three cast heads, deliberately redrawn wrong, on necks of coloured boxes. Its emblem (`art/drift_emblem.png`) is a deliberately wrong logo drawn for this episode, and appears nowhere else |
 | Scope Creep | The office printer model from `models/` plus paper arms and ticket cards built in code |
 | Build board (False Green) | Built in code: a board on legs, four lamps, lettering in the fonts below |
-| Ticket Tick, Context Leech, Backlog Brute | **Stand-ins built in code** from boxes, discs and two almond eyes each (`stage.gd` `_stand_in()`). The studio's approved models for these three were not in this build: they could not be fetched into it. `stage.gd` loads `episode/mobs/ticket_tick.glb`, `context_leech.glb` and `backlog_brute.glb` in their place if those files exist |
+| Ticket Tick, Context Leech, Backlog Brute | `episode/mobs/ticket_tick.glb`, `context_leech.glb`, `backlog_brute.glb`: the art lead's reduced copies (15,000, 15,000 and 29,999 triangles, 768 px textures, no rig, no animation) of the studio's approved Ticket Tick B, Context Leech C and Backlog Brute B models, unaltered as delivered on 2026-12-10 (SHA-256 `e6b6cff5...b77c`, `e6d41d5b...921b`, `f29f1d12...904b`). They hop, sway and squash in code. **Delivered for QA, not yet cleared**: art, rig and phone checks were still pending when they went in. If a file is missing, `stage.gd` builds a paper stand-in instead (`_stand_in()`) |
 | IN tray | Built in code |
 | Office, desks, cabinet | The office kit models in `models/` (as in the prototype) |
 | Studio logo | `art/splash_logo.png`, the studio's splash art, unaltered |
@@ -122,10 +122,12 @@ What is known to be short of the brief here:
   the five incidents. The brief asks 20 to 30 and 15 to 18, so this is at or just under the
   bottom of it. Someone who taps through without reading will finish in about 10. Nobody has
   timed a person; that timing, not this sum, is what should decide whether more play is needed.
-- **The backlog mobs are stand-ins.** Ticket Tick, Context Leech and Backlog Brute are built in
-  code from boxes and discs, because the approved models could not be fetched into the build
-  (each file has to be under 10 MB to arrive). They are not the approved art and should not be
-  judged as it.
+- **The backlog mob models are in for QA, not cleared.** They are the art lead's reduced copies of
+  the approved models, used as delivered. They have no rig: all movement is code moving the whole
+  model. The Brute cannot lose layers, so a "3 LAYERS" sign over it counts down instead. With four
+  Ticks, the Leech and the Brute on screen they add about 105,000 triangles; that has not been
+  measured on a phone. They add about 10 MB to the download (28 MB zipped in all, from 18). The same commit without the three
+  files (`7012161`) falls back to code-built stand-ins.
 - **The Hydra has three heads**, not the five the creative lock asks for, and the build board is
   code-built: the five-head Hydra and the False Green art were not reachable from the build session.
 - **Backlog Wave rules are the builder's reading** of "escalating, using existing enemies, choices

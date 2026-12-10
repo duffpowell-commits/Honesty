@@ -41,13 +41,16 @@ that exact action. The freeze figures for a candidate (commit, ZIP bytes, SHA-25
 
 ### What is not done, and why
 
-- **Mob models.** Ticket Tick B, Context Leech C and Backlog Brute B are visible in the private
-  library but every file is over the 10 MB the Drive connector will deliver, and so is Vig's
-  derivatives ZIP. The build uses code-built stand-ins (`stage.gd` `_stand_in()`). Drop-in slots:
-  `episode/mobs/ticket_tick.glb`, `context_leech.glb`, `backlog_brute.glb`; a file there is
-  loaded in place of the stand-in, scaled to `MOB_HEIGHT` and stood on its spot. Nothing was
-  regenerated, decimated or re-textured. The Lock asks for rig, provenance, rights and device QA
-  before integration: that is Vig's clearance, not the builder's.
+- **Mob models.** The masters and Vig's derivatives ZIP are over the 10 MB the Drive connector will
+  deliver. At 18:42 UTC Vig put three 768 px derivatives in the library as separate files
+  (board entry 18:55 UTC); they were downloaded and their SHA-256 match the board exactly.
+  `7012161` has no model files and uses code-built stand-ins (`stage.gd` `_stand_in()`). The
+  commit after it adds the three files, unaltered, at `episode/mobs/ticket_tick.glb`,
+  `context_leech.glb`, `backlog_brute.glb`, with no code change: a file there is loaded in place
+  of the stand-in, scaled to `MOB_HEIGHT` and stood on its spot. Nothing was regenerated,
+  decimated or re-textured. The board says "art/contact/rig/mobile QA pending" and the Lock asks
+  for rig, provenance, rights and device QA before integration: the models are in that build so
+  they can be checked, and whether it or the stand-in build goes forward is Duff's and Vig's call.
 - **Five-head Hydra and False Green art** are in Vig's Library only and were not reachable. The
   Hydra still has three heads; the build board is code-built.
 - **Length** is estimated, not timed: see "Known gaps" in `README.md`.
