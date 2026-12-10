@@ -214,7 +214,7 @@ func _meters(r: Rect2) -> void:
 	_text(str(left), Rect2(r.position + Vector2(third + 6 * k, 17 * k), Vector2(third, 30 * k)), 24,
 		RED if left <= 2 else CREAM, Kit.TITLE_FONT)
 	if rules.offline():
-		_text("CLAUDE\nBACK IN %d" % rules.outage, Rect2(r.position + Vector2(third + 40 * k, 19 * k), Vector2(third, 30 * k)), 9, RED, Kit.MONO_FONT)
+		_text("PAYDAY\nIN %d" % rules.outage, Rect2(r.position + Vector2(third + 40 * k, 19 * k), Vector2(third, 30 * k)), 9, RED, Kit.MONO_FONT)
 	_text("CHAOS", Rect2(r.position + Vector2(third * 2 + 2 * k, 5 * k), Vector2(third, 14 * k)), 10, DIM, Kit.MONO_FONT)
 	_text(str(rules.chaos), Rect2(r.position + Vector2(third * 2 + 2 * k, 17 * k), Vector2(40 * k, 30 * k)), 24,
 		GOLD if rules.chaos > 0 else CREAM, Kit.TITLE_FONT)
@@ -283,7 +283,7 @@ func _bar_items() -> Array:
 				if fox == Rules.COFFEE:
 					sub = ("+%d Context · 1 turn" % acts[0].gain) if live > 0 else acts[0].note
 				elif fox == Rules.CLAUDE and rules.offline():
-					sub = "Offline · back in %d" % rules.outage
+					sub = "Offline · payday in %d" % rules.outage
 				out.append([title, sub, fox, live > 0, _open.bind(fox), "fox%d" % fox])
 		"actions":
 			for a in rules.actions(open_fox):

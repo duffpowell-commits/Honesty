@@ -206,6 +206,7 @@ func _cast() -> void:
 		var n: String = NAMES[i]
 		crew.set_mark("desk_" + n, desks[i], [0.5, 1.1, 0.3, -0.5][i])
 		crew.set_mark("line_" + n, lines[i], 1.2)
+		crew.set_mark("act_" + n, lines[i] + Vector3(0.75, 0, 0.12), 1.35)
 		crew.set_mark("row_" + n, row[i], 0.5)
 		crew.set_mark("bow_" + n, Vector3(-1.45 + i * 1.1, 0, 0.75), 0.25 - i * 0.12)
 		crew.set_mark(crew.home_mark(n), desks[i], [0.5, 1.1, 0.3, -0.5][i])
@@ -264,6 +265,15 @@ func go(i: int, mark: String, run := false) -> void:
 
 func place(i: int, mark: String) -> void:
 	crew.place(NAMES[i], mark)
+
+## The fox whose turn it is takes a step out of the line toward the trouble, and back after.
+func step_out(i: int) -> void:
+	if not reduced and acts[i].frozen.is_empty():
+		crew.cue(NAMES[i], [["go", "act_" + NAMES[i]]])
+
+func step_back(i: int) -> void:
+	if not reduced and acts[i].frozen.is_empty():
+		crew.cue(NAMES[i], [["go", "line_" + NAMES[i]]])
 
 ## Everyone to the same kind of mark: "desk", "line" or "row".
 func formation(kind: String, walk := true) -> void:

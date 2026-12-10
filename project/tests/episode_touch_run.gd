@@ -277,7 +277,7 @@ func _leave(r: Rules) -> bool:
 
 func _wrap_up() -> void:
 	var said := "\n".join(heard.keys())
-	for need in ["WE COME IN PEACE", "It’s us.", "It’s what they keep saying is us", "Usage limit", "Apparently I have an upgrade",
+	for need in ["WE COME IN PEACE", "It’s us.", "It’s what they keep saying is us", "off until payday", "It’s payday", "Apparently I have an upgrade",
 			"Awesome. Can it clean?", "All four of us", "Don’t.", "Working as intended."]:
 		check(need in said or mode != "win", "never said: " + need)
 	for need in ["SLOP WARS", "INCIDENT 1", "INCIDENT 2", "FINAL INCIDENT", "SHIPPED", "EPISODE COMPLETE"]:

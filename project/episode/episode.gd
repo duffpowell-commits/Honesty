@@ -404,7 +404,7 @@ func coach() -> String:
 			return "Tap TORQUE, then Verify both proofs."
 		"drift":
 			if rules.offline():
-				return "Claude is offline. Untaped, Button Drift mashes QUIT every turn."
+				return "Claude is off until payday. Untaped, Button Drift mashes QUIT every turn."
 			if not rules.scanned:
 				return "Torque’s scan shows which fox each head needs. It doesn’t cost a turn."
 			if rules.heads_in("fixed") > 0:
@@ -433,6 +433,7 @@ func play(events: Array, actor: int) -> void:
 	_speak(rules.message)
 	if actor < 4 and stage.acts[actor].frozen.is_empty():
 		stage.acts[actor].hop()
+		stage.step_out(actor)
 	for e in events:
 		match e.t:
 			"scan":
@@ -519,7 +520,7 @@ func play(events: Array, actor: int) -> void:
 				await outage()
 			"outage_tick":
 				if e.left > 0:
-					hud.toast("Claude back in %d" % e.left, Hud.FABLE)
+					hud.toast("Payday in %d" % e.left, Hud.FABLE)
 			"fable_return":
 				await fable_returns()
 			"freeze":
@@ -558,6 +559,8 @@ func play(events: Array, actor: int) -> void:
 				stage.everyone("slump", "worried")
 				await pause(0.9)
 	show_rules()
+	if actor < 4:
+		stage.step_back(actor)
 	for i in 4:
 		stage.acts[i].look_at(null)
 
@@ -677,14 +680,16 @@ func outage() -> void:
 	stage.gesture(B, "point")
 	await scene([
 		"Blitzo: Claude? …He’s buffering.",
-		"Torque: Usage limit. He’s offline for three turns.",
-		"Blitzo: Found the bug! It’s Claude!",
+		"Torque: He’s not buffering. The studio budget just ran out. He’s off until payday.",
+		"Vig: Duff. When is payday.",
+		"Duff: Three turns. Nobody panic. …Panic a little.",
+		"Blitzo: Found the bug! It’s money!",
 		"Vig: Three turns, no engineer. Blitzo: tape buys time. Scanning still doesn’t cost a turn.",
 	])
 	stage.cut("battle") if skipping else stage.shot("battle", 0.6)
 	stage.set_offline(true)
 	cinema(false)
-	hud.line("Claude is offline. Three turns. The Hydra has noticed.")
+	hud.line("Claude is offline until payday. Three turns. The Hydra has noticed.")
 
 # ---------------------------------------------------------------- beat 5: Fable
 
@@ -692,7 +697,8 @@ func fable_returns() -> void:
 	cinema(true)
 	stage.close_up(C, 0.6, true)
 	sfx("good", 1.5)
-	await scene([0.5, "Somewhere, a chime. A plan renews.",
+	await scene([0.5, "Somewhere, a chime. It’s payday.",
+		"Duff: Paid! And I may have ticked the box that said “upgrade”.",
 		func():
 			boom(0.3, Color(0.4, 0.95, 1.0))
 			sfx("up")
