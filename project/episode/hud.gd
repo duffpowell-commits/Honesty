@@ -192,12 +192,12 @@ func _tall(s: Vector2) -> void:
 ## The menu button (always), and Skip while a scene is playing.
 func _corner(s: Vector2, pad: float) -> void:
 	var at := Vector2(s.x - pad - 44 * k, pad) if wide else Vector2(s.x - pad - 44 * k, stage_rect.size.y + 6 * k)
-	_button(Rect2(at, Vector2(44, 50) * k), "≡", "", 4, true, func():
+	_button(Rect2(at, Vector2(44, 50) * k), "Menu", "", 4, true, func():
 		phone = true
 		redraw(), "menu")
 	if cinema and card.is_empty():
 		var w := 96 * k
-		_button(Rect2(s.x - pad - w, (pad + 56 * k) if wide else pad, w, 40 * k), "Skip ▸▸", "", 4, true,
+		_button(Rect2(s.x - pad - w, (pad + 56 * k) if wide else pad, w, 40 * k), "Skip »", "", 4, true,
 			func(): chose.emit("skip"), "skip")
 
 func _meters(r: Rect2) -> void:
@@ -227,7 +227,7 @@ func _brief(r: Rect2) -> float:
 	for c in rules.cues():
 		lines.append(["• " + c, GREEN, 11])
 	if hint != "":
-		lines.append(["▶ " + hint, GOLD, 12])
+		lines.append(["» " + hint, GOLD, 12])
 	var inner := r.size.x - 20 * k
 	var h := 8.0 * k
 	var rows: Array = []
@@ -263,7 +263,7 @@ func _talk(r: Rect2) -> void:
 	var face: Font = Voice.FACES[who] if who >= 0 and who < 4 else Kit.UI_FONT
 	_text(words, Rect2(r.position + Vector2(14 * k, y), Vector2(r.size.x - 28 * k, r.size.y - y - 4 * k)), _talk_px(), CREAM, face)
 	if waiting:
-		_text("tap ▸", Rect2(r.position + Vector2(r.size.x - 60 * k, r.size.y - 18 * k), Vector2(52 * k, 14 * k)), 10, GOLD,
+		_text("tap »", Rect2(r.position + Vector2(r.size.x - 60 * k, r.size.y - 18 * k), Vector2(52 * k, 14 * k)), 10, GOLD,
 			Kit.MONO_FONT, HORIZONTAL_ALIGNMENT_RIGHT)
 
 ## What the bar holds right now: [title, sub, tint, enabled, callback, key].
@@ -278,6 +278,8 @@ func _bar_items() -> Array:
 				var live := acts.filter(func(a): return a.enabled).size()
 				var title: String = "Coffee" if fox == Rules.COFFEE else rules.fox_name(fox)
 				var sub := "%d move%s" % [live, "" if live == 1 else "s"]
+				if live == 0 and not acts.is_empty():
+					sub = acts[0].note
 				if fox == Rules.COFFEE:
 					sub = ("+%d Context · 1 turn" % acts[0].gain) if live > 0 else acts[0].note
 				elif fox == Rules.CLAUDE and rules.offline():
@@ -288,7 +290,7 @@ func _bar_items() -> Array:
 				var cost := "Free" if a.cost == 0 else "%d Context" % a.cost
 				var sub: String = (cost + (" · 1 turn" if a.turn else " · no turn")) if a.enabled else a.note
 				out.append([a.label, sub, open_fox, a.enabled, _pick.bind(open_fox, a.id, a.target), "act:%s:%d" % [a.id, a.target]])
-			out.append(["‹ Back", "", 4, true, set_mode.bind("foxes"), "back"])
+			out.append(["« Back", "", 4, true, set_mode.bind("foxes"), "back"])
 		"choices":
 			for o in options:
 				out.append([o[1], o[2], o[3], true, _choose.bind(o[0]), "choice:" + o[0]])
@@ -381,7 +383,7 @@ func _phone(s: Vector2) -> void:
 			func():
 				tab = i
 				redraw(), "tab:" + tabs[i])
-	_button(Rect2(r.position + Vector2(w - 50 * k, 10 * k), Vector2(40, 40) * k), "✕", "", 1, true, func():
+	_button(Rect2(r.position + Vector2(w - 50 * k, 10 * k), Vector2(40, 40) * k), "X", "", 1, true, func():
 		phone = false
 		redraw(), "close")
 	var inner := Rect2(r.position + Vector2(16, 60) * k, r.size - Vector2(32, 72) * k)

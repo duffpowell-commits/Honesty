@@ -473,12 +473,12 @@ func play(events: Array, actor: int) -> void:
 				hud.toast("CHAOS +1", Hud.GOLD)
 				await pause(0.3)
 			"mess_sync":
-				hud.toast("MESS SYNC: −1 Context", Hud.RED)
+				hud.toast("MESS SYNC: -1 Context", Hud.RED)
 				sfx("bad", 0.8)
 				stage.everyone("slump")
 				await pause(0.6)
 			"sync":
-				hud.toast("SCHEDULED SYNC: −1 Context", Hud.RED)
+				hud.toast("SCHEDULED SYNC: -1 Context", Hud.RED)
 				stage.everyone("slump")
 				await pause(0.6)
 			"lesson":

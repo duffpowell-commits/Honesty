@@ -351,7 +351,7 @@ func _hydra() -> void:
 			var size := Vector3(0.28 + 0.16 * Kit.noise(s, h), 0.16 + 0.14 * Kit.noise(s, h + 9), 0.28 + 0.14 * Kit.noise(s, h + 5))
 			var bit := Kit.box(hydra, size, Vector3.ZERO, JUNK[(s * 3 + h * 2) % JUNK.size()])
 			if (s + h) % 3 == 0:      # a rejected button, a stray check mark
-				var tag := Kit.sign(bit, ["OK", "QUIT", "✔", "v2", "FINAL", "SAVE"][(s + h * 2) % 6], Vector3(0, 0, size.z / 2 + 0.004), 26,
+				var tag := Kit.sign(bit, ["OK", "QUIT", "PASS", "v2", "FINAL", "SAVE"][(s + h * 2) % 6], Vector3(0, 0, size.z / 2 + 0.004), 26,
 					Color("#201a24"), Kit.MONO_FONT, false)
 				tag.outline_size = 0
 			neck.bits.append(bit)
