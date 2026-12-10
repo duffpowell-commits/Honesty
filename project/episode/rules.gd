@@ -1,6 +1,6 @@
 extends RefCounted
 ## Encounter rules for the Slop Wars episode. Pure state: no nodes, no clock, no dice.
-## Three encounters share one team resource (Context, the prototype's Focus), a turn deadline and
+## Five encounters (patty, green, drift, backlog, scope) share one team resource (Context, the prototype's Focus), a turn deadline and
 ## the studio's running chaos count. The patty numbers are the tested prototype's (desk.gd): four
 ## Context, a job costs one, coffee gives two back for a turn, the sync on turn two costs one, seven
 ## turns. There is no hit-point bar anywhere: you lose to the deadline.
@@ -18,13 +18,28 @@ const CLAUDE := 3
 const COFFEE := 4
 const MAX_CONTEXT := 4
 const PAYDAY_CONTEXT := 2
-const DEADLINES := {"patty": 8, "drift": 10, "scope": 14}
+const DEADLINES := {"patty": 8, "green": 9, "drift": 10, "backlog": 16, "scope": 14}
 const SYNC_EVERY := 3      # every third point of chaos the mess calls a meeting: one Context gone
 const OUTAGE_TURNS := 3
 const REGROW_AFTER := 2    # turns an unverified fix lasts
 const TAPE_TURNS := 3
 const TRAY := 3            # tickets the tray shows (and holds without spilling)
 const PATTIES := ["RAW", "COOKED"]
+## False Green: four passes on the build board. `fake` ones tested nothing; `fox` is who can fix it.
+const CHECKS := [
+	{"name": "Patty labels", "fake": false, "fox": -1, "evidence": "12 checks ran", "detail": "12 checks ran, on both patties.", "bug": ""},
+	{"name": "Save button", "fake": true, "fox": CLAUDE, "evidence": "0 checks ran", "detail": "0 checks ran. All of them passed.", "bug": "never wired up"},
+	{"name": "Studio logo", "fake": true, "fox": VIG, "evidence": "Matched itself", "detail": "Compared the logo to itself. A match.", "bug": "no real reference"},
+	{"name": "Lunch", "fake": false, "fox": -1, "evidence": "Blitzo ate one", "detail": "Blitzo ate one. Blitzo is fine.", "bug": ""},
+]
+## Backlog Wave: what crawls out, wave by wave. Each kind is one of the morning's troubles again:
+## Ticks pile up like the printer's tray, the Leech is a meeting that never ends, the Brute makes
+## the mess an untaped Hydra head did.
+const WAVES := [["tick", "tick"], ["leech", "tick", "tick"], ["brute", "leech", "tick", "tick"]]
+const MOB_NAMES := {"tick": "Ticket Tick", "leech": "Context Leech", "brute": "Backlog Brute"}
+const TICK_CAP := 4        # Ticks on the floor; past that a duplicate spills as chaos
+const BRUTE_SIZE := 3      # layers of old tickets
+const WAVE_CONTEXT := 2    # a signed-off wave gives the team its breath back
 const HEADS := [
 	{"name": "Logo Drift", "hint": "Wrong emblem. Three slit eyes.", "fox": VIG, "needs": "the real reference: Vig"},
 	{"name": "Button Drift", "hint": "SAVE quits. QUIT saves.", "fox": CLAUDE, "needs": "rewiring: Claude"},
@@ -57,6 +72,9 @@ var mistakes := 0
 var brief := false
 var made := [false, false]
 var verified := [false, false]
+# False Green
+var checks: Array = []     # one per CHECKS: green (claimed) | red (shown to fail) | fixed | proven
+var stamped := 0           # times Blitzo has stamped the board PASSED
 # Drift Hydra
 var heads: Array = []      # one per HEADS: {state: drift|fixed|verified, timer, tape, splits}
 var outage := -1           # -1 not yet; 3..1 turns Claude is still offline; 0 back, as Fable
@@ -68,6 +86,11 @@ var built: Array = []
 var parked: Array = []
 var known: Array = []      # ticket ids Torque has tagged
 var freeze := 0
+# Backlog Wave
+var mobs: Array = []       # what is on the floor: {id, kind, size}
+var wave := 0
+var mob_seq := 0           # ids handed out so far, so the stage can tell one Tick from the next
+var arrived := false       # a wave came in this turn: it does nothing until the next one
 
 func start(encounter: String, chaos_in := 0, fable_in := false) -> void:
 	enc = encounter
@@ -91,9 +114,21 @@ func start(encounter: String, chaos_in := 0, fable_in := false) -> void:
 	parked = []
 	known = []
 	freeze = 0
+	checks = []
+	for c in CHECKS.size():
+		checks.append("green")
+	stamped = 0
+	mobs = []
+	wave = 0
+	mob_seq = 0
+	arrived = false
+	if enc == "backlog":
+		spawn()
 	match enc:
 		"patty": message = "Printer: “We come in peace. Probably.” Its proof sheet calls both gray patties Tuesday."
+		"green": message = "Build board: ALL CHECKS PASSED. 0.0 seconds."
 		"drift": message = "Torque: “It’s us.”"
+		"backlog": message = "Vig: “That’s every ‘after lunch’ since nine o’clock.”"
 		"scope": message = "Duff pokes his head in. “Who gave the printer a roadmap?”"
 
 func deadline() -> int:
@@ -123,6 +158,38 @@ func heads_in(state: String) -> int:
 		n += int(h.state == state)
 	return n
 
+func checks_in(state: String) -> int:
+	return checks.count(state)
+
+## Fake passes not yet proven honest.
+func fakes_left() -> int:
+	var n := 0
+	for c in CHECKS.size():
+		n += int(CHECKS[c].fake and checks[c] != "proven")
+	return n
+
+## Puts the current wave on the floor.
+func spawn() -> void:
+	mobs = []
+	for kind in WAVES[wave]:
+		_add_mob(kind)
+
+func _add_mob(kind: String) -> Dictionary:
+	mob_seq += 1
+	var m := {"id": mob_seq, "kind": kind, "size": BRUTE_SIZE if kind == "brute" else 1}
+	mobs.append(m)
+	return m
+
+func kinds() -> Array:
+	return mobs.map(func(m): return m.kind)
+
+func count(kind: String) -> int:
+	return kinds().count(kind)
+
+## Index of the first mob of that kind, or -1.
+func first(kind: String) -> int:
+	return kinds().find(kind)
+
 func visible_tray() -> Array:
 	return tray.slice(0, TRAY)
 
@@ -136,6 +203,8 @@ func musts_built() -> int:
 func objective() -> String:
 	match enc:
 		"patty": return "Give raw a glint and cooked sear marks. Torque needs Vig’s brief to verify either cue."
+		"green": return "The board says everything passed. Find the passes that tested nothing, fix them, and have Torque re-run them."
+		"backlog": return "Clear each wave, then have Torque sign it off. Ticks multiply, the Leech drinks Context, the Brute makes a mess."
 		"drift": return "Fix each head with the right fox, then have Torque verify it before the fix wears off."
 		_: return "Build what must ship, clear the rest off the tray, then have Torque verify and ship."
 
@@ -145,13 +214,38 @@ func cues() -> Array:
 		return []
 	match enc:
 		"patty": return ["RAW needs a glint: Blitzo", "COOKED needs sear marks: Claude", "Torque signs against Vig’s brief"]
+		"green": return CHECKS.map(func(c): return c.name + ": " + c.detail)
 		"drift": return HEADS.map(func(h): return h.name + " needs " + h.needs)
+		"backlog": return ["Two or more Ticks file a duplicate every turn", "The Leech drinks 1 Context every turn", "The Brute drops a mess every turn"]
 	return []
 
 ## What the scan says about one job, for its button: [words, whether it is the right call].
+## The second item is null when the words are evidence to weigh, not a verdict.
 ## Empty when nothing has been scanned or the scan has nothing to say about that job.
 func cue(fox: int, id: String, target: int) -> Array:
 	match enc:
+		"green":
+			if id == "break" and scanned and target >= 0:
+				return [CHECKS[target].evidence, null]
+			if id in ["pin", "wire"] and target >= 0:
+				return ["Bug: " + CHECKS[target].bug, null]     # Blitzo's bug report, scan or no scan
+			if id == "stamp" and scanned:
+				return ["Evidence: none", false]
+		"backlog":
+			if not scanned:
+				return []
+			if id == "rootcause":
+				return ["Scan: every Tick at once", true] if count("tick") >= 2 else ["Scan: just the one", null]
+			if id == "sweep":
+				return ["Scan: the whole pile", true]
+			if target >= 0 and target < mobs.size():
+				match mobs[target].kind:
+					"tick":
+						return ["Scan: the last one", true] if count("tick") == 1 else ["Scan: one of %d" % count("tick"), null]
+					"leech":
+						return ["Scan: yours", true] if fox == VIG else ["Scan: needs Vig", false]
+					"brute":
+						return ["Scan: one layer of %d" % mobs[target].size, null] if fox == CLAUDE else ["Scan: needs " + claude_name(), false]
 		"patty":
 			if scanned and id in ["glint", "sear"]:
 				var right: bool = target == (0 if id == "glint" else 1)
@@ -188,6 +282,17 @@ func _least_turns() -> int:
 	match enc:
 		"patty":
 			jobs = int(not brief) + int(not made[0]) + int(not made[1]) + int(verified != [true, true])
+		"green":
+			for c in CHECKS.size():
+				if CHECKS[c].fake:
+					jobs += {"green": 2, "red": 1}.get(checks[c], 0)
+			jobs += int(fakes_left() > 0)
+		"backlog":
+			jobs = int(count("tick") > 0) + int(count("leech") > 0) + int(count("brute") > 0) + 1
+			for w in range(wave + 1, WAVES.size()):
+				jobs += 1
+				for kind in MOB_NAMES:
+					jobs += int(kind in WAVES[w])
 		"drift":
 			jobs = heads_in("drift") + int(heads_in("verified") < heads.size())
 			if outage > 0 and heads[1].state == "drift":
@@ -195,6 +300,8 @@ func _least_turns() -> int:
 		_:
 			jobs = int(musts_built() < MUSTS.size()) + 1
 	var have: int = context + (PAYDAY_CONTEXT if enc == "drift" and not fable else 0)
+	if enc == "backlog":
+		have += WAVE_CONTEXT * (WAVES.size() - 1 - wave)
 	return maxi(wait, jobs + int(ceil(maxi(0, jobs - have) / 2.0)))
 
 func _can_win(from: Dictionary, seen: Dictionary, budget: Array) -> bool:
@@ -233,7 +340,9 @@ func actions(fox: int) -> Array:
 	else:
 		match enc:
 			"patty": _patty_actions(fox, out)
+			"green": _green_actions(fox, out)
 			"drift": _drift_actions(fox, out)
+			"backlog": _backlog_actions(fox, out)
 			"scope": _scope_actions(fox, out)
 	for a in out:
 		if over():
@@ -266,6 +375,62 @@ func _patty_actions(fox: int, out: Array) -> void:
 			var free := not brief
 			out.append(_a("verify", -1, "Verify both proofs", 0 if free else 1, not free,
 				free or made != verified, "Nothing new to sign"))
+
+func _green_actions(fox: int, out: Array) -> void:
+	var red: Array = []
+	for c in checks.size():
+		if checks[c] == "red":
+			red.append(c)
+	match fox:
+		VIG:
+			for c in red:
+				out.append(_a("pin", c, "Pin a reference on " + CHECKS[c].name, 1, true))
+			if red.is_empty():
+				out.append(_a("pin", -1, "Pin a reference", 1, true, false, "Nothing’s red yet"))
+		BLITZO:
+			for c in checks.size():
+				if checks[c] == "green":
+					out.append(_a("break", c, "Try to break " + CHECKS[c].name, 1, true))
+			out.append(_a("stamp", -1, "Stamp it PASSED", 0, true))
+		CLAUDE:
+			for c in red:
+				out.append(_a("wire", c, "Wire up the %s test" % CHECKS[c].name, 1, true))
+			if red.is_empty():
+				out.append(_a("wire", -1, "Wire up a test", 1, true, false, "Nothing’s red yet"))
+		TORQUE:
+			out.append(_a("scan", -1, "Read the evidence", 0, false, not scanned, "Read"))
+			out.append(_a("verify", -1, "Re-run with evidence", 1, true, checks_in("fixed") > 0, "Nothing fixed to re-run"))
+
+func _backlog_actions(fox: int, out: Array) -> void:
+	var verb: String = ["park", "stamp", "", "build"][fox] if fox < 4 else ""
+	if fox != TORQUE:
+		for kind in ["tick", "leech", "brute"]:
+			var at := first(kind)
+			if at >= 0:
+				out.append(_a(verb, at, _mob_job(fox, kind), 1, true))
+		if mobs.is_empty():
+			out.append(_a(verb, -1, ["Park", "Stamp", "", "Build"][fox], 1, true, false, "Wave’s clear"))
+	match fox:
+		BLITZO:
+			out.append(_a("rootcause", -1, "Find the root cause", 2, true, count("tick") > 0, "No Ticks"))
+		CLAUDE:
+			if fable:
+				out.append(_a("sweep", -1, "Diagnostic sweep", 2, true, count("brute") > 0, "Nothing that big"))
+		TORQUE:
+			out.append(_a("scan", -1, "Scan the wave", 1, false, not scanned, "Scanner’s on"))
+			out.append(_a("verify", -1, "Sign off the wave", 1, true))
+
+func _mob_job(fox: int, kind: String) -> String:
+	match [fox, kind]:
+		[VIG, "tick"]: return "Park a Ticket Tick"
+		[VIG, "leech"]: return "Cut the Leech’s thread"
+		[VIG, "brute"]: return "Park the Backlog Brute"
+		[BLITZO, "tick"]: return "Stamp a Ticket Tick"
+		[BLITZO, "leech"]: return "Stamp the Context Leech"
+		[BLITZO, "brute"]: return "Stamp the Backlog Brute"
+		[CLAUDE, "tick"]: return "Close a Ticket Tick"
+		[CLAUDE, "leech"]: return "Answer the Context Leech"
+	return "Do a layer of the Brute"
 
 func _drift_actions(fox: int, out: Array) -> void:
 	var live: Array = []
@@ -332,6 +497,8 @@ func act(fox: int, id: String, target := -1) -> Array:
 	if id == "coffee":
 		context = mini(MAX_CONTEXT, context + 2)
 		message = {"patty": "Coffee acquired. It tastes like a meeting that ended early.",
+			"green": "Coffee break. The board gives the coffee a green light. Nobody asked it.",
+			"backlog": "Coffee break. A Tick files a ticket about the mug.",
 			"drift": "Coffee break. The Hydra tries the decaf. All three heads regret it.",
 			"scope": "Coffee break. The printer tries to expense the mug."}[enc]
 		events.append({"t": "coffee"})
@@ -340,7 +507,9 @@ func act(fox: int, id: String, target := -1) -> Array:
 	context -= a.cost
 	match enc:
 		"patty": _patty_act(fox, id, target, events)
+		"green": _green_act(fox, id, target, events)
 		"drift": _drift_act(fox, id, target, events)
+		"backlog": _backlog_act(fox, id, target, events)
 		"scope": _scope_act(fox, id, target, events)
 	if a.turn:
 		_end_turn(events)
@@ -396,6 +565,113 @@ func _patty_act(fox: int, id: String, target: int, events: Array) -> void:
 			events.append({"t": "verify", "count": quality() - before})
 			if quality() == 2:
 				outcome = "won"
+
+func _green_act(fox: int, id: String, target: int, events: Array) -> void:
+	match id:
+		"scan":
+			scanned = true
+			message = "Torque: “A green light is a claim. Here’s what each one actually did.” The evidence prints under every light."
+			events.append({"t": "scan"})
+		"stamp":
+			stamped += 1
+			message = ("Blitzo: “Green means lunch.” STAMP. The board prints PROOF OK four times. Torque: “You stamped a light bulb.”"
+				if stamped == 1 else "Blitzo stamps it again. It is now extremely passed. Nothing else has changed.")
+			_work(events, fox, id, target, false)
+		"break":
+			var good: bool = CHECKS[target].fake
+			if good:
+				checks[target] = "red"
+			message = ["Blitzo swaps the patty labels to see if the test notices. It notices. Now the labels are swapped.",
+				"Blitzo presses SAVE. The game quits. “Found the bug! The save test never ran!” The light goes red. An honest red.",
+				"Blitzo holds the logo up to the real one. “Found the bug! It only ever looked in a mirror!” An honest red.",
+				"Blitzo re-tests lunch. Thoroughly. The test was right the first time. Lunch is gone."][target]
+			_work(events, fox, id, target, good)
+		"pin", "wire":
+			var good: bool = CHECKS[target].fox == fox
+			if good:
+				checks[target] = "fixed"
+			match [fox, target]:
+				[VIG, 2]: message = "Vig: “This is the reference.” The real sheet goes up beside the light. “Now it has something to fail against.”"
+				[CLAUDE, 1]: message = "Claude: “The test wasn’t plugged in.” He plugs it in. It fails, properly. He fixes the button. “Torque, check me.”"
+				[VIG, 1]: message = "Vig: “I wrote the save test a brief.” It still never runs. It has goals now."
+				_: message = "Claude: “I wired the logo test to a second logo.” They agree with each other."
+			_work(events, fox, id, target, good)
+		"verify":
+			var n := 0
+			for c in checks.size():
+				if checks[c] == "fixed":
+					checks[c] = "proven"
+					n += 1
+			message = "Torque: “Re-run, with evidence this time. %d real pass%s.”" % [n, "" if n == 1 else "es"]
+			if fakes_left() > 0:
+				message += " He looks at the board. “I count another one up there that hasn’t earned its green.”"
+			events.append({"t": "verify", "count": n})
+			if fakes_left() == 0:
+				outcome = "won"
+
+func _backlog_act(fox: int, id: String, target: int, events: Array) -> void:
+	match id:
+		"scan":
+			scanned = true
+			message = "Torque: “Ticks multiply: one at a time won’t catch three. The Leech drinks our Context every turn. The Brute makes a mess every turn it stands. Scanner stays on.”"
+			events.append({"t": "scan"})
+		"rootcause":
+			var n := count("tick")
+			for m in mobs.duplicate():
+				if m.kind == "tick":
+					mobs.erase(m)
+					events.append({"t": "mob_gone", "id": m.id, "kind": "tick"})
+			message = "Blitzo: “Found the bug! They’re all the same ticket!” One bent staple. %d Tick%s, gone." % [n, "" if n == 1 else "s"]
+			_work(events, fox, id, -1, true)
+		"sweep":
+			var m: Dictionary = mobs[first("brute")]
+			mobs.erase(m)
+			events.append({"t": "sweep"})
+			events.append({"t": "mob_gone", "id": m.id, "kind": "brute"})
+			message = "Fable: “Diagnostics.” Cyan lines go through the pile. “It’s three tickets in a coat. Two are each other. One’s already done.” The Brute folds."
+			_work(events, fox, id, -1, true)
+		"verify":
+			if not mobs.is_empty():
+				message = "Torque: “Not signing. I can count %d from here.”" % mobs.size()
+				events.append({"t": "wave_fail"})
+				return
+			events.append({"t": "wave_clear", "wave": wave})
+			if wave == WAVES.size() - 1:
+				outcome = "won"
+				message = "Torque: “Wave three: clear. Nothing reopened. I’ll sign.”"
+				return
+			wave += 1
+			spawn()
+			arrived = true
+			context = mini(MAX_CONTEXT, context + WAVE_CONTEXT)
+			message = "Torque: “Wave %d: clear. Signed.” The team breathes: +%d Context. The cabinet coughs up wave %d." % [wave, WAVE_CONTEXT, wave + 1]
+			events.append({"t": "wave", "n": wave})
+		_:
+			var m: Dictionary = mobs[target]
+			var good: bool = m.kind == "tick" or (m.kind == "leech" and fox == VIG) or (m.kind == "brute" and fox == CLAUDE)
+			if good:
+				m.size -= 1
+				if m.size <= 0:
+					mobs.erase(m)
+					events.append({"t": "mob_gone", "id": m.id, "kind": m.kind})
+				else:
+					events.append({"t": "mob_hit", "id": m.id})
+			message = _mob_line(fox, m, good)
+			_work(events, fox, id, target, good)
+
+func _mob_line(fox: int, m: Dictionary, good: bool) -> String:
+	match [fox, m.kind]:
+		[VIG, "tick"]: return "Vig: “Duplicate. Parked.” The Tick pops like bubble wrap."
+		[BLITZO, "tick"]: return "Blitzo: STAMP. “One down!” It was one."
+		[CLAUDE, "tick"]: return "%s closes the ticket by doing it. The Tick looks betrayed." % claude_name()
+		[VIG, "leech"]: return "Vig: “This could have been an email.” The thread is cut. The Leech lets go of everyone’s Context."
+		[BLITZO, "leech"]: return "Blitzo stamps the Leech. It loves the attention. It replies all."
+		[CLAUDE, "leech"]: return "%s answers the thread. The thread answers back. Twice." % claude_name()
+		[VIG, "brute"]: return "Vig parks the Brute. It was already parked. That’s how it got this big."
+		[BLITZO, "brute"]: return "Blitzo stamps the Brute. It has been stamped before. It has a collection."
+	if m.size > 0:
+		return "%s does the oldest ticket in the pile. The Brute is a layer shorter. %d to go." % [claude_name(), m.size]
+	return "%s does the last ticket in the pile. There is no Brute. There is a tidy stack." % claude_name()
 
 func _drift_act(fox: int, id: String, target: int, events: Array) -> void:
 	match id:
@@ -563,6 +839,10 @@ func _end_turn(events: Array) -> void:
 		"drift":
 			if outcome == "":
 				_drift_clock(events)
+		"backlog":
+			if outcome == "" and not arrived:
+				_backlog_clock(events)
+			arrived = false
 		"scope":
 			if outcome == "":
 				if freeze > 0:
@@ -581,6 +861,26 @@ func _end_turn(events: Array) -> void:
 		message = "DEADLINE. " + lose_line()
 	if outcome != "":
 		events.append({"t": outcome})
+
+## What the wave does while the team is busy: the Leech drinks, the Brute drops, Ticks duplicate.
+func _backlog_clock(events: Array) -> void:
+	if count("leech") > 0:
+		context = maxi(0, context - 1)
+		message += "\nThe Context Leech drinks. -1 Context."
+		events.append({"t": "drain"})
+	if count("brute") > 0:
+		message += "\nThe Backlog Brute drops a ticket from three years ago."
+		events.append({"t": "brute_drop"})
+		_mess(1, events)
+	if count("tick") >= 2:
+		if count("tick") < TICK_CAP:
+			var m := _add_mob("tick")
+			message += "\nThe Ticks file a duplicate."
+			events.append({"t": "tick_dup", "id": m.id})
+		else:
+			message += "\nThe Ticks file a duplicate. There’s no room. It spills."
+			events.append({"t": "overflow"})
+			_mess(1, events)
 
 func _drift_clock(events: Array) -> void:
 	for h in heads.size():
@@ -614,21 +914,27 @@ func _drift_clock(events: Array) -> void:
 func win_line() -> String:
 	match enc:
 		"patty": return "PROOF ACCEPTED   /   Both cues read. The printer files a formal apology."
+		"green": return "FALSE GREEN CLOSED   /   Two honest reds, fixed and re-run. The other two were telling the truth."
+		"backlog": return "BACKLOG CLEARED   /   Three waves, signed off one at a time."
 		"drift": return "DRIFT CLOSED   /   Three heads signed off against the real reference."
 		_: return "SHIPPED"
 
 func lose_line() -> String:
 	match enc:
 		"patty": return "The proof sheet went out with %d of 2 cues verified." % quality()
+		"green": return "The board shipped green. %d of 2 fake passes went out with it." % fakes_left()
+		"backlog": return "The backlog shipped itself. %d thing%s still crawling on the release notes." % [mobs.size(), "" if mobs.size() == 1 else "s"]
 		"drift": return "The drift shipped. The store page now shows three foxes nobody approved."
 		_: return "The release slip is unsigned. The stapler has booked a retrospective."
 
 const FIELDS := ["enc", "turns", "context", "chaos", "scanned", "outcome", "message", "mistakes", "brief", "made",
 	"verified", "heads", "outage", "fable", "tray", "deck", "built", "parked", "known", "freeze"]
+## Added with the five-incident build. A save from before it has none of these, and still loads.
+const NEW_FIELDS := ["checks", "stamped", "mobs", "wave", "mob_seq", "arrived"]
 
 func to_dict() -> Dictionary:
 	var d := {}
-	for f in FIELDS:
+	for f in FIELDS + NEW_FIELDS:
 		var v = get(f)
 		d[f] = v.duplicate(true) if v is Array else v
 	return d
@@ -640,8 +946,20 @@ func from_dict(d: Dictionary) -> bool:
 			return false
 	if not DEADLINES.has(d.enc) or d.heads.size() != HEADS.size():
 		return false
+	var blank = get_script().new()
+	blank.start(d.enc)
+	for f in NEW_FIELDS:
+		if d.has(f) and typeof(d[f]) != typeof(get(f)):
+			return false
+	if d.has("checks") and d.checks.size() != CHECKS.size():
+		return false
+	if d.has("wave") and (d.wave < 0 or d.wave >= WAVES.size()):
+		return false
 	for f in FIELDS:
 		var v = d[f]
+		set(f, v.duplicate(true) if v is Array else v)
+	for f in NEW_FIELDS:
+		var v = d[f] if d.has(f) else blank.get(f)
 		set(f, v.duplicate(true) if v is Array else v)
 	context = clampi(context, 0, MAX_CONTEXT)
 	return true

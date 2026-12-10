@@ -1,5 +1,5 @@
 extends SceneTree
-## Rules of the three encounters, with no scene at all.
+## Rules of the five encounters, with no scene at all.
 ##   godot --headless --path . --script res://tests/episode_rules_tests.gd   -> "EPISODE RULES PASS"
 
 const Rules = preload("res://episode/rules.gd")
@@ -34,7 +34,9 @@ func burn(r: Rules) -> int:
 
 func _initialize() -> void:
 	patty()
+	green()
 	drift()
+	backlog()
 	scope()
 	costs_are_true()
 	saves()
@@ -214,8 +216,8 @@ func cues_and_dead_ends() -> void:
 		"cue: a tagged must-ship ticket is right to build and wrong to park")
 	check(extra_at < 0 or r.cue(V, "park", extra_at) == ["NOBODY ASKED", true], "cue: a tagged extra is right to park")
 	# Dead ends: never called on a fresh incident, called once the jobs left outnumber the turns.
-	for enc in ["patty", "drift", "scope"]:
-		r = fresh(enc, enc == "scope")
+	for enc in ["patty", "green", "drift", "backlog", "scope"]:
+		r = fresh(enc, enc in ["backlog", "scope"])
 		check(not r.hopeless(), "dead end: a fresh %s incident is not called hopeless" % enc)
 	r = fresh("patty")
 	r.act(T, "scan")
@@ -228,9 +230,9 @@ func cues_and_dead_ends() -> void:
 	rng.seed = 7
 	var called := 0
 	var wrong := 0
-	for enc in ["patty", "drift"]:
+	for enc in ["patty", "green", "drift", "backlog"]:
 		for game in 60:
-			r = fresh(enc)
+			r = fresh(enc, enc == "backlog")
 			while not r.over():
 				var menu: Array = []
 				for fox in 5:
@@ -253,8 +255,8 @@ func costs_are_true() -> void:
 	var acts := 0
 	var wrong := 0
 	for game in 600:
-		var enc: String = ["patty", "drift", "scope"][game % 3]
-		var r := fresh(enc, enc == "scope")
+		var enc: String = ["patty", "green", "drift", "backlog", "scope"][game % 5]
+		var r := fresh(enc, enc in ["backlog", "scope"])
 		var guard := 0
 		while not r.over() and guard < 80:
 			guard += 1
@@ -272,9 +274,10 @@ func costs_are_true() -> void:
 			var t0 := r.turns
 			var ev := r.act(pick[0], a.id, a.target)
 			acts += 1
-			var drains := ev.filter(func(e): return e.t == "mess_sync" or e.t == "sync").size()
+			var drains := ev.filter(func(e): return e.t in ["mess_sync", "sync", "drain"]).size()
 			var want: int = c0 - a.cost + a.get("gain", 0)
 			var pay: int = Rules.PAYDAY_CONTEXT if has(ev, "fable_return") else 0
+			pay += Rules.WAVE_CONTEXT if has(ev, "wave") else 0
 			var ends: Array = [mini(Rules.MAX_CONTEXT, maxi(0, want - drains) + pay), maxi(0, mini(Rules.MAX_CONTEXT, want + pay) - drains)]
 			if ev.is_empty() or r.turns - t0 != int(a.turn) or not r.context in ends:
 				wrong += 1
@@ -297,6 +300,132 @@ func saves() -> void:
 	var e2 := var_to_str(back.act(B, "tape", 1))
 	check(e1 == e2 and var_to_str(r.to_dict()) == var_to_str(back.to_dict()), "save: the reloaded shift plays on exactly like the original")
 	check(not Rules.new().from_dict({"enc": "patty"}) and not Rules.new().from_dict({}), "save: a damaged save is refused, not half-loaded")
+	# A save written by the three-incident build (b7ddb74) has none of the new fields. It still loads.
+	var old := r.to_dict()
+	for f in ["checks", "stamped", "mobs", "wave", "mob_seq", "arrived"]:
+		old.erase(f)
+	back = Rules.new()
+	check(back.from_dict(old) and back.enc == "drift" and back.outage == r.outage and back.turns == r.turns and back.checks.size() == Rules.CHECKS.size(),
+		"save: a mid-incident save from the three-incident build still loads, turn for turn")
+	for enc in ["green", "backlog"]:
+		r = fresh(enc, enc == "backlog")
+		r.act(T, "scan")
+		if enc == "green":
+			r.act(B, "break", 1); r.act(B, "stamp")
+		else:
+			r.act(B, "rootcause"); r.act(T, "verify"); r.act(K, "coffee")
+		text = var_to_str(r.to_dict())
+		back = Rules.new()
+		ok = back.from_dict(str_to_var(text))
+		var a1 := var_to_str(r.act(K, "coffee"))
+		var a2 := var_to_str(back.act(K, "coffee"))
+		check(ok and a1 == a2 and var_to_str(r.to_dict()) == var_to_str(back.to_dict()), "save: %s reloads and plays on exactly like the original" % enc)
+
+## False Green: the board says everything passed. Two of the four passes tested nothing.
+func green() -> void:
+	var r := fresh("green")
+	check(r.checks == ["green", "green", "green", "green"] and r.deadline() == Rules.DEADLINES.green and not r.over(),
+		"green: it starts looking finished: four green lights, and it is not won")
+	check(r.cue(B, "break", 1).is_empty(), "green: no evidence on the buttons before Torque reads it")
+	var ev := r.act(T, "scan")
+	check(has(ev, "scan") and r.turns == 0 and r.context == 4 and r.cues().size() == 4,
+		"green: reading the evidence is free (no Context, no turn) and covers all four lights")
+	check(r.cue(B, "break", 1)[0] == "0 checks ran" and r.cue(B, "break", 1)[1] == null and r.cue(B, "break", 0)[1] == null,
+		"green: the buttons show evidence, not the answer (%s)" % str(r.cue(B, "break", 1)))
+	check(not r.find_action(V, "pin").enabled and r.find_action(V, "pin").note == "Nothing’s red yet" and not r.find_action(T, "verify").enabled,
+		"green: nothing to fix or re-run until a pass has been shown to fail")
+	# The tempting one: it is free, and it is wrong.
+	var stamp := r.find_action(B, "stamp")
+	check(stamp.enabled and stamp.cost == 0 and stamp.turn, "green: Blitzo can stamp the green board for no Context")
+	ev = r.act(B, "stamp")
+	check(has(ev, "chaos") and r.mistakes == 1 and r.turns == 1 and r.context == 4 and r.outcome == "" and r.stamped == 1 and "light bulb" in r.message,
+		"green: stamping a green board passes nothing: a turn gone, chaos, and Torque says why")
+	ev = r.act(B, "break", 0)
+	check(r.checks[0] == "green" and r.mistakes == 2 and r.chaos == 2 and r.context == 3,
+		"green: breaking a pass that had real evidence is a wrong call")
+	ev = r.act(B, "break", 1)
+	check(r.checks[1] == "red" and r.mistakes == 2 and has(ev, "work") and "Found the bug" in r.message,
+		"green: breaking a pass that ran no checks turns it an honest red")
+	check(r.find_action(B, "break", 1).is_empty() and r.find_action(V, "pin", 1).enabled and r.find_action(C, "wire", 1).enabled,
+		"green: a red light is off the break menu and on the fix menus")
+	check(r.cue(C, "wire", 1)[0] == "Bug: never wired up", "green: the bug report says what the red one needs (%s)" % str(r.cue(C, "wire", 1)))
+	r.act(K, "coffee")
+	ev = r.act(V, "pin", 1)
+	check(r.checks[1] == "red" and r.mistakes == 3, "green: the wrong fox on a red light fixes nothing")
+	ev = r.act(C, "wire", 1)
+	check(r.checks[1] == "fixed" and r.outcome == "" and r.find_action(T, "verify").enabled, "green: the right fox fixes it; fixed is not proven")
+	r.act(K, "coffee")
+	ev = r.act(T, "verify")
+	check(r.checks[1] == "proven" and has(ev, "verify") and r.outcome == "", "green: Torque's re-run proves one; one fake pass is still up there")
+	# The clean line: read, break two, fix two, re-run.
+	r = fresh("green")
+	r.act(T, "scan")
+	for step in [[B, "break", 1], [B, "break", 2], [C, "wire", 1], [V, "pin", 2], [K, "coffee", -1], [T, "verify", -1]]:
+		r.act(step[0], step[1], step[2])
+	check(r.outcome == "won" and r.turns == 6 and r.mistakes == 0 and r.checks == ["green", "proven", "proven", "green"],
+		"green: break two, fix two, coffee, re-run wins on turn %d of %d with no wrong calls" % [r.turns, r.deadline()])
+	var best := solve("green")
+	check(best == 6, "green: fastest possible win is %d turns of %d" % [best, r.deadline()])
+	check(lose_by("green", [[B, "stamp", -1]]) == Rules.DEADLINES.green, "green: stamping it every turn loses on the deadline")
+
+## Backlog Wave: three waves of what was put off. Ticks multiply, the Leech drinks, the Brute makes a mess.
+func backlog() -> void:
+	var r := fresh("backlog", true)
+	check(r.wave == 0 and r.kinds() == ["tick", "tick"] and r.deadline() == Rules.DEADLINES.backlog, "backlog: wave one is two Ticket Ticks")
+	var ev := r.act(T, "verify")
+	check(has(ev, "wave_fail") and r.wave == 0 and r.turns == 1 and "Not signing" in r.message, "backlog: Torque won't sign a wave that is still crawling")
+	check(r.count("tick") == 3 and has(ev, "tick_dup"), "backlog: two or more Ticks file a duplicate at the end of the turn")
+	r.act(V, "park", r.first("tick")); r.act(B, "stamp", r.first("tick"))
+	check(r.count("tick") == 3 and r.mistakes == 0, "backlog: one at a time doesn't catch up with three (still %d)" % r.count("tick"))
+	r = fresh("backlog", true)
+	r.act(B, "stamp", 0)
+	check(r.count("tick") == 1 and r.turns == 1, "backlog: a lone Tick has nobody to duplicate with")
+	r.act(C, "build", 0)
+	check(r.mobs.is_empty() and r.outcome == "", "backlog: clearing the wave is not closing it")
+	var before := r.context
+	ev = r.act(T, "verify")
+	check(has(ev, "wave") and r.wave == 1 and r.kinds() == ["leech", "tick", "tick"] and r.context == mini(4, before - 1 + Rules.WAVE_CONTEXT),
+		"backlog: Torque signs the clear wave; the next arrives and the team gets %d Context back" % Rules.WAVE_CONTEXT)
+	check(r.count("tick") == 2, "backlog: a wave does nothing on the turn it arrives")
+	# The Leech.
+	var c0 := r.context
+	ev = r.act(K, "coffee")
+	check(has(ev, "drain") and r.context == mini(4, c0 + 2) - 1, "backlog: the Leech drinks one Context at the end of every turn")
+	ev = r.act(B, "stamp", r.first("leech"))
+	check(r.count("leech") == 1 and r.mistakes == 1, "backlog: the wrong fox on the Leech is a wrong call")
+	ev = r.act(V, "park", r.first("leech"))
+	check(r.count("leech") == 0 and not has(ev, "drain"), "backlog: Vig cuts the thread and the drinking stops")
+	# Root cause.
+	r = fresh("backlog", true)
+	r.act(T, "scan")
+	check(r.context == 3 and r.turns == 0 and r.cue(B, "rootcause", -1) == ["Scan: every Tick at once", true] and r.cue(B, "stamp", 0)[1] == null,
+		"backlog: the scan costs 1 Context, no turn, and says what each job reaches")
+	ev = r.act(B, "rootcause")
+	check(r.mobs.is_empty() and r.context == 1 and r.turns == 1, "backlog: Blitzo's root cause clears every Tick at once (2 Context)")
+	r.act(T, "verify")
+	check(r.scanned and r.cue(V, "park", r.first("leech")) == ["Scan: yours", true] and r.cue(C, "build", r.first("leech")) == ["Scan: needs Vig", false],
+		"backlog: the scanner stays on for the waves that follow")
+	# The Brute.
+	r = fresh("backlog", true)
+	r.wave = 2
+	r.spawn()
+	check(r.kinds() == ["brute", "leech", "tick", "tick"] and r.mobs[0].size == Rules.BRUTE_SIZE, "backlog: wave three is the Brute, a Leech and two Ticks")
+	var chaos0 := r.chaos
+	ev = r.act(V, "park", r.first("leech"))
+	check(has(ev, "brute_drop") and r.chaos == chaos0 + 1, "backlog: the Brute drops a mess every turn it stands")
+	ev = r.act(C, "build", r.first("brute"))
+	check(r.mobs[r.first("brute")].size == Rules.BRUTE_SIZE - 1 and r.mistakes == 0, "backlog: Fable's build takes one layer off the Brute")
+	ev = r.act(B, "stamp", r.first("brute"))
+	check(r.mistakes == 1 and r.count("brute") == 1, "backlog: stamping the Brute is a wrong call")
+	r.context = 4
+	ev = r.act(C, "sweep")
+	check(r.count("brute") == 0 and r.context <= 2, "backlog: Fable's sweep takes the whole pile (2 Context)")
+	check(not fresh("backlog", false).actions(C).any(func(a): return a.id == "sweep"), "backlog: no sweep without the upgrade")
+	check(r.count("tick") <= Rules.TICK_CAP, "backlog: Ticks stop at %d; past that they spill as chaos" % Rules.TICK_CAP)
+	var best := solve("backlog")
+	check(best > 0 and best <= Rules.DEADLINES.backlog - 3, "backlog: fastest possible win is %d turns of %d" % [best, Rules.DEADLINES.backlog])
+	check(solve("backlog", false) > 0, "backlog: still winnable without Fable's sweep")
+	check(lose_by("backlog", [[K, "coffee", -1], [T, "verify", -1]]) == Rules.DEADLINES.backlog, "backlog: coffee and wishful signing lose on the deadline")
 
 func key(r: Rules) -> String:
 	var d := r.to_dict()
@@ -304,12 +433,14 @@ func key(r: Rules) -> String:
 	d["chaos"] = d.chaos % Rules.SYNC_EVERY
 	for h in d.heads:
 		h.erase("splits")
-	d.erase("known"); d.erase("parked")
+	d.erase("known"); d.erase("parked"); d.erase("stamped"); d.erase("mob_seq")
+	for m in d.mobs:
+		m.erase("id")
 	return var_to_str(d)
 
 ## Fewest turns to win from a fresh start (breadth first over every enabled action), or -1.
 func solve(enc: String, sweep := true) -> int:
-	return solve_from(fresh(enc, enc == "scope"), sweep)
+	return solve_from(fresh(enc, enc in ["backlog", "scope"]), sweep)
 
 func solve_from(first: Rules, sweep := true) -> int:
 	var frontier: Array = [first.to_dict()]
@@ -340,7 +471,7 @@ func solve_from(first: Rules, sweep := true) -> int:
 
 ## Plays the first enabled action from `prefer` every turn; returns the turn it lost on (-1 if it didn't).
 func lose_by(enc: String, prefer: Array) -> int:
-	var r := fresh(enc, enc == "scope")
+	var r := fresh(enc, enc in ["backlog", "scope"])
 	var guard := 0
 	while not r.over() and guard < 60:
 		guard += 1
