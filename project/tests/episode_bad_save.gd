@@ -6,6 +6,7 @@ extends SceneTree
 
 const Episode = preload("res://episode/episode.gd")
 var frames := 0
+var stage := 0
 
 func _initialize() -> void:
 	Episode.save_path = "user://episode_bad_save.cfg"
@@ -27,8 +28,29 @@ func _process(_delta: float) -> bool:
 			quit(1)
 		return false
 	var title: String = ep.hud.card.get("title", "")
-	var ok: bool = ep.chapter == "opening" and ep.carry == 0 and ep.saved_rules.is_empty() and title == "SLOP WARS" \
-		and ep.stats.get("done") is Array
-	print("EPISODE BAD SAVE PASS" if ok else "EPISODE BAD SAVE FAIL: chapter %s, carry %s, card “%s”" % [ep.chapter, ep.carry, title])
+	if stage == 1:
+		title = "SLOP WARS"        # the second file is a sound run; only its two records are looked at
+	var ok: bool = stage == 1 or (ep.chapter == "opening" and ep.carry == 0 and ep.saved_rules.is_empty() and title == "SLOP WARS" \
+		and ep.stats.get("done") is Array)
+	if not ok:
+		print("EPISODE BAD SAVE FAIL: chapter %s, carry %s, card “%s”" % [ep.chapter, ep.carry, title])
+		quit(1)
+		return false
+	if stage == 0:
+		# Second file: a run that is otherwise sound, with the wrong kinds of things in the two records
+		# the release reads. They must come back empty, not be handed to the release as they are.
+		stage = 1
+		frames = 0
+		var cfg := ConfigFile.new()
+		cfg.set_value("run", "chapter", "scope")
+		cfg.set_value("run", "carry", 2)
+		cfg.set_value("run", "stats", {"turns": 9, "mistakes": 1, "done": ["patty"], "seen": [], "wrong": {"patty": "lots", 3: 1}, "shipped": "yes"})
+		cfg.set_value("run", "rules", {})
+		cfg.save(Episode.save_path)
+		reload_current_scene()
+		return false
+	var wrong = ep.stats.get("wrong")
+	ok = ep.chapter == "scope" and wrong is Dictionary and wrong.is_empty() and ep.stats.get("shipped") is bool and ep.stats.shipped == false
+	print("EPISODE BAD SAVE PASS" if ok else "EPISODE BAD SAVE FAIL: a bad record of the morning was kept: wrong %s, shipped %s" % [str(wrong), str(ep.stats.get("shipped"))])
 	quit(0 if ok else 1)
 	return false

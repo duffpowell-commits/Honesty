@@ -55,7 +55,7 @@ var flash := ColorRect.new()
 var rules := Rules.new()
 var chapter := "opening"
 var carry := 0                 # chaos carried into the next incident
-var stats := {"turns": 0, "mistakes": 0, "done": [], "seen": []}
+var stats := fresh_stats()
 var saved_rules := {}
 var prefs := {"reduce": false, "large": false, "sound": true}
 var skipping := false
@@ -115,6 +115,11 @@ func _fit() -> void:
 
 # ---------------------------------------------------------------- saving
 
+## One run's record. "wrong" is the wrong calls each incident was closed with; with "shipped" (the
+## false green was sent out) it is what the release at the end is made of.
+static func fresh_stats() -> Dictionary:
+	return {"turns": 0, "mistakes": 0, "done": [], "seen": [], "wrong": {}, "shipped": false}
+
 func _load() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(save_path) == OK:
@@ -128,6 +133,16 @@ func _load() -> void:
 			stats = s
 			if not stats.get("seen") is Array:
 				stats["seen"] = []
+			# The morning's record: only whole numbers against real incidents, or it didn't happen.
+			var kept := {}
+			var w = stats.get("wrong")
+			if w is Dictionary:
+				for k in w:
+					if k is String and k in TITLES and (w[k] is int or w[k] is float):
+						kept[k] = clampi(int(w[k]), 0, 999)
+			stats["wrong"] = kept
+			if not stats.get("shipped") is bool:
+				stats["shipped"] = false
 		var r = cfg.get_value("run", "rules", {})
 		saved_rules = r if r is Dictionary else {}
 		for key in prefs:
@@ -317,7 +332,7 @@ func _begin() -> void:
 		if id == "new":
 			chapter = "opening"
 			carry = 0
-			stats = {"turns": 0, "mistakes": 0, "done": [], "seen": []}
+			stats = fresh_stats()
 			saved_rules = {}
 			_save(false)
 	boot = "title"
@@ -351,6 +366,7 @@ func _story() -> void:
 					return
 				if not chapter in stats.done:
 					stats.done.append(chapter)
+				stats.wrong[chapter] = rules.mistakes
 				carry = rules.chaos
 		chapter = ORDER[ORDER.find(chapter) + 1]
 		saved_rules = {}
@@ -457,10 +473,37 @@ func battle(enc: String) -> bool:
 	stage.show_tags(false)
 	return rules.outcome == "won"
 
-## The one thing worth doing next, said plainly.
+## How things stand, for as long as nothing has gone wrong: no fox and no job is named. The
+## tutorial is the exception; and after a wrong call in an incident the coach says what to do.
+const NUDGES := {
+	"green": ["Four green lights. Nobody has asked what they tested.", "The evidence is up. A pass is only as good as what it tested."],
+	"drift": ["The connection is down until payday. Three turns to cover.", "Each head has its own fault. Nobody has looked yet.",
+		"Each head has its own fault. The wrong hands make it split."],
+	"backlog": ["The floor is clear. The wave still needs a signature.", "Tickets, with legs. Nobody has read them yet.",
+		"Everything on the floor does something every turn. Pick what hurts most."],
+	"scope": ["One new ticket every turn. Nobody has tagged which ones matter.", "The musts are done and the tray is empty.",
+		"Three have to ship. The rest, nobody asked for. A full tray spills."],
+}
+
+func nudge() -> String:
+	var lines: Array = NUDGES[rules.enc]
+	match rules.enc:
+		"green":
+			return lines[1 if rules.scanned else 0]
+		"drift":
+			return lines[0] if rules.offline() else lines[2 if rules.scanned else 1]
+		"backlog":
+			return lines[0] if rules.mobs.is_empty() else lines[2 if rules.scanned else 1]
+		_:
+			if not rules.scanned:
+				return lines[0]
+			return lines[1 if rules.musts_built() == 3 and rules.tray.is_empty() else 2]
+
 func coach() -> String:
 	if rules.context == 0:
 		return "Out of Context. Coffee gives two back, and costs the turn."
+	if rules.enc != "patty" and rules.mistakes == 0:
+		return nudge()
 	match rules.enc:
 		"patty":
 			if not rules.scanned:
@@ -803,6 +846,7 @@ func greenlight() -> void:
 	var call: String = await card("ALL CHECKS PASSED", "4 of 4 green · 0.0 seconds",
 		"The build board says the game is ready.\nNobody has looked at what it checked.", [["ship", "Ship it"], ["look", "Torque, look at this"]], Hud.GREEN)
 	cinema(true)
+	stats.shipped = call == "ship"
 	if call == "ship":
 		carry = maxi(1, carry) + 1
 		await scene([
@@ -1030,6 +1074,17 @@ func finish() -> void:
 	stage.cut("finale")
 	await say("Torque: Credits, buttons, labels. Tray’s clear. I’ll sign.")
 	await say("Vig: Not alone. All four of us. One release.")
+	# What the morning earned: every second incident closed without a wrong call buys one more
+	# wrong call here. An incident with no record (a save from an older build) counts as not clean.
+	var wrong: Dictionary = stats.wrong
+	var clean := 0
+	for enc in TITLES:
+		if int(wrong.get(enc, 1)) == 0:
+			clean += 1
+	var spare := 1 + clean / 2
+	var count := ["no", "one", "two", "three", "four"]
+	await say("Torque: Clean closes this morning: %d of 5. That buys %s wrong call%s here. Not %s." % [clean, count[spare], "" if spare == 1 else "s", count[spare + 1]])
+	var slips := 0
 	# The morning's whole lesson, as one move: close it, find the cause, fix it, prove it.
 	# The buttons stand in party order, so the right order is not simply left to right.
 	var order := ["vig", "blitzo", "fable", "torque"]
@@ -1058,6 +1113,22 @@ func finish() -> void:
 			stage.creep_goal = minf(1.2, stage.creep_goal + 0.15)
 			stage.jolt(0.06)
 			sfx("bad", 0.8)
+			slips += 1
+			stats.mistakes += 1
+			_save(false)
+			if slips > spare:           # one more than the morning earned: the Creep gets a page out
+				await pause(0.9)
+				stage.creep_goal = 1.3
+				boom(0.35)
+				sfx("print")
+				hud.line("Printer: WHILE YOU’RE IN THERE…")
+				await pause(1.2)
+				await card("RELEASE SLIPPED", "The Creep got a page out",
+					"That was one wrong call more than the morning had earned.\nThe release goes back to the top.", [["retry", "Try again"]], Hud.RED)
+				_save(false)
+				_reload("resume")
+				await never
+			pop("NO SPARE CALLS" if slips == spare else "%d SPARE" % (spare - slips), top, Hud.RED, 44)
 			await pause(0.7)
 			continue
 		done += 1
@@ -1065,23 +1136,27 @@ func finish() -> void:
 			"vig":
 				stage.play(V, ["stop", 1.2])
 				pop("SCOPE CLOSED", top, Hud.TINTS[V])
-				hud.line("Vig: Scope is closed. I have it in writing. I wrote it.")
+				hud.line("Vig: Scope is closed. For real this time. I have it in writing." if int(wrong.get("scope", 0)) > 0
+					else "Vig: Scope is closed. I have it in writing. I wrote it.")
 				sfx("stamp", 0.7)
 			"blitzo":
 				stage.play(B, ["stamp_up", 0.25, "stamp_down", 0.8])
 				pop("FOUND IT", top + Vector3(0, -0.5, 0.4), Hud.TINTS[B])
-				hud.line("Blitzo: One bent staple. I’m keeping it.")
+				hud.line("Blitzo: One bent staple. Behind all of it. Even the ones I stamped wrong." if int(wrong.get("backlog", 0)) > 0
+					else "Blitzo: One bent staple. I’m keeping it.")
 				sfx("stamp")
 			"fable":
 				stage.play(C, ["check_hands", 1.0])
 				stage.sweep(Color(0.25, 0.9, 1.0, 0.4))
 				pop("PATCHED", top + Vector3(0, -1.0, 0.6), Hud.FABLE)
-				hud.line("Fable: Patched. Diagnostics are clean. Torque, check me.")
+				hud.line("Fable: Patched. Clean diagnostics, and this time I read them. Torque, check me." if int(wrong.get("drift", 0)) > 0
+					else "Fable: Patched. Diagnostics are clean. Torque, check me.")
 				sfx("scan")
 			"torque":
 				stage.play(T, ["sign", 1.0])
 				pop("VERIFIED", top + Vector3(0, -1.5, 0.8), Hud.GREEN)
-				hud.line("Torque: Checked against the brief. Signed.")
+				hud.line("Torque: Checked against the brief. It took longer than zero seconds. Signed." if stats.shipped
+					else "Torque: Checked against the brief. Signed.")
 				sfx("good")
 		stage.jolt(0.12)
 		stage.creep_goal = 0.3 + 0.2 * (4 - done)
@@ -1167,6 +1242,6 @@ func ending() -> void:
 		[["again", "Play again"], ["to_title", "Title screen"]], Hud.GOLD, true)
 	chapter = "opening"
 	carry = 0
-	stats = {"turns": 0, "mistakes": 0, "done": [], "seen": []}
+	stats = fresh_stats()
 	_save(false)
 	_reload("resume" if id == "again" else "title")

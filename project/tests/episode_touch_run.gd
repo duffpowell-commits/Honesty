@@ -6,8 +6,9 @@ extends SceneTree
 ## lose_green / lose_drift / lose_backlog / lose_scope (the same in a later incident),
 ## resume (leave mid-outage, come back through Continue, same turn), resume_backlog (leave in the
 ## second wave), menu (Title screen from the
-## menu in the middle of a timed pause, then Restart incident: neither may hang). Uses its own save
-## file. Every run also checks that each button's words and each spoken line fit their boxes.
+## menu in the middle of a timed pause, then Restart incident: neither may hang), slip (starts at
+## the four-fox release after a messy morning, uses up its wrong calls, takes the retry, ships).
+## Uses its own save file. Every run also checks that each button's words and each spoken line fit their boxes.
 ## Last line: EPISODE TOUCH PASS, or the failures.
 
 const Episode = preload("res://episode/episode.gd")
@@ -17,6 +18,11 @@ const SPEED := 6.0
 var mode := "win"
 var shots := ""
 var finisher_teased := false
+var nudged := {}          # incident -> the coach kept to a plain line there (no wrong call yet)
+var helped := {}          # incident -> the coach said what to do there (after a wrong call)
+var slip_taps := 0        # slip run: wrong calls made in the release before it slipped
+var teased_at := -1       # wrong calls on the books when the one out-of-turn tap was made
+const MESSY := {"patty": 1, "green": 2, "drift": 1, "backlog": 1, "scope": 1}
 var lose_enc := ""        # lose runs: the incident to run the clock out in
 var leave_enc := ""       # resume runs: the incident to walk out of
 var shipped := false      # took "Ship it" on the green board
@@ -63,6 +69,16 @@ func _initialize() -> void:
 	leave_enc = {"resume": "drift", "resume_backlog": "backlog"}.get(mode, "")
 	Episode.save_path = "user://episode_touch_%s.cfg" % mode
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Episode.save_path))
+	if mode == "slip":
+		# A morning with a wrong call in every incident, and the false green shipped, saved at the release.
+		var cfg := ConfigFile.new()
+		cfg.set_value("run", "chapter", "finish")
+		cfg.set_value("run", "carry", 2)
+		cfg.set_value("run", "stats", {"turns": 40, "mistakes": 6, "done": ["patty", "green", "drift", "backlog", "scope"], "seen": [],
+			"wrong": MESSY.duplicate(), "shipped": true})
+		cfg.set_value("run", "rules", {})
+		cfg.save(Episode.save_path)
+		Episode.boot = "resume"
 	Engine.time_scale = SPEED
 	change_scene_to_file.call_deferred("res://episode/episode.tscn")
 
@@ -248,6 +264,14 @@ func _process(delta: float) -> bool:
 			check(ep.stage.mob_nodes.size() == (r.mobs.size() if r.enc == "backlog" else 0),
 				"%d mobs on the floor, the rules say %d (%s)" % [ep.stage.mob_nodes.size(), r.mobs.size(), r.enc])
 			check(ep.stage.hydra.visible == (r.enc == "drift"), "the Hydra is %s in %s" % ["out" if ep.stage.hydra.visible else "missing", r.enc])
+			# After the tutorial the coach says how things stand, not what to do, until a call goes wrong.
+			if r.enc != "patty" and r.context > 0:
+				var plain: bool = hud.hint in Episode.NUDGES[r.enc]
+				check(plain == (r.mistakes == 0), "with %d wrong calls in %s the coach said: %s" % [r.mistakes, r.enc, hud.hint])
+				if plain:
+					nudged[r.enc] = true
+				else:
+					helped[r.enc] = true
 			if r.enc == "backlog":
 				if not waves_seen.has(r.wave):
 					waves_seen[r.wave] = r.mobs.size()
@@ -355,8 +379,15 @@ func _process(delta: float) -> bool:
 			# The finisher has an order. Torque is tried first, once, to hear him refuse;
 			# after that the foxes go in the order that works.
 			var want: Array = ["vig", "blitzo", "fable", "torque", "ship"]
-			if not finisher_teased and not find(list, "choice:torque").is_empty():
+			if mode == "slip" and phase == 0:
+				# Torque out of turn until the release slips: one spare call after a messy morning.
+				check(slip_taps < 4, "four wrong calls in the release and it never slipped")
+				if slip_taps < 4 and not find(list, "choice:torque").is_empty():
+					slip_taps += 1
+					want = ["torque"]
+			elif not finisher_teased and not find(list, "choice:torque").is_empty():
 				finisher_teased = true
+				teased_at = ep.stats.mistakes
 				want = ["torque"]
 			var hit := false
 			for id in want:
@@ -497,8 +528,16 @@ func _card(title: String, list: Array) -> bool:
 				finish()
 				return false
 			want = "card:go"
+		"RELEASE SLIPPED":
+			check(mode == "slip", "the release slipped on the best line of play")
+			check(slip_taps == 2, "the release slipped after %d wrong calls; a messy morning leaves one spare, so two" % slip_taps)
+			phase = 1
+			want = "card:retry"
 		"EPISODE COMPLETE":
-			_wrap_up()
+			if mode == "slip":
+				_wrap_slip()
+			else:
+				_wrap_up()
 			return false
 		_:
 			for b in list:
@@ -538,8 +577,35 @@ func _wrap_up() -> void:
 	check(dbl_done or mode != "win", "the double tap was never tried")
 	check(ep.stage.qa_label.visible, "the QA label isn’t on the cabinet at the end")
 	check(ep.stage.chaos_shown == 0, "the mess wasn’t cleaned up")
+	# The coach: plain while nothing has gone wrong, in every incident after the tutorial.
+	for enc in ["green", "drift", "backlog", "scope"]:
+		check(nudged.has(enc) or mode != "win", "the coach never kept to a plain line in " + enc)
+		for text in Episode.NUDGES[enc]:
+			for word in ["Vig", "Blitzo", "Torque", "Claude", "Fable", "Tap", "can", "erif", "weep", "root cause", "reeze", "ark ", "tape", "uild", "offee"]:
+				check(not word in text, "a plain coach line gives a move away (%s): %s" % [word, text])
+	# The release: every incident's record is kept, the one out-of-turn tap was counted, nothing slipped.
+	var wrong: Dictionary = ep.stats.get("wrong", {})
+	check(wrong.keys() == ["patty", "green", "drift", "backlog", "scope"], "wrong calls were kept for %s, not the five incidents" % str(wrong.keys()))
+	check(not "RELEASE SLIPPED" in seen_cards, "the release slipped on one out-of-turn tap")
+	check(teased_at >= 0 and ep.stats.mistakes == teased_at + 1, "the out-of-turn tap in the release wasn’t counted as a wrong call (%d before, %d after)" % [teased_at, ep.stats.mistakes])
+	check("wrong call" in said, "Torque never said how many wrong calls the release can take")
+	check(("longer than zero seconds" in said) == shipped, "Torque’s signing line doesn’t match what was done at the green board (shipped: %s)" % shipped)
 	var order := ""
 	for c in Episode.ORDER:
 		order += "  %s %.0fs" % [c, marks.get(c, -1.0)]
 	snap("end")
 	finish("\nchapters began at:" + order + "\nlines spoken: %d" % ep.hud.history.size())
+
+## The slip run's ending: the release went back once, then shipped, and said what the morning had been.
+func _wrap_slip() -> void:
+	var said := "\n".join(heard.keys())
+	check(seen_cards.count("RELEASE SLIPPED") == 1, "RELEASE SLIPPED came up %d times, not once" % seen_cards.count("RELEASE SLIPPED"))
+	check("SHIPPED" in seen_cards, "never shipped after the retry")
+	# After the retry the run taps Torque out of turn once more: with one spare call that must not slip again.
+	check(finisher_teased, "the retried release was never tested with a single wrong call")
+	check(ep.stats.mistakes == 6 + slip_taps + 1, "%d wrong calls on the books; the morning had 6, the release %d and the retry 1" % [ep.stats.mistakes, slip_taps])
+	for need in ["one wrong call", "For real this time", "longer than zero seconds", "All four of us", "I sign last", "Working as intended."]:
+		check(need in said, "never said: " + need)
+	check(ep.stage.qa_label.visible, "the QA label isn’t on the cabinet at the end")
+	check(ep.stage.chaos_shown == 0, "the mess wasn’t cleaned up")
+	finish()
