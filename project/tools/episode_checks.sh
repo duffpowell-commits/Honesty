@@ -9,7 +9,7 @@
 #   EPISODE_SHOTS    a folder for screenshots, if wanted
 set -u
 out="${EPISODE_LOGS:-$(mktemp -d)}"; mkdir -p "$out"; fail=0
-runs="${EPISODE_RUNS:-win:844x390 lose:844x390 lose_green:844x390 lose_drift:844x390 lose_backlog:844x390 lose_scope:844x390 resume:844x390 resume_backlog:844x390 menu:844x390 win:390x844 lose:390x844}"
+runs="${EPISODE_RUNS:-win:844x390 lose:844x390 lose_green:844x390 lose_drift:844x390 lose_backlog:844x390 lose_scope:844x390 resume:844x390 resume_backlog:844x390 menu:844x390 slip:844x390 win:390x844 lose:390x844 slip:390x844}"
 judge() {  # name, log, pass-line
 	if grep -q "$3" "$2" && ! grep -qE "SCRIPT ERROR|data\.tree is null|Parse Error" "$2"; then echo "ok    $1"
 	else echo "FAIL  $1  (see $2)"; grep -E "^FAIL|TOUCH FAIL|SCRIPT ERROR|data\.tree" "$2" | sort | uniq -c | head -5; fail=1; fi

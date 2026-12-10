@@ -22,6 +22,9 @@ var nudged := {}          # incident -> the coach kept to a plain line there (no
 var helped := {}          # incident -> the coach said what to do there (after a wrong call)
 var slip_taps := 0        # slip run: wrong calls made in the release before it slipped
 var teased_at := -1       # wrong calls on the books when the one out-of-turn tap was made
+var clock_shown := false
+var call_teased := false  # win run: one wrong answer to a fox's question, once
+var calls_made := {}      # the right answers given in the release
 const MESSY := {"patty": 1, "green": 2, "drift": 1, "backlog": 1, "scope": 1}
 var lose_enc := ""        # lose runs: the incident to run the clock out in
 var leave_enc := ""       # resume runs: the incident to walk out of
@@ -266,12 +269,13 @@ func _process(delta: float) -> bool:
 			check(ep.stage.hydra.visible == (r.enc == "drift"), "the Hydra is %s in %s" % ["out" if ep.stage.hydra.visible else "missing", r.enc])
 			# After the tutorial the coach says how things stand, not what to do, until a call goes wrong.
 			if r.enc != "patty" and r.context > 0:
-				var plain: bool = hud.hint in Episode.NUDGES[r.enc]
-				check(plain == (r.mistakes == 0), "with %d wrong calls in %s the coach said: %s" % [r.mistakes, r.enc, hud.hint])
-				if plain:
+				# No wrong call: how things stand. One: a pointer that still names no move. Two: the answer.
+				var tier: int = 0 if hud.hint in Episode.NUDGES[r.enc] else (1 if hud.hint in Episode.POINTERS[r.enc] else 2)
+				check(tier == mini(r.mistakes, 2), "with %d wrong calls in %s the coach said: %s" % [r.mistakes, r.enc, hud.hint])
+				if tier == 0:
 					nudged[r.enc] = true
 				else:
-					helped[r.enc] = true
+					helped[r.enc] = tier
 			if r.enc == "backlog":
 				if not waves_seen.has(r.wave):
 					waves_seen[r.wave] = r.mobs.size()
@@ -379,6 +383,34 @@ func _process(delta: float) -> bool:
 			# The finisher has an order. Torque is tried first, once, to hear him refuse;
 			# after that the foxes go in the order that works.
 			var want: Array = ["vig", "blitzo", "fable", "torque", "ship"]
+			var calls: Array = list.filter(func(b): return b.key.begins_with("choice:do_") and not b.disabled)
+			if not calls.is_empty():
+				# A fox's own question: three answers, one of them what its incident taught.
+				snap("release_call_%d" % calls_made.size())
+				var right := {}
+				for id in ["do_park", "do_cause", "do_check", "do_read"]:
+					if right.is_empty():
+						right = find(list, "choice:" + id)
+				check(calls.size() == 3 and not right.is_empty(), "a release question with %d answers, the right one %s" % [calls.size(), "missing" if right.is_empty() else "there"])
+				if right.is_empty():
+					finish()
+					return false
+				# The answer is remembered only where the morning earned it: clean incident, or no false green shipped.
+				if mode == "win":
+					check(not right.cue.is_empty(), "a clean morning, and the right answer isn’t remembered: " + right.label)
+				if mode == "slip":
+					check(right.cue.is_empty(), "a messy morning, and the right answer is handed over: " + right.label)
+				for b in calls:
+					check(b.key == right.key or b.cue.is_empty(), "a wrong answer in the release carries a cue: " + b.label)
+				if mode == "win" and not call_teased:
+					call_teased = true
+					for b in calls:
+						if b.key != right.key:
+							tap(b)
+							return false
+				calls_made[right.key] = true
+				tap(right)
+				return false
 			if mode == "slip" and phase == 0:
 				# Torque out of turn until the release slips: one spare call after a messy morning.
 				check(slip_taps < 4, "four wrong calls in the release and it never slipped")
@@ -528,6 +560,9 @@ func _card(title: String, list: Array) -> bool:
 				finish()
 				return false
 			want = "card:go"
+		"SHIPPED":
+			clock_shown = "At the controls" in str(ep.hud.card.get("body", ""))
+			want = "card:on"
 		"RELEASE SLIPPED":
 			check(mode == "slip", "the release slipped on the best line of play")
 			check(slip_taps == 2, "the release slipped after %d wrong calls; a messy morning leaves one spare, so two" % slip_taps)
@@ -585,9 +620,24 @@ func _wrap_up() -> void:
 				check(not word in text, "a plain coach line gives a move away (%s): %s" % [word, text])
 	# The release: every incident's record is kept, the one out-of-turn tap was counted, nothing slipped.
 	var wrong: Dictionary = ep.stats.get("wrong", {})
-	check(wrong.keys() == ["patty", "green", "drift", "backlog", "scope"], "wrong calls were kept for %s, not the five incidents" % str(wrong.keys()))
+	var kept_for: Array = wrong.keys()
+	kept_for.sort()            # a save file hands its keys back in its own order
+	check(kept_for == ["backlog", "drift", "green", "patty", "scope"], "wrong calls were kept for %s, not the five incidents" % str(kept_for))
 	check(not "RELEASE SLIPPED" in seen_cards, "the release slipped on one out-of-turn tap")
-	check(teased_at >= 0 and ep.stats.mistakes == teased_at + 1, "the out-of-turn tap in the release wasn’t counted as a wrong call (%d before, %d after)" % [teased_at, ep.stats.mistakes])
+	var teases: int = 1 + int(call_teased)
+	check(teased_at >= 0 and ep.stats.mistakes == teased_at + teases, "the release counted %d wrong calls, and %d were made" % [ep.stats.mistakes - teased_at, teases])
+	check(call_teased or mode != "win", "a wrong answer to a fox’s question was never tried")
+	check(calls_made.size() == 4, "the release asked %d questions, not one for each fox" % calls_made.size())
+	for enc in Episode.POINTERS:
+		for text in Episode.POINTERS[enc]:
+			for word in ["Vig", "Blitzo", "Torque", "Claude", "Fable", "Tap", "can", "erif", "weep", "root cause", "reeze", "ark ", "tape", "uild", "offee"]:
+				check(not word in text, "a coach pointer gives a move away (%s): %s" % [word, text])
+	# The play clock: time at the controls is counted, is less than the whole, and the whole is no more than was run.
+	var play: float = ep.stats.get("play", 0.0)
+	var whole: float = ep.stats.get("total", 0.0)
+	print("play clock: %.0f s at the controls, %.0f s in all (simulated, taps made at once: not a person’s time)" % [play, whole])
+	check(play > 30.0 and play < whole and whole <= sim + 2.0, "the play clock reads %.0f s at the controls of %.0f s, in a run of %.0f s" % [play, whole, sim])
+	check(clock_shown, "the SHIPPED card doesn’t show the time at the controls")
 	check("wrong call" in said, "Torque never said how many wrong calls the release can take")
 	check(("longer than zero seconds" in said) == shipped, "Torque’s signing line doesn’t match what was done at the green board (shipped: %s)" % shipped)
 	var order := ""
@@ -603,6 +653,7 @@ func _wrap_slip() -> void:
 	check("SHIPPED" in seen_cards, "never shipped after the retry")
 	# After the retry the run taps Torque out of turn once more: with one spare call that must not slip again.
 	check(finisher_teased, "the retried release was never tested with a single wrong call")
+	check(calls_made.size() == 4, "the release asked %d questions, not one for each fox" % calls_made.size())
 	check(ep.stats.mistakes == 6 + slip_taps + 1, "%d wrong calls on the books; the morning had 6, the release %d and the retry 1" % [ep.stats.mistakes, slip_taps])
 	for need in ["one wrong call", "For real this time", "longer than zero seconds", "All four of us", "I sign last", "Working as intended."]:
 		check(need in said, "never said: " + need)

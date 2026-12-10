@@ -45,16 +45,27 @@ take a turn, so scanning, a Verify with nothing to verify against, the menu, and
 do not run it down.
 
 The **coach line** under the brief tells the player what to tap only in the patty tutorial. In the
-four later incidents it says how things stand and names no fox and no job, until a call goes wrong
-in that incident; from then on it says what to do, as it did before.
+four later incidents it says how things stand and names no fox and no job. One wrong call in an
+incident earns a pointer (where to look; still no fox, no job); only after a second wrong call
+there does it say what to do, as it used to from the start.
 
-The **release** at the end is the four foxes committing in the one order that works (close, find,
-fix, prove). It can go wrong: Torque counts the incidents that were closed without a wrong call,
-and every second one buys one more wrong call in the release (one to three in all). One more
-than that and the Creep gets a page out: RELEASE SLIPPED, and the release starts again. Each fox's
-line as it commits depends on how its own incident went (Vig: Scope Creep, Blitzo: the backlog,
-Fable: the Hydra), and Torque's on whether the false green was shipped. Each incident's wrong calls
-and that one choice are kept in the save; a save without them counts every incident as not clean.
+The **release** at the end is eight calls: which fox goes next, in the one order that works
+(close, find, fix, prove), and then that fox's own question, which is the lesson of its incident
+asked once more (Vig: a ticket nobody asked for; Blitzo: forty tickets with one cause; Fable: a
+fix that needs checking; Torque: a green board that passed in 0.4 seconds). It can go wrong:
+Torque counts the incidents that were closed without a wrong call, and every second one buys one
+more wrong call in the release (one to three in all). One more than that and the Creep gets a page
+out: RELEASE SLIPPED, and the release starts again. What the player did earlier shows three ways:
+the number of spare calls; a green "As this morning" mark on a fox's right answer if that fox's
+incident was closed clean (Vig: Scope Creep, Blitzo: the backlog, Fable: the Hydra, Torque: False
+Green, and not if the false green was shipped); and each fox's line as it commits. Each incident's
+wrong calls and the ship-it choice are kept in the save; a save without them counts every
+incident as not clean.
+
+The **play clock** counts two things while a run is under way: the whole run, and the part of it
+spent at the controls (an incident's turns and the release; not scenes, cards, the menu or the
+title). Both are kept in the save and shown on the SHIPPED card ("At the controls: 16:40 of
+24:10"), so the length of a play is read off the build, not estimated.
 
 ## Files
 
@@ -98,10 +109,13 @@ instead. `resume_backlog` leaves in the second wave and comes back through Conti
 all runs check that the room shows this incident's trouble and no other (board, Hydra, mobs: as
 many on the floor as the rules say), and a run that reaches the end must have closed the five
 incidents in order and met three waves of two, three and four. Every turn after the tutorial, all
-runs check that the coach names no move while the incident has no wrong call, and does once it has
-one. `slip` starts from a save at the release after a morning with a wrong call in every incident:
-two calls out of turn must slip the release, the retry must come back to it, and one more wrong
-call there must not slip it again. `win` also taps a fox twice in a row once, and the second tap must not start a job. Every frame,
+runs check that the coach is on the right step for the wrong calls made in that incident (none:
+how things stand; one: a pointer; two: the answer), and the first two steps are checked for words
+that would name a fox or a job. `slip` starts from a save at the release after a morning with a
+wrong call in every incident and the false green shipped: two calls out of turn must slip the
+release, the retry must come back to it, one more wrong call there must not slip it again, and no
+right answer may be marked. `win` gives one wrong answer in the release, must find every right
+answer marked, and checks the play clock against the time the run took. `win` also taps a fox twice in a row once, and the second tap must not start a job. Every frame,
 all runs check that button titles fit their buttons and that no text is taller than its box.
 
 ## Where everything on screen comes from (for the jam logbook)
@@ -130,14 +144,17 @@ three-incident version before it (`b7ddb74`) was scored about 6.5, 7 and 7.3 out
 reviewers on its earlier commits, against a gate of 8.5; length and depth were what kept it under.
 What is known to be short of the brief here:
 
-- **Length is an estimate, not a timing.** The best line of play is 127 lines and 1,425 words in
-  the talk strip (767 of them inside the incidents), 36 turns and 170 taps, with five to six
-  minutes of animation; button labels, briefs and hints are read on top of that. Reading at a
-  phone pace (150 to 200 words a minute), choosing with some care, and taking more turns than the
-  best line does, a first play should come to roughly 16 to 22 minutes, 11 to 15 of them inside
-  the five incidents. The brief asks 20 to 30 and 15 to 18, so this is at or just under the
-  bottom of it. Someone who taps through without reading will finish in about 10. Nobody has
-  timed a person; that timing, not this sum, is what should decide whether more play is needed.
+- **Length is still an estimate, not a timing.** The best line of play is 133 lines and 1,499
+  words in the talk strip (767 of them inside the incidents, 156 in the release), 36 turns plus the
+  release's eight calls, and 176 taps. With every tap made at once, the play clock on that run reads
+  4:55 at the controls of 6:54 in all: that is animation and waiting only. A person also reads the
+  brief, the buttons and the coach line and chooses, about 45 times, and takes more turns than the
+  best line. At 10 to 15 seconds a choice that comes to roughly 12 to 17 minutes at the controls
+  and 18 to 25 in all. The brief asks 15 to 18 and 20 to 30, so a quick player is still under it
+  and a careful one inside it. The release added eight choices and about a minute; nothing else
+  was lengthened. Someone who taps through without reading will finish in about 10. Nobody has
+  timed a person. The SHIPPED card now shows both readings for the play just made, so one human
+  play settles it; that reading, not this sum, is what should decide whether more play is needed.
 - **The backlog mob models are in for QA, not cleared.** They are the art lead's reduced copies of
   the approved models, used as delivered. They have no rig: all movement is code moving the whole
   model. The Brute cannot lose layers, so a "3 LAYERS" sign over it counts down instead. With four
@@ -152,8 +169,8 @@ What is known to be short of the brief here:
   and has not been approved line by line.
 - **Depth.** False Green has no "tap the green option" line: the scan gives evidence, not answers.
   Elsewhere a scan still names the right fox. Vig's freeze is in no shortest line. After the
-  tutorial the coach names a move only once a call has gone wrong in that incident; whether that
-  is the right amount of help for a first-time player has not been tried on a person.
+  tutorial the coach names a move only after two wrong calls in an incident; whether that is the
+  right amount of help for a first-time player has not been tried on a person.
 - **Touch.** Jobs appear where the fox buttons were. A second tap within 350 ms is ignored (it was
   220), and Coffee is two taps; a slower second tap on a fox still lands on a job.
 - **Dead ends.** The exact "can this still be won" search is too slow to run every turn, so before
@@ -163,12 +180,12 @@ What is known to be short of the brief here:
   screen, where the Ticks are very small; the outage close-up hides Claude's face behind his arm.
   In landscape the talk strip covers the floor in front of the foxes, which is why the small mobs
   stand in a tray.
-- **Finisher.** One right order (close, find, fix, prove) in four fixed slots; a fox tapped out of
-  turn says why. It can now slip and be retried, and the wrong calls it allows and four of its
-  lines come from how the incidents went. That is the builder's reading of "decisions earned in
-  earlier encounters inform the finale"; it has not been approved line by line. It is still one
-  short puzzle with the same answer every time, not a fifth battle, and the choreography is the
-  four existing gestures in turn, not a new synchronized sequence.
+- **Finisher.** Eight calls: one right order in four fixed slots, and one question per fox. It
+  can slip and be retried, and its spare calls, its marked answers and four of its lines come from
+  how the incidents went. That is the builder's reading of "decisions earned in earlier encounters
+  inform the finale"; the questions, their answers and every line in it are new and have not been
+  approved line by line. The answers are the same every time, so a second play of it is quick. The
+  choreography is the four existing gestures in turn, not a new synchronized sequence.
 - The turn count on the SHIPPED card includes retried attempts, and says so.
 - "Larger text" can still overflow the two longest Scope Creep ticket titles (not re-checked), and
   has not been looked at in the two new incidents.

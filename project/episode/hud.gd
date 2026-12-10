@@ -363,7 +363,7 @@ func _bar_items() -> Array:
 			out.append(["« Back", "", 4, true, set_mode.bind("foxes"), "back", []])
 		"choices":
 			for o in options:
-				out.append([o[1], o[2], o[3], o.size() < 5 or o[4], _choose_bar.bind(o[0]), "choice:" + o[0], []])
+				out.append([o[1], o[2], o[3], o.size() < 5 or o[4], _choose_bar.bind(o[0]), "choice:" + o[0], o[5] if o.size() > 5 else []])
 	return out
 
 func _bar(list: Array, r: Rect2, columns: int) -> void:

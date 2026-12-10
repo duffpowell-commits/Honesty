@@ -59,6 +59,9 @@ var stats := fresh_stats()
 var saved_rules := {}
 var prefs := {"reduce": false, "large": false, "sound": true}
 var skipping := false
+var running := false           # a run is under way (the play clock's whole)
+var at_controls := false       # ...and the player is taking turns (the play clock's other reading)
+var release_slips := 0         # wrong calls made in the release so far
 var dead := false              # a reload has been asked for: nothing here may run on
 var clock := 0.0
 var players: Array = []
@@ -98,6 +101,12 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	clock += delta
+	# The play clock: the whole run, and the part of it spent at the controls (an incident's turns,
+	# the release). Cards, the menu and the title don't count; scenes count only towards the whole.
+	if running and not dead and hud != null and hud.card.is_empty() and not hud.phone:
+		stats.total += delta
+		if at_controls and not hud.cinema:
+			stats.play += delta
 
 func _fit() -> void:
 	var r: Rect2 = hud.stage_rect
@@ -118,7 +127,7 @@ func _fit() -> void:
 ## One run's record. "wrong" is the wrong calls each incident was closed with; with "shipped" (the
 ## false green was sent out) it is what the release at the end is made of.
 static func fresh_stats() -> Dictionary:
-	return {"turns": 0, "mistakes": 0, "done": [], "seen": [], "wrong": {}, "shipped": false}
+	return {"turns": 0, "mistakes": 0, "done": [], "seen": [], "wrong": {}, "shipped": false, "play": 0.0, "total": 0.0}
 
 func _load() -> void:
 	var cfg := ConfigFile.new()
@@ -143,6 +152,9 @@ func _load() -> void:
 			stats["wrong"] = kept
 			if not stats.get("shipped") is bool:
 				stats["shipped"] = false
+			for key in ["play", "total"]:
+				var t = stats.get(key)
+				stats[key] = clampf(float(t), 0.0, 360000.0) if t is int or t is float else 0.0
 		var r = cfg.get_value("run", "rules", {})
 		saved_rules = r if r is Dictionary else {}
 		for key in prefs:
@@ -339,6 +351,7 @@ func _begin() -> void:
 	_story()
 
 func _story() -> void:
+	running = true
 	if chapter in ["greenlight", "belch", "pileup", "creep"]:
 		dress(chapter)          # a run picked up at a scene: the room as that scene finds it
 	while true:
@@ -444,6 +457,7 @@ func battle(enc: String) -> bool:
 		await outage()
 	elif resumed and enc == "drift" and rules.fable and not "fable" in stats.seen:
 		await fable_returns()
+	at_controls = true
 	while not rules.over():
 		hud.hint = coach()
 		hud.refresh(rules)
@@ -467,6 +481,7 @@ func battle(enc: String) -> bool:
 		stats.mistakes += rules.mistakes - wrong_before
 		_save()
 		await play(events, pick[0])
+	at_controls = false
 	hud.hint = ""
 	hud.refresh(rules)
 	hud.set_mode("none")
@@ -474,7 +489,8 @@ func battle(enc: String) -> bool:
 	return rules.outcome == "won"
 
 ## How things stand, for as long as nothing has gone wrong: no fox and no job is named. The
-## tutorial is the exception; and after a wrong call in an incident the coach says what to do.
+## tutorial is the exception. One wrong call in an incident earns a pointer (below); only after a
+## second does the coach say what to do.
 const NUDGES := {
 	"green": ["Four green lights. Nobody has asked what they tested.", "The evidence is up. A pass is only as good as what it tested."],
 	"drift": ["The connection is down until payday. Three turns to cover.", "Each head has its own fault. Nobody has looked yet.",
@@ -484,6 +500,57 @@ const NUDGES := {
 	"scope": ["One new ticket every turn. Nobody has tagged which ones matter.", "The musts are done and the tray is empty.",
 		"Three have to ship. The rest, nobody asked for. A full tray spills."],
 }
+
+## After one wrong call in an incident: where to look. Still no fox and no job by name.
+const POINTERS := {
+	"green": ["Guessing at green lights is how this started. Looking is free.", "Fixed and proven are different lights.",
+		"A red light comes with a bug report. The report says whose it is.",
+		"A pass that tested nothing looks like a real one. The gold line tells them apart."],
+	"drift": ["Someone is missing. Each head still has one right pair of hands.", "Guessing grows heads. Looking first costs no turn.",
+		"A fix nobody checked wears off.", "The findings are on the buttons: whose head is whose."],
+	"backlog": ["Nothing moves on the floor. Someone still has to sign for it.", "Something is drinking the Context. Its thread leads somewhere.",
+		"Two Ticks make a third. One at a time won’t keep up.",
+		"The big one drops a mess every turn. It comes apart in layers, or all at once.", "One Tick. Nothing clever needed."],
+	"scope": ["Untagged, every ticket looks urgent.", "Nothing left to make. Somebody has to say so officially.",
+		"Several tickets nobody asked for, one cause behind them.", "Several musts on one tray want one big move.",
+		"A full tray spills. The printer could be made to wait.", "Musts get made. The rest goes away."],
+}
+
+func pointer() -> String:
+	var lines: Array = POINTERS[rules.enc]
+	match rules.enc:
+		"green":
+			if not rules.scanned:
+				return lines[0]
+			if rules.checks_in("fixed") > 0 and rules.checks_in("red") == 0:
+				return lines[1]
+			return lines[2 if rules.checks_in("red") > 0 else 3]
+		"drift":
+			if rules.offline():
+				return lines[0]
+			if not rules.scanned:
+				return lines[1]
+			return lines[2 if rules.heads_in("fixed") > 0 else 3]
+		"backlog":
+			if rules.mobs.is_empty():
+				return lines[0]
+			if rules.count("leech") > 0:
+				return lines[1]
+			if rules.count("tick") >= 2:
+				return lines[2]
+			return lines[3 if rules.count("brute") > 0 else 4]
+		_:
+			if not rules.scanned:
+				return lines[0]
+			if rules.musts_built() == 3 and rules.tray.is_empty():
+				return lines[1]
+			var shown: Array = rules.visible_tray()
+			var extras: int = shown.filter(func(id): return not Rules.TICKETS[id].must).size()
+			if extras >= 2:
+				return lines[2]
+			if shown.size() - extras >= 2:
+				return lines[3]
+			return lines[4 if rules.tray.size() >= 3 and rules.freeze == 0 and not rules.deck.is_empty() else 5]
 
 func nudge() -> String:
 	var lines: Array = NUDGES[rules.enc]
@@ -504,6 +571,8 @@ func coach() -> String:
 		return "Out of Context. Coffee gives two back, and costs the turn."
 	if rules.enc != "patty" and rules.mistakes == 0:
 		return nudge()
+	if rules.enc != "patty" and rules.mistakes == 1:
+		return pointer()
 	match rules.enc:
 		"patty":
 			if not rules.scanned:
@@ -1059,6 +1128,49 @@ func creep_rises() -> void:
 
 # ---------------------------------------------------------------- the four-fox finisher, and shipping
 
+## Each fox's question in the release: the situation its incident taught, with one right answer.
+const RELEASE := {
+	"vig": {"fox": V, "enc": "scope", "right": "park", "ask": "Vig: One ticket left on the tray. “Add a battle pass.”",
+		"calls": [["rush", "Build it quickly"], ["park", "Park it"], ["half", "Ship it half done"]],
+		"no": {"rush": "Vig: That was the Scope Creep talking. With my mouth.", "half": "Vig: Half a battle pass is still a whole mistake."}},
+	"blitzo": {"fox": B, "enc": "backlog", "right": "cause", "ask": "Blitzo: Forty tickets in the feeder. All about the same jam.",
+		"calls": [["each", "Stamp all forty"], ["cause", "Find the one cause"], ["lid", "Close the lid"]],
+		"no": {"each": "Blitzo: One down. Now there are forty-one.", "lid": "Blitzo: Lid’s closed. It’s still printing. Through the lid."}},
+	"fable": {"fox": C, "enc": "drift", "right": "check", "ask": "Fable: One bent staple in the feeder. I have a patch ready.",
+		"calls": [["driver", "Rewrite the driver"], ["done", "Patch, call it done"], ["check", "Patch, then a check"]],
+		"no": {"driver": "Fable: That is how this morning started. I touched one thing.", "done": "Fable: A fix nobody checked wears off. I have met the Hydra."}},
+	"torque": {"fox": T, "enc": "green", "right": "read", "ask": "Torque: The board says ALL CHECKS PASSED. 0.4 seconds.",
+		"calls": [["sign", "Sign. It’s green."], ["read", "Read the evidence"], ["stamp", "Stamp it PASSED"]],
+		"no": {"sign": "Torque: Green in 0.4 seconds. I have seen that light before.", "stamp": "Torque: A stamp isn’t evidence. It’s ink."}},
+}
+
+func _mmss(t: float) -> String:
+	return "%d:%02d" % [int(t) / 60, int(t) % 60]
+
+## A wrong call in the release: counted, and one more than the morning earned sends it back to the top.
+func _release_miss(spare: int, at: Vector3) -> void:
+	stage.creep_goal = minf(1.2, stage.creep_goal + 0.15)
+	stage.jolt(0.06)
+	sfx("bad", 0.8)
+	release_slips += 1
+	stats.mistakes += 1
+	_save(false)
+	if release_slips > spare:
+		at_controls = false
+		await pause(0.9)
+		stage.creep_goal = 1.3
+		boom(0.35)
+		sfx("print")
+		hud.line("Printer: WHILE YOU’RE IN THERE…")
+		await pause(1.2)
+		await card("RELEASE SLIPPED", "The Creep got a page out",
+			"That was one wrong call more than the morning had earned.\nThe release goes back to the top.", [["retry", "Try again"]], Hud.RED)
+		_save(false)
+		_reload("resume")
+		await never
+	pop("NO SPARE CALLS" if release_slips == spare else "%d SPARE" % (spare - release_slips), at, Hud.RED, 44)
+	await pause(0.7)
+
 func finish() -> void:
 	cinema(true)
 	hud.cinema = false          # the player is doing this one; there's nothing to skip
@@ -1084,15 +1196,17 @@ func finish() -> void:
 	var spare := 1 + clean / 2
 	var count := ["no", "one", "two", "three", "four"]
 	await say("Torque: Clean closes this morning: %d of 5. That buys %s wrong call%s here. Not %s." % [clean, count[spare], "" if spare == 1 else "s", count[spare + 1]])
-	var slips := 0
 	# The morning's whole lesson, as one move: close it, find the cause, fix it, prove it.
 	# The buttons stand in party order, so the right order is not simply left to right.
+	# Each fox, once in, asks its own question: what its incident taught, one more time.
 	var order := ["vig", "blitzo", "fable", "torque"]
 	var all := [["vig", "Vig: close the scope", "Tap to commit", V], ["blitzo", "Blitzo: find the staple", "Tap to commit", B],
 		["torque", "Torque: sign it", "Tap to commit", T], ["fable", "Fable: patch it", "Tap to commit", C]]
 	var top := Stage.CAB + Vector3(-0.9, 2.2, 0.3)
 	var done := 0
-	hud.line("Everyone in. One release, in the order that works.")
+	release_slips = 0
+	at_controls = true
+	hud.line("Everyone in. One release, in the order that works. Wrong calls to spare: %d." % spare)
 	while done < 4:
 		# Four slots that never move: a fox who is in goes dark where it stands.
 		var slots := all.map(func(o): return [o[0], o[1], "Tap to commit" if order.find(o[0]) >= done else "In", o[3], order.find(o[0]) >= done])
@@ -1110,27 +1224,24 @@ func finish() -> void:
 				"blitzo":
 					stage.play(B, ["stamp_up", 0.5])
 					hud.line("Blitzo: I can’t find the cause while it’s still printing! Vig!")
-			stage.creep_goal = minf(1.2, stage.creep_goal + 0.15)
-			stage.jolt(0.06)
-			sfx("bad", 0.8)
-			slips += 1
-			stats.mistakes += 1
-			_save(false)
-			if slips > spare:           # one more than the morning earned: the Creep gets a page out
-				await pause(0.9)
-				stage.creep_goal = 1.3
-				boom(0.35)
-				sfx("print")
-				hud.line("Printer: WHILE YOU’RE IN THERE…")
-				await pause(1.2)
-				await card("RELEASE SLIPPED", "The Creep got a page out",
-					"That was one wrong call more than the morning had earned.\nThe release goes back to the top.", [["retry", "Try again"]], Hud.RED)
-				_save(false)
-				_reload("resume")
-				await never
-			pop("NO SPARE CALLS" if slips == spare else "%d SPARE" % (spare - slips), top, Hud.RED, 44)
-			await pause(0.7)
+			await _release_miss(spare, top)
 			continue
+		var q: Dictionary = RELEASE[id]
+		# The right answer is marked only where the morning earned it: that fox's incident closed
+		# without a wrong call (and, for Torque, the false green not shipped).
+		var remembered: bool = int(wrong.get(q.enc, 1)) == 0 and not (id == "torque" and stats.shipped)
+		var answers: Array = q.calls.map(func(c): return ["do_" + c[0], c[1], "Tap to commit", q.fox, true,
+			["As this morning", true] if remembered and c[0] == q.right else []])
+		hud.line(q.ask)
+		while true:
+			hud.ask(answers)
+			var call: String = await choice(answers.map(func(o): return o[0]))
+			hud.set_mode("none")
+			if call == "do_" + q.right:
+				break
+			stage.play(q.fox, ["stop", 0.7])
+			hud.line(q.no[call.trim_prefix("do_")])
+			await _release_miss(spare, top)
 		done += 1
 		match id:
 			"vig":
@@ -1161,6 +1272,7 @@ func finish() -> void:
 		stage.jolt(0.12)
 		stage.creep_goal = 0.3 + 0.2 * (4 - done)
 		await pause(0.9)
+	at_controls = false
 	hud.line("All four are in.")
 	hud.ask([["ship", "SHIP IT", "Together", 4]])
 	await choice(["ship"])
@@ -1198,8 +1310,8 @@ func finish() -> void:
 	cinema(false)
 	carry = 0
 	dress("end")
-	await card("SHIPPED", "Five incidents closed", "Turns taken, retries included: %d\nWrong calls: %d\nHit points lost: none. There weren’t any." % [stats.turns,
-		stats.mistakes], [["on", "Continue"]], Hud.GREEN)
+	await card("SHIPPED", "Five incidents closed", "Turns taken, retries included: %d\nWrong calls: %d\nAt the controls: %s of %s\nHit points lost: none. There weren’t any." % [stats.turns,
+		stats.mistakes, _mmss(stats.play), _mmss(stats.total)], [["on", "Continue"]], Hud.GREEN)
 
 # ---------------------------------------------------------------- beat 7: the label
 

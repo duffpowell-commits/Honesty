@@ -4,13 +4,38 @@ Written by the builder lane so a fresh session can pick up without the chat hist
 only; nothing here is a review verdict. The note the previous session left is on
 `duff/brave-archimedes-tvpjyi` (`c7002f3`); this one replaces it for this branch.
 
+## Checkpoint 2026-12-10 21:40 UTC: fix round 1
+
+Read this section first; the 19:00 section below is the build it starts from.
+
+- **Pushed at 20:18 UTC on Duff's yes:** this branch at `6e7671c` (draft PR #5, not merged) and
+  `review/slop-wars-episode-6e7671c` @ `3ad421b`, which holds both frozen ZIPs, their sizes and
+  SHA-256 (`review-build/README.md` there). Logged on the Nexus board at 20:21 UTC.
+- **Vig, board 20:40 UTC:** source and manifest verified; scope check PARTIAL; no independent play
+  yet (no rendered access); the three mob models need a reviewer other than Vig.
+- **Fix round 1, relayed from Duff at 21:14 UTC, code only:** (1) the coach gives away answers;
+  (2) the finale can't be lost and ignores earlier choices; (3) play may come in under 15 minutes.
+  Art gaps (five-head Hydra, False Green and Scope Creep stand-ins, unrigged mobs) are out of
+  scope for this round.
+- **What this round changed** (commits after `6e7671c` on this branch; `README.md` has the detail):
+  the coach has three steps (how things stand; after one wrong call a pointer; after two the
+  answer), tutorial excepted; the release is eight calls, can slip and be retried, and its spare
+  calls, marked answers and lines follow the morning's record; a play clock (whole run, and time
+  at the controls) is saved and shown on the SHIPPED card. New touch run `slip`; the default check
+  list is thirteen runs.
+- **Play length is still not timed by a person.** The release adds eight decisions and the clock
+  makes any play measurable; whether a first play lands in 15 to 18 minutes at the controls is
+  for a human play to say. Do not report it as met.
+- Same rules as before: ask Duff before any push or board post; no merge, release or jam
+  submission; `6e7671c`, `7012161`, `b7ddb74`, `0b697c5`, `54f40c4` stay untouched.
+
 ## Checkpoint 2026-12-10 19:00 UTC
 
 ### Where things are
 
 | What | Where | State |
 |---|---|---|
-| This lane | `duff/funny-bohr-6bnit9` | five incidents, built on `b7ddb74`. Local until Duff says push |
+| This lane | `duff/funny-bohr-6bnit9` | five incidents, built on `b7ddb74`. Pushed at `6e7671c` (see above); later commits are local until Duff says push |
 | Frozen three-incident candidate | `review/slop-wars-episode-b7ddb74` @ `78c1a3f` | untouched. ZIP 17,855,797 bytes, SHA-256 `d19a9c7083e55be60b77c813a4736109d80be1e7a139ffea57b4032c05466c0c` (re-hashed here, exact) |
 | Fallback 1 | `review/slop-wars-freeverify-0b697c5` @ `d100011` | untouched |
 | Fallback 2 | `review/slop-wars-round2-54f40c4` @ `30dfb8c` | untouched |
