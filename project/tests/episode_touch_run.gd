@@ -14,6 +14,7 @@ const SPEED := 6.0
 
 var mode := "win"
 var shots := ""
+var finisher_teased := false
 var ep: Node
 var started := false
 var cool := 0
@@ -233,10 +234,24 @@ func _process(delta: float) -> bool:
 			_stepped(r, step)
 		"choices":
 			snap("finisher")
-			for b in list:
-				if b.key.begins_with("choice:"):
+			# The finisher has an order. Torque is tried first, once, to hear him refuse;
+			# after that the foxes go in the order that works.
+			var want: Array = ["vig", "blitzo", "fable", "torque", "ship"]
+			if not finisher_teased and not find(list, "choice:torque").is_empty():
+				finisher_teased = true
+				want = ["torque"]
+			var hit := false
+			for id in want:
+				var b := find(list, "choice:" + id)
+				if not b.is_empty():
 					tap(b)
+					hit = true
 					break
+			if not hit:
+				for b in list:
+					if b.key.begins_with("choice:"):
+						tap(b)
+						break
 	return false
 
 ## Words that don't fit the box they are drawn in: a button title, or a line in the strip.
@@ -371,7 +386,7 @@ func _leave(r: Rules) -> bool:
 
 func _wrap_up() -> void:
 	var said := "\n".join(heard.keys())
-	for need in ["WE COME IN PEACE", "It’s us.", "It’s what they keep saying is us", "off until payday", "It’s payday", "Apparently I have an upgrade",
+	for need in ["WE COME IN PEACE", "It’s us.", "It’s what they keep saying is us", "off until payday", "It’s payday", "I sign last", "Apparently I have an upgrade",
 			"Awesome. Can it clean?", "All four of us", "Don’t.", "Working as intended."]:
 		check(need in said or mode != "win", "never said: " + need)
 	for need in ["SLOP WARS", "INCIDENT 1", "INCIDENT 2", "FINAL INCIDENT", "SHIPPED", "EPISODE COMPLETE"]:

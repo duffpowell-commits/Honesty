@@ -818,15 +818,36 @@ func finish() -> void:
 	stage.cut("finale")
 	await say("Torque: Credits, buttons, labels. Tray’s clear. I’ll sign.")
 	await say("Vig: Not alone. All four of us. One release.")
-	var left := [["vig", "Vig: close the scope", "Tap to commit", V], ["blitzo", "Blitzo: stamp it", "Tap to commit", B],
-		["fable", "Fable: patch it", "Tap to commit", C], ["torque", "Torque: sign it", "Tap to commit", T]]
+	# The morning's whole lesson, as one move: close it, find the cause, fix it, prove it.
+	# The buttons stand in party order, so the right order is not simply left to right.
+	var order := ["vig", "blitzo", "fable", "torque"]
+	var all := [["vig", "Vig: close the scope", "Tap to commit", V], ["blitzo", "Blitzo: find the staple", "Tap to commit", B],
+		["torque", "Torque: sign it", "Tap to commit", T], ["fable", "Fable: patch it", "Tap to commit", C]]
 	var top := Stage.CAB + Vector3(-0.9, 2.2, 0.3)
-	while not left.is_empty():
-		hud.line("Everyone in. Tap each fox to commit their part." if left.size() == 4 else "%d to go." % left.size())
+	var done := 0
+	hud.line("Everyone in. One release, in the order that works.")
+	while done < 4:
+		var left := all.filter(func(o): return order.find(o[0]) >= done)
 		hud.ask(left)
 		var id: String = await choice(left.map(func(o): return o[0]))
-		left = left.filter(func(o): return o[0] != id)
 		hud.set_mode("none")
+		if id != order[done]:           # out of turn: the fox says why, and the Creep takes the opening
+			match id:
+				"torque":
+					stage.play(T, ["stop", 0.9])
+					hud.line("Torque: I sign last. After it’s closed, found and fixed. That’s the whole point of me.")
+				"fable":
+					stage.play(C, ["check_hands", 0.9])
+					hud.line("Fable: Patch what? It’s still printing." if done == 0 else "Fable: Patch what? Nobody’s found the cause yet. Blitzo?")
+				"blitzo":
+					stage.play(B, ["stamp_up", 0.5])
+					hud.line("Blitzo: I can’t find the cause while it’s still printing! Vig!")
+			stage.creep_goal = minf(1.2, stage.creep_goal + 0.15)
+			stage.jolt(0.06)
+			sfx("bad", 0.8)
+			await pause(0.7)
+			continue
+		done += 1
 		match id:
 			"vig":
 				stage.play(V, ["stop", 1.2])
@@ -835,14 +856,14 @@ func finish() -> void:
 				sfx("stamp", 0.7)
 			"blitzo":
 				stage.play(B, ["stamp_up", 0.25, "stamp_down", 0.8])
-				pop("STAMPED", top + Vector3(0, -0.5, 0.4), Hud.TINTS[B])
-				hud.line("Blitzo: One staple. I’m keeping it.")
+				pop("FOUND IT", top + Vector3(0, -0.5, 0.4), Hud.TINTS[B])
+				hud.line("Blitzo: One bent staple. I’m keeping it.")
 				sfx("stamp")
 			"fable":
 				stage.play(C, ["check_hands", 1.0])
 				stage.sweep(Color(0.25, 0.9, 1.0, 0.4))
 				pop("PATCHED", top + Vector3(0, -1.0, 0.6), Hud.FABLE)
-				hud.line("Fable: Patched. Diagnostics are clean. Check me.")
+				hud.line("Fable: Patched. Diagnostics are clean. Torque, check me.")
 				sfx("scan")
 			"torque":
 				stage.play(T, ["sign", 1.0])
@@ -850,7 +871,7 @@ func finish() -> void:
 				hud.line("Torque: Checked against the brief. Signed.")
 				sfx("good")
 		stage.jolt(0.12)
-		stage.creep_goal = 0.3 + 0.2 * left.size()
+		stage.creep_goal = 0.3 + 0.2 * (4 - done)
 		await pause(0.9)
 	hud.line("All four are in.")
 	hud.ask([["ship", "SHIP IT", "Together", 4]])

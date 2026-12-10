@@ -86,6 +86,7 @@ Engine: Godot 4.7.2, Compatibility renderer, GDScript only.
 - Whether the cast models may be distributed publicly was still an open question in the earlier
   disclosure (`/prior-build-disclosure.md`); this episode does not change that.
 - No independent playtest has passed this episode yet. The builder's runs are not that.
-- The four-fox finisher is four taps in any order; there is no decision in it.
+- The four-fox finisher has one right order (close, find, fix, prove) and a fox who is tapped out
+  of turn says why. It cannot be failed, only fumbled.
 - The turn counts on the SHIPPED card include attempts that were abandoned and retried.
 - Not checked on a real phone, and the sound has not been judged by ear.
