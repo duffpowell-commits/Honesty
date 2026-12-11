@@ -60,6 +60,8 @@ var small := 9999.0
 var phase_at := 0
 var advances := 0
 var misfits := {}      # the smallest thing tapped, in real pixels
+var title_at := -1.0     # simulated seconds when the title card first showed (after the 2.5 s splash)
+var splash_seen := false # the canonical splash mark was on screen before the title
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
@@ -164,6 +166,10 @@ func finish(extra := "") -> void:
 	for c in Episode.TITLES:
 		inside += words_in.get(c, 0)
 	print("words by chapter: %s; inside the incidents: %d" % [str(words_in), inside])
+	if mode != "slip":
+		check(splash_seen, "the studio splash with the exact mark never showed")
+		check(title_at >= Episode.SPLASH_SECONDS - 0.05, "the title came %.2f s in, before the %.1f s splash ended" % [title_at, Episode.SPLASH_SECONDS])
+		print("splash: title card at %.2f s (splash %.1f s)" % [title_at, Episode.SPLASH_SECONDS])
 	check(seen_cards.count("OUT OF TURNS") <= 1, "OUT OF TURNS was shown %d times in one attempt" % seen_cards.count("OUT OF TURNS"))
 	print("EPISODE TOUCH PASS (%s, %dx%d)" % [mode, root.size.x, root.size.y] if fails.is_empty() else "EPISODE TOUCH FAIL: " + "; ".join(fails))
 	quit(0 if fails.is_empty() else 1)
@@ -180,6 +186,12 @@ func _process(delta: float) -> bool:
 		return false
 	if not marks.has(ep.chapter):
 		marks[ep.chapter] = sim
+	if title_at < 0.0 and not splash_seen:
+		var sheet: Control = ep.get_node_or_null("Splash")
+		if sheet != null and sheet.is_visible_in_tree():
+			for t in sheet.find_children("*", "TextureRect", true, false):
+				if t.texture == Episode.Wardrobe.LOGO and t.get_global_rect().size.x >= minf(root.size.x, root.size.y) * 0.4:
+					splash_seen = true
 	var r: Rules = ep.rules
 	var line: String = ep.hud.speaker + ": " + ep.hud.words
 	if not heard.has(line):
@@ -225,6 +237,8 @@ func _process(delta: float) -> bool:
 		var title: String = hud.card.title
 		if seen_cards.is_empty() or seen_cards[-1] != title:
 			seen_cards.append(title)
+			if title == "SLOP WARS" and title_at < 0.0:
+				title_at = sim
 			print("card: %s  (%.0f s)" % [title, sim])
 		snap("card_" + title.to_lower().replace(" ", "_"))
 		return _card(title, list)

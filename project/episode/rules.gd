@@ -499,7 +499,7 @@ func act(fox: int, id: String, target := -1) -> Array:
 		message = {"patty": "Coffee acquired. It tastes like a meeting that ended early.",
 			"green": "Coffee break. The board gives the coffee a green light. Nobody asked it.",
 			"backlog": "Coffee break. A Tick files a ticket about the mug.",
-			"drift": "Coffee break. The Hydra tries the decaf. All three heads regret it.",
+			"drift": "Coffee break. The Hydra tries the decaf. All five heads regret it.",
 			"scope": "Coffee break. The printer tries to expense the mug."}[enc]
 		events.append({"t": "coffee"})
 		_end_turn(events)
@@ -679,7 +679,7 @@ func _drift_act(fox: int, id: String, target: int, events: Array) -> void:
 	match id:
 		"scan":
 			scanned = true
-			message = "Torque: “Three heads, three kinds of wrong. Logo wants the reference. Buttons want rewiring. The green one wants a real bug report.”"
+			message = "Torque: “Five heads. Mine and Draper’s are just ugly. Three are broken. Logo wants the reference. Buttons want rewiring. The green one wants a real bug report.”"
 			events.append({"t": "scan"})
 		"tape":
 			heads[target].tape = TAPE_TURNS + 1   # this turn's end takes the first one
@@ -918,7 +918,7 @@ func win_line() -> String:
 		"patty": return "PROOF ACCEPTED   /   Both cues read. The printer files a formal apology."
 		"green": return "FALSE GREEN CLOSED   /   Two honest reds, fixed and re-run. The other two were telling the truth."
 		"backlog": return "BACKLOG CLEARED   /   Three waves, signed off one at a time."
-		"drift": return "DRIFT CLOSED   /   Three heads signed off against the real reference."
+		"drift": return "DRIFT CLOSED   /   Three wrong heads signed off against the real reference."
 		_: return "SHIPPED"
 
 func lose_line() -> String:

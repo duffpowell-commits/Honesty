@@ -249,6 +249,7 @@ func _cast() -> void:
 		tag.hide()
 		tags.append(tag)
 	fable_kit = Wardrobe.tailor_fable(crew.movers["claude"].fox)
+	_fable_body(crew.movers["claude"].fox)
 	crew.set_mark("act", Vector3(0.95, 0, 0.3), 1.35)
 	crew.set_mark("plate", Vector3(0.85, 0, 0.35), 1.45)
 	crew.set_mark("cab_front", Vector3(2.3, 0, 0.75), 2.3)
@@ -333,8 +334,73 @@ func set_offline(on: bool) -> void:
 	offline_sign.visible = on
 	offline_sign.position = m.global_position + Vector3(0, 2.42, 0)
 
+## Fable is Vig's delivered model (`bosses/Fable-35k-768-mobile.glb`, from the approved v2 Meshy master),
+## rigged here onto the cast's bone names (`bosses/fable_rigged.glb`, made by tools/rig_fable.py: arms
+## dropped from the A-pose, distance weights, unrotated rests). It is not a second actor: every frame it
+## copies Claude's skeleton, so the walk, the acting and the outage freeze all carry over. Claude's
+## own mesh hides while Fable shows.
+const FABLE_GLB := "res://episode/bosses/fable_rigged.glb"
+var fable_body: Node3D
+var fable_skel: Skeleton3D
+var claude_skel: Skeleton3D
+var fable_map: Array = []       # [fable bone, claude bone]
+var fable_hip_k := 1.0
+var claude_patches: Array = []  # the splash-mark shoulder patches on Claude's own arms
+
+func _fable_body(fox: Node3D) -> void:
+	claude_skel = Wardrobe.skeleton_of(fox)
+	fable_body = load(FABLE_GLB).instantiate()
+	fox.add_child(fable_body)
+	fable_skel = fable_body.find_children("*", "Skeleton3D", true, false)[0]
+	for b in fable_skel.get_bone_count():
+		var c := claude_skel.find_bone(fable_skel.get_bone_name(b))
+		if c >= 0:
+			fable_map.append([b, c])
+	var fh := fable_skel.find_bone("hips")
+	var ch := claude_skel.find_bone("hips")
+	var foot := fable_skel.get_bone_global_rest(fable_skel.find_bone("footL")).origin.y
+	var cfoot := claude_skel.get_bone_global_rest(claude_skel.find_bone("footL")).origin.y
+	fable_hip_k = (fable_skel.get_bone_global_rest(fh).origin.y - foot) / maxf(0.01, claude_skel.get_bone_global_rest(ch).origin.y - cfoot)
+	for part in fable_body.find_children("*", "MeshInstance3D", true, false):
+		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	# The third-eye halo and the wrist read-outs move onto Fable's bones; the painted-on chest kit
+	# was for Claude's mesh and stays off (the model has its own jacket and gear).
+	for g in fable_kit.gear.slice(1):
+		var name: String = g.bone_name
+		g.get_parent().remove_child(g)
+		fable_skel.add_child(g)
+		g.bone_name = name
+	# The exact splash mark on Fable's sleeves too (the brand lock: every fox, Fable included).
+	for c in claude_skel.get_children():
+		if c is BoneAttachment3D and c.bone_name in ["armL", "armR"]:
+			claude_patches.append(c)
+	for side in [-1.0, 1.0]:
+		var arm := BoneAttachment3D.new()
+		fable_skel.add_child(arm)
+		arm.bone_name = "armL" if side < 0 else "armR"
+		var backing := Kit.box(arm, Vector3(0.01, 0.1, 0.1), Vector3(side * 0.062, -0.09, 0.0), Color("#0c0c0e"))
+		var mark := Kit.picture(backing, Wardrobe.LOGO, Vector2(0.092, 0.092), Vector3(side * 0.007, 0, 0))
+		mark.rotation.y = side * PI / 2
+	fable_body.hide()
+
+func _step_fable() -> void:
+	if fable_body == null or not fable_body.visible:
+		return
+	for pair in fable_map:
+		fable_skel.set_bone_pose_rotation(pair[0], claude_skel.get_bone_pose_rotation(pair[1]))
+	var fh: int = fable_map[0][0]
+	var ch: int = fable_map[0][1]
+	var lift: Vector3 = claude_skel.get_bone_pose_position(ch) - claude_skel.get_bone_rest(ch).origin
+	fable_skel.set_bone_pose_position(fh, fable_skel.get_bone_rest(fh).origin + lift * fable_hip_k)
+
 func set_fable(on: bool) -> void:
-	Wardrobe.wear(fable_kit, on)
+	Wardrobe.wear(fable_kit, false)
+	for k in fable_kit.gear.size():
+		fable_kit.gear[k].visible = on and k > 0
+	Wardrobe.mesh_of(crew.movers["claude"].fox).visible = not on
+	for p in claude_patches:
+		p.visible = not on
+	fable_body.visible = on
 	tags[Rules.CLAUDE].text = "Fable" if on else "Claude"
 	tags[Rules.CLAUDE].modulate = Color("#3fe6ff") if on else TAG_COLORS[Rules.CLAUDE]
 
@@ -1221,6 +1287,7 @@ func step(delta: float) -> void:
 	crew.step(delta)
 	for a in acts:
 		a.apply(delta)
+	_step_fable()
 	shake = maxf(0.0, shake - delta * 0.9)
 	rattle = maxf(0.0, rattle - delta * 0.6)
 	cabinet.position = CAB + Vector3(sin(clock * 61.0), 0, cos(clock * 57.0)) * 0.03 * rattle

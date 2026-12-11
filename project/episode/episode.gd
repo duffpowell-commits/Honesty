@@ -13,6 +13,7 @@ const Stage = preload("res://episode/stage.gd")
 const Hud = preload("res://episode/hud.gd")
 const Rules = preload("res://episode/rules.gd")
 const Wardrobe = preload("res://episode/wardrobe.gd")
+const Kit = preload("res://episode/kit.gd")
 const OLD_PREFS := "user://office_preferences.cfg"
 const V := Rules.VIG
 const B := Rules.BLITZO
@@ -44,7 +45,9 @@ const SOUNDS := ["tap", "good", "bad", "boom", "stamp", "whoosh", "down", "up", 
 
 signal never                    # nothing emits this: a scene that has been replaced waits on it for good
 
-static var boot := "title"     # "title", or "resume" to go straight back in after a reload
+static var boot := "title"
+static var splashed := false   # the studio splash plays once, when the game opens
+const SPLASH_SECONDS := 2.5     # "title", or "resume" to go straight back in after a reload
 static var save_path := "user://episode_v1.cfg"   # the tests point this at a file of their own
 
 var view := TextureRect.new()     # the stage, drawn at the screen's real pixel size
@@ -185,7 +188,7 @@ func has_run() -> bool:
 func _apply_prefs() -> void:
 	stage.set_reduced(prefs.reduce)
 	hud.prefs = prefs
-	music.volume_db = -16.0 if prefs.sound else -80.0
+	music.volume_db = -12.0 if prefs.sound else -80.0
 	hud.redraw()
 
 func _on_chose(id: String) -> void:
@@ -237,9 +240,12 @@ func _audio() -> void:
 		add_child(p)
 		players.append(p)
 	add_child(music)
-	if ResourceLoader.exists("res://episode/audio/office_loop.ogg"):
-		music.stream = load("res://episode/audio/office_loop.ogg")
-		if music.stream is AudioStreamOggVorbis:
+	# The main theme, "Fox Office After Hours v3" (cleared for the build by Duff, Dec 11). The old
+	# office loop stays in the project as the fallback if the theme file is missing.
+	var song := "res://episode/audio/theme.mp3" if ResourceLoader.exists("res://episode/audio/theme.mp3") else "res://episode/audio/office_loop.ogg"
+	if ResourceLoader.exists(song):
+		music.stream = load(song)
+		if music.stream is AudioStreamOggVorbis or music.stream is AudioStreamMP3:
 			music.stream.loop = true
 		music.play()
 
@@ -329,7 +335,51 @@ func card(title: String, sub: String, body: String, buttons: Array, tone := Hud.
 
 # ---------------------------------------------------------------- the running order
 
+## The studio splash: the exact canonical splash mark (episode/art/splash_logo.png, the owner's
+## original PNG, SHA-256 c08ec5ab...) on black with the wordmark, for 2.5 seconds, once per launch.
+## It takes every tap while it shows, so nothing reaches the title underneath.
+func _splash() -> void:
+	var sheet := Control.new()
+	sheet.name = "Splash"
+	sheet.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	sheet.mouse_filter = Control.MOUSE_FILTER_STOP
+	var black := ColorRect.new()
+	black.color = Color.BLACK
+	black.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	sheet.add_child(black)
+	var box := VBoxContainer.new()
+	box.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	sheet.add_child(box)
+	var side: float = minf(size.x, size.y) * 0.5
+	var mark := TextureRect.new()
+	mark.texture = Wardrobe.LOGO
+	mark.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	mark.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	mark.custom_minimum_size = Vector2(side, side)
+	box.add_child(mark)
+	var words := Label.new()
+	words.text = "3i’d Fox Studios"
+	words.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	words.add_theme_font_override("font", Kit.TITLE_FONT)
+	words.add_theme_font_size_override("font_size", int(side * 0.16))
+	words.add_theme_color_override("font_color", Color("#f2bf73"))
+	box.add_child(words)
+	box.position = (size - box.get_combined_minimum_size()) / 2.0
+	add_child(sheet)
+	sheet.modulate.a = 0.0
+	var fade := create_tween()
+	fade.tween_property(sheet, "modulate:a", 1.0, 0.3)
+	fade.tween_interval(SPLASH_SECONDS - 0.6)
+	fade.tween_property(black, "color:a", 0.0, 0.3)
+	fade.parallel().tween_property(box, "modulate:a", 0.0, 0.3)
+	await get_tree().create_timer(SPLASH_SECONDS).timeout
+	sheet.queue_free()
+
 func _begin() -> void:
+	if boot == "title" and not splashed:
+		splashed = true
+		await _splash()
 	if boot == "title":
 		dress("opening")
 		stage.cut("ending")
@@ -976,7 +1026,7 @@ func belch() -> void:
 		"Vig: No. It’s what they keep saying is us.",
 		"Claude: That is not our logo. We never approved that logo.",
 		"Blitzo: Mine’s green. Why is mine green?",
-		"Vig: Three heads. Ten turns before that thing is our store page. Torque: eyes first.",
+		"Vig: Five heads, three of them broken. Ten turns before that thing is our store page. Torque: eyes first.",
 	])
 	carry = maxi(1, carry) + 1
 	dress("drift")
