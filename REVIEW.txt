@@ -1,0 +1,17 @@
+Slop Wars • T-060 private dialogue review
+Source df4725e968ad2568c92ac4103d10ccdfb116a5e3
+Godot 4.8.stable.official.6b1d9928d, matching web release template.
+
+c067b23284cbb146b0441240069588c7eaa9bfc7312d7f0f1e0d9622caea55dc  48264777  Slop-Wars-T060-df4725e-web.zip
+
+9563a71ccf01e408b2ca37f5a0c9945a49f03c24971c3c7b88bc0c8f047a74a9  2968  index.audio.position.worklet.js
+5b476a9c9ce642c0ee4256436d1bc31d9c38f868aca0f9a8e2a57c18d2dec2a3  7298  index.audio.worklet.js
+a515330ed57c0c42a21e5d0d356dadcd95f271b78c653aabbd6ee3bfd2e93681  5316  index.html
+c430d0e8fbfdbb756b1809ef7b5bb5a3131325ed100bd23c8ff9f353129bbd16  282807  index.js
+2ddda78168bc233f676a6d6b6467a8867bbe81d6f01b7bf45495d1ddb4deb607  38834808  index.pck
+3cb4495c0b98dfbe4b663cbf2b6836473572339beb66d902367893162a70be0e  21443  index.png
+ff9a6dd128625680e56144c68144397c3ae8118f7b4af23ade85e5adee4446e0  32012415  index.wasm
+
+Launch: extract all seven files to one folder. In that folder run python3 -m http.server 8000 --bind 127.0.0.1 and open http://127.0.0.1:8000/index.html in a WebGL 2 browser.
+Use a fresh browser profile or separate localhost port to isolate the review save. The web export runs without threads.
+Private review only. Independent receipt and art/dialogue approval pending.
