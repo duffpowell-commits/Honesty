@@ -1,0 +1,15 @@
+T-062 • Slop Wars private tutorial and dialogue review
+Source a53486b301d85ea37744706ecd6ab9ddea4deada, based on df4725e968ad2568c92ac4103d10ccdfb116a5e3.
+Godot 4.8.stable.official.6b1d9928d and matching Web export templates.
+
+743ea107e1d583ab788b5fbde13bd9b2e4baa6683ad2453401b5e0f8bc2b6680  48260097  Slop-Wars-T062-a53486b-web.zip
+9563a71ccf01e408b2ca37f5a0c9945a49f03c24971c3c7b88bc0c8f047a74a9  2968  index.audio.position.worklet.js
+5b476a9c9ce642c0ee4256436d1bc31d9c38f868aca0f9a8e2a57c18d2dec2a3  7298  index.audio.worklet.js
+0703291d3bb2dd5be2409a2874c1cb79b6bb887525058ef13c3e0c37cedd970d  5316  index.html
+c430d0e8fbfdbb756b1809ef7b5bb5a3131325ed100bd23c8ff9f353129bbd16  282807  index.js
+dbdddaf77a3acf586ec3cf282c4e78177f6918569903606491277eaa5d4d2b0b  38829608  index.pck
+3cb4495c0b98dfbe4b663cbf2b6836473572339beb66d902367893162a70be0e  21443  index.png
+ff9a6dd128625680e56144c68144397c3ae8118f7b4af23ade85e5adee4446e0  32012415  index.wasm
+
+Extract all seven files in one directory. From that directory run python3 -m http.server 8000 --bind 127.0.0.1, then open http://127.0.0.1:8000/index.html in a WebGL 2 browser. Use a fresh local port or browser profile to keep review saves separate.
+Private runtime for the existing restricted reviewer route. Independent receipt, fresh player, device and creative gates pending.
