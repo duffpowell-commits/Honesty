@@ -1,0 +1,17 @@
+ok    rules
+ok    bad save
+ok    touch win 844x390
+ok    touch lose 844x390
+ok    touch lose_green 844x390
+ok    touch lose_drift 844x390
+ok    touch lose_backlog 844x390
+ok    touch lose_scope 844x390
+ok    touch resume 844x390
+ok    touch resume_backlog 844x390
+ok    touch menu 844x390
+ok    touch slip 844x390
+ok    touch win 390x844
+ok    touch lose 390x844
+ok    touch slip 390x844
+EPISODE CHECKS PASS
+ALLDONE

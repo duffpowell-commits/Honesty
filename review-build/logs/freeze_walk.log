@@ -1,0 +1,40 @@
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+PASS  vig baked gait library matches the generator (worst 0.0013811)
+PASS  blitzo baked gait library matches the generator (worst 0.0013811)
+PASS  torque baked gait library matches the generator (worst 0.0013811)
+PASS  claude baked gait library matches the generator (worst 0.0013811)
+PASS  vig keeps GLB Idle/Celebrate, gait library adds only [&"run", &"turn_left", &"turn_right", &"walk"], 8982 triangles
+PASS  blitzo keeps GLB Idle/Celebrate, gait library adds only [&"run", &"turn_left", &"turn_right", &"walk"], 8810 triangles
+PASS  torque keeps GLB Idle/Celebrate, gait library adds only [&"run", &"turn_left", &"turn_right", &"walk"], 9078 triangles
+PASS  claude keeps GLB Idle/Celebrate, gait library adds only [&"run", &"turn_left", &"turn_right", &"walk"], 8878 triangles
+PASS  vig walk: planted paw drift 0.011 m/s (cap 0.04), lowest sole -0.0002 m vs floor
+PASS  vig run: planted paw drift 0.094 m/s (cap 0.12), lowest sole -0.0017 m vs floor
+PASS  vig turn_left: planted paw drift 0.027 m/s (cap 0.04), lowest sole -0.0003 m vs floor
+PASS  vig turn_right: planted paw drift 0.027 m/s (cap 0.04), lowest sole -0.0003 m vs floor
+PASS  blitzo walk: planted paw drift 0.011 m/s (cap 0.04), lowest sole -0.0002 m vs floor
+PASS  blitzo run: planted paw drift 0.094 m/s (cap 0.12), lowest sole -0.0017 m vs floor
+PASS  blitzo turn_left: planted paw drift 0.027 m/s (cap 0.04), lowest sole -0.0003 m vs floor
+PASS  blitzo turn_right: planted paw drift 0.027 m/s (cap 0.04), lowest sole -0.0003 m vs floor
+PASS  torque walk: planted paw drift 0.011 m/s (cap 0.04), lowest sole -0.0002 m vs floor
+PASS  torque run: planted paw drift 0.094 m/s (cap 0.12), lowest sole -0.0017 m vs floor
+PASS  torque turn_left: planted paw drift 0.027 m/s (cap 0.04), lowest sole -0.0003 m vs floor
+PASS  torque turn_right: planted paw drift 0.027 m/s (cap 0.04), lowest sole -0.0003 m vs floor
+PASS  claude walk: planted paw drift 0.011 m/s (cap 0.04), lowest sole -0.0002 m vs floor
+PASS  claude run: planted paw drift 0.094 m/s (cap 0.12), lowest sole -0.0017 m vs floor
+PASS  claude turn_left: planted paw drift 0.027 m/s (cap 0.04), lowest sole -0.0003 m vs floor
+PASS  claude turn_right: planted paw drift 0.027 m/s (cap 0.04), lowest sole -0.0003 m vs floor
+PASS   20 fps course: all 4 foxes reached 3 marks in 16.60 s (worst miss 0.001 m, facing off 0.25 deg)
+PASS   20 fps course: lowest sole -0.0002 m vs floor, closest foxes 1.15 m apart, paws never closer than 0.28 m
+PASS   20 fps course: grounded-paw drift p95 0.003 m/s, max 0.147 m/s (starts, stops and steering included)
+PASS   30 fps course: all 4 foxes reached 3 marks in 16.30 s (worst miss 0.005 m, facing off 0.23 deg)
+PASS   30 fps course: lowest sole -0.0002 m vs floor, closest foxes 1.15 m apart, paws never closer than 0.27 m
+PASS   30 fps course: grounded-paw drift p95 0.001 m/s, max 0.147 m/s (starts, stops and steering included)
+PASS   60 fps course: all 4 foxes reached 3 marks in 16.40 s (worst miss 0.010 m, facing off 0.04 deg)
+PASS   60 fps course: lowest sole -0.0002 m vs floor, closest foxes 1.15 m apart, paws never closer than 0.27 m
+PASS   60 fps course: grounded-paw drift p95 0.001 m/s, max 0.090 m/s (starts, stops and steering included)
+PASS  144 fps course: all 4 foxes reached 3 marks in 16.29 s (worst miss 0.013 m, facing off 0.04 deg)
+PASS  144 fps course: lowest sole -0.0001 m vs floor, closest foxes 1.15 m apart, paws never closer than 0.27 m
+PASS  144 fps course: grounded-paw drift p95 0.001 m/s, max 0.115 m/s (starts, stops and steering included)
+PASS  same course at 20/30/60/144 fps: finish time within 0.20 s, end spots within 0.011 m
+FOX WALK PASS

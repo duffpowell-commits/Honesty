@@ -1,0 +1,30 @@
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+PASS  crew cue go/emote/wait/path/face: Torque ends on its last mark facing the given way (24.03 s, 0.005 m off)
+PASS  crew states seen: turn, settle, idle, walk, emote (waited 0.53 s)
+PASS  stop mid-walk: Vig stands where it was (z 0.48 m), not on the mark
+PASS  home after a stop: Vig back on its spot facing front
+PASS  hurry cue: Vig runs the 4 m leg, stops on the mark, walks again after
+PASS  held mark: Claude sent to Vig's spot sends Vig home, waits, then takes it (10.9 s)
+PASS  held mark: the two never come closer than 0.74 m (centres)
+PASS  reduced motion: the cue lands at once, standing, no emote
+PASS  desk: the fox floor sits in the desk column and the crew entered on first look
+PASS  walk-on: all four reach their spots facing front (7.4 s)
+PASS  shift: each job sends its fox to the work mark, coffee sends all back ([true, true, true, true, true, true])
+PASS  shift: Torque celebrates on the mark when both cues pass
+PASS  finale: shipped, and the floor steps aside for the SHIPPED report
+PASS  no clipping: foxes' centres never closer than 0.98 m, joints never closer than 0.16 m
+PASS  paws in play: lowest sole -0.0002 m, grounded drift p95 0.002 m/s, max 0.147 m/s
+PASS  chapter flow: 14 presses give identical turns, focus, words and save with or without the fox floor
+PASS  reload mid-walk: shift restored (turn 1, brief written), crew standing on its spots
+PASS  after reload: the next job still walks Blitzo to the mark (4.5 s)
+PASS  reload after a finished walk: shift at turn 2 with the sheen made, crew still
+PASS  slow frames 0.10 s: every job settles (longest 11.2 s on the clock) and all four stand on their spots
+PASS  slow frames 0.25 s: every job settles (longest 11.2 s on the clock) and all four stand on their spots
+PASS  slow frames 0.50 s: every job settles (longest 11.5 s on the clock) and all four stand on their spots
+PASS  slow frames 1.00 s: every job settles (longest 23.0 s on the clock) and all four stand on their spots
+PASS  verify: locked with nothing new to sign for (no Focus spent, label fits), opens after a cue; the no-brief lesson stays
+PASS  verify without a brief: says 'Verified against what?', reads Free, spends no Focus or turn (fresh: true, after the sync turn: true)
+PASS  watchdog: a cue still running after 30.0 s lands where it ends (settled at 30.0 s)
+PASS  cost: four foxes 0.065 ms a frame while moving, 0.064 ms standing (desk redraws standing foxes at 15 fps)
+FOX CREW PASS

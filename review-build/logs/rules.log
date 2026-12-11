@@ -1,0 +1,112 @@
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+PASS  patty: nothing but the scan is open before Torque scans
+PASS  patty: the scan is free (no Context, no turn) and names who fixes what
+PASS  patty: the prototype's economy holds (turn, Context): [[1, 3], [2, 1], [3, 0], [4, 2], [5, 1]], won on turn 5 of 7
+PASS  patty: Verify before the brief is the free lesson (no Context, no turn)
+PASS  patty: glinting the cooked patty costs the turn and the Context, adds chaos, makes no cue
+PASS  patty: a made cue reads Done; Torque has something to sign
+PASS  patty: Torque signs only what is made, and waits when there is nothing new
+PASS  patty: wrong choices all the way run out the turns: game over on turn 8
+PASS  patty: nothing acts after the deadline
+PASS  patty: fastest possible win is 5 turns (found 5)
+PASS  green: it starts looking finished: four green lights, and it is not won
+PASS  green: no evidence on the buttons before Torque reads it
+PASS  green: reading the evidence is free (no Context, no turn) and covers all four lights
+PASS  green: the buttons show evidence, not the answer (["0 checks ran", <null>])
+PASS  green: nothing to fix or re-run until a pass has been shown to fail
+PASS  green: Blitzo can stamp the green board for no Context
+PASS  green: stamping a green board passes nothing: a turn gone, chaos, and Torque says why
+PASS  green: breaking a pass that had real evidence is a wrong call
+PASS  green: breaking a pass that ran no checks turns it an honest red
+PASS  green: a red light is off the break menu and on the fix menus
+PASS  green: the bug report says what the red one needs (["Bug: never wired up", <null>])
+PASS  green: the wrong fox on a red light fixes nothing
+PASS  green: the right fox fixes it; fixed is not proven
+PASS  green: Torque's re-run proves one; one fake pass is still up there
+PASS  green: break two, fix two, coffee, re-run wins on turn 6 of 9 with no wrong calls
+PASS  green: fastest possible win is 6 turns of 9
+PASS  green: stamping it every turn loses on the deadline
+PASS  drift: Claude freezes on his first assignment: no turn, no Context, nothing rewired, 3 turns offline
+PASS  drift: offline Claude has one closed button that says when he is back
+PASS  drift: a scan costs 1 Context, no turn, and does not tick the outage
+PASS  drift: Verify with nothing fixed is closed and ticks nothing
+PASS  drift: a real turn ticks the outage to 2; the untaped button head mashes QUIT (chaos 1)
+PASS  drift: taped, the button head does not mash
+PASS  drift: after the third real turn Claude is back as Fable
+PASS  drift: payday brings Context with it, so Fable can afford his own sweep (Context 3)
+PASS  drift: Fable rewires the buttons; it is not a win until Torque checks it
+PASS  drift: tape still holds the rewire two turns on
+PASS  drift: all three verified wins (turn 8 of 10)
+PASS  drift: a fix lasts the next turn
+PASS  drift: a fixed head is off the fix menus until it is verified or grows back
+PASS  drift: two turns unverified and the head is back; the wrong fox on it splits it
+PASS  drift: left alone, Claude drops out at the end of turn 3
+PASS  drift: the wrong fox costs the turn and the Context and splits the head
+PASS  drift: fastest possible win is 5 turns of 10
+PASS  drift: coffee and wrong foxes lose on turn 10
+PASS  backlog: wave one is two Ticket Ticks
+PASS  backlog: Torque won't sign a wave that is still crawling
+PASS  backlog: two or more Ticks file a duplicate at the end of the turn
+PASS  backlog: one at a time doesn't catch up with three (still 3)
+PASS  backlog: a lone Tick has nobody to duplicate with
+PASS  backlog: clearing the wave is not closing it
+PASS  backlog: Torque signs the clear wave; the next arrives and the team gets 2 Context back
+PASS  backlog: a wave does nothing on the turn it arrives
+PASS  backlog: the Leech drinks one Context at the end of every turn
+PASS  backlog: the wrong fox on the Leech is a wrong call
+PASS  backlog: Vig cuts the thread and the drinking stops
+PASS  backlog: the scan costs 1 Context, no turn, and says what each job reaches
+PASS  backlog: Blitzo's root cause clears every Tick at once (2 Context)
+PASS  backlog: the scanner stays on for the waves that follow
+PASS  backlog: wave three is the Brute, a Leech and two Ticks
+PASS  backlog: the Brute drops a mess every turn it stands
+PASS  backlog: Fable's build takes one layer off the Brute
+PASS  backlog: stamping the Brute is a wrong call
+PASS  backlog: Fable's sweep takes the whole pile (2 Context)
+PASS  backlog: no sweep without the upgrade
+PASS  backlog: Ticks stop at 4; past that they spill as chaos
+PASS  backlog: fastest possible win is 12 turns of 16
+PASS  backlog: still winnable without Fable's sweep
+PASS  backlog: coffee and wishful signing lose on the deadline
+PASS  scope: three tickets on the tray, six in the printer
+PASS  scope: shipping early is refused with what is missing; the turn prints a ticket onto a full tray (chaos)
+PASS  scope: scan tags the tray for 1 Context, no turn
+PASS  scope: Blitzo's root cause clears both stapler extras at once (2 Context)
+PASS  scope: parking something that must ship is a mistake and it comes back
+PASS  scope: building an extra wastes the turn; it stays on the tray
+PASS  scope: Fable's sweep builds every must-ship ticket on the tray and tags the rest
+PASS  scope: a freeze stops the printer on its own turn
+PASS  scope: ...and the next
+PASS  scope: then it prints again
+PASS  scope: fastest possible win is 8 turns of 14
+PASS  scope: building everything the printer asks for loses on the deadline
+PASS  scope: tickets printed after the scan arrive tagged (untagged: [])
+PASS  scope: there is nothing left to pay a second scan for
+PASS  drift: the test really let four turns pass (4)
+PASS  drift: a swept fix holds without Verify (state fixed after four turns)
+PASS  drift: ...while a plain rewire still wears off
+PASS  scope: still winnable without Fable's sweep (the team, not the upgrade)
+PASS  cue: nothing on the buttons before a scan
+PASS  cue: after the scan each patty job says whether it is the right patty
+PASS  cue: after the scan each head job names the fox it needs (["Scan: needs Blitzo", false])
+PASS  cue: an untagged ticket says nothing
+PASS  cue: a tagged must-ship ticket is right to build and wrong to park
+PASS  cue: a tagged extra is right to park
+PASS  dead end: a fresh patty incident is not called hopeless
+PASS  dead end: a fresh green incident is not called hopeless
+PASS  dead end: a fresh drift incident is not called hopeless
+PASS  dead end: a fresh backlog incident is not called hopeless
+PASS  dead end: a fresh scope incident is not called hopeless
+PASS  dead end: four patty jobs and three turns is called
+PASS  dead end: four patty jobs and four turns is not
+PASS  dead end: 706 states called hopeless in random play, 0 of them still winnable
+PASS  true costs: 7500 random actions over 600 games each took the Context and turn on the button, and every game ended
+PASS  save: a shift saved mid-outage reloads turn for turn (outage 2, Logo fixed, Context 2, chaos 1)
+PASS  save: reloading twice ticks nothing
+PASS  save: the reloaded shift plays on exactly like the original
+PASS  save: a damaged save is refused, not half-loaded
+PASS  save: a mid-incident save from the three-incident build still loads, turn for turn
+PASS  save: green reloads and plays on exactly like the original
+PASS  save: backlog reloads and plays on exactly like the original
+EPISODE RULES PASS
