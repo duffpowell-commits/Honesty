@@ -499,7 +499,7 @@ func battle(enc: String) -> bool:
 		await card(head[0], head[1], rules.objective(), [["go", "Start"]])
 	show_rules()
 	stage.show_tags(true)
-	hud.line(OPENERS[enc] if not resumed else "Vig: Where were we. Right. " + rules.objective())
+	hud.line(resume_line() if resumed else OPENERS[enc])
 	_speak("Vig:")
 	_save()
 	# A save taken while one of these scenes was playing comes back to the scene, not past it.
@@ -529,6 +529,7 @@ func battle(enc: String) -> bool:
 		var events := rules.act(pick[0], pick[1], pick[2])
 		stats.turns += rules.turns - turn_before
 		stats.mistakes += rules.mistakes - wrong_before
+		hud.hint = "" if rules.over() else coach()
 		_save()
 		await play(events, pick[0])
 	at_controls = false
@@ -616,9 +617,18 @@ func nudge() -> String:
 				return lines[0]
 			return lines[1 if rules.musts_built() == 3 and rules.tray.is_empty() else 2]
 
+func resume_line() -> String:
+	if rules.enc == "patty" and rules.brief:
+		return "Vig: Brief filed. %d of 2 cues made, %d signed." % [rules.made.count(true), rules.verified.count(true)]
+	if rules.enc == "patty":
+		return "Vig: The patties are scanned. The brief is still open." if rules.scanned else "Vig: Two gray patties. We haven’t inspected them yet."
+	return "Vig: Where were we. Right. " + rules.objective()
+
 func coach() -> String:
 	if rules.context == 0:
-		return "Out of Context. Coffee gives two back, and costs the turn."
+		if rules.enc == "patty" and rules.brief and rules.made != rules.verified:
+			return "Verify needs 1 Context. Coffee gives 2 for 1 turn."
+		return "Coffee now: gain 2 Context for 1 turn."
 	if rules.enc != "patty" and rules.mistakes == 0:
 		return nudge()
 	if rules.enc != "patty" and rules.mistakes == 1:
@@ -629,9 +639,13 @@ func coach() -> String:
 				return "Tap TORQUE, then Scan. Looking is free."
 			if not rules.brief:
 				return "Tap VIG for the brief. Torque can’t verify against nothing."
-			if not rules.made[0] or not rules.made[1]:
-				return "Blitzo glints RAW. Claude sears COOKED. The wrong patty makes a mess."
-			return "Tap TORQUE, then Verify both proofs."
+			if not rules.made[0] and not rules.made[1]:
+				return "Brief filed. Blitzo glints RAW. Claude sears COOKED."
+			if not rules.made[0]:
+				return "COOKED is marked. Give RAW a glint with Blitzo."
+			if not rules.made[1]:
+				return "RAW is marked. Give COOKED sear marks with Claude."
+			return "Tap TORQUE to verify the remaining proof." if rules.verified.has(true) else "Tap TORQUE, then Verify both proofs."
 		"green":
 			if not rules.scanned:
 				return "Tap TORQUE, then Read the evidence. Looking is free."
@@ -1118,9 +1132,8 @@ func pileup() -> void:
 			stage.everyone("recoil", "worried")
 			stage.shot("threat", 1.0),
 		1.5,
-		"Blitzo: Maybe we should've had lunch instead.",
-		"Torque: Look. Every time we leave one of the little ones alone, there's another one. And there's something larger behind them.",
-		"Vig: All right. Same drill as the cabinet. One problem at a time, and then we eat.",
+		"Blitzo: Can I eat while you check?",
+		"Torque: I was going to ask you to hold this.",
 	])
 	carry = maxi(1, carry) + 1
 	dress("backlog")
@@ -1145,7 +1158,7 @@ func creep_rises() -> void:
 			stage.shot("cabinet", 0.7),
 		0.7,
 		"Blitzo: It says 'multiplayer stapler.' How would you even—",
-		"Vig: Don't finish that sentence.",
+		"Printer: Stapler matchmaking.",
 		func():
 			stage.sync_creep(fresh)
 			boom(0.35)
@@ -1154,10 +1167,7 @@ func creep_rises() -> void:
 			stage.everyone("recoil", "worried")
 			stage.shot("threat", 1.0),
 		1.4,
-		"Torque: There are three things here that actually have to ship. Everything else can sit in the tray.",
-		"Fable: I'll do the fixes if you two keep the printer from making more.",
-		"Blitzo: Gladly. I've had about enough of that machine.",
-		"Vig: Right. Nobody promises it a sequel.",
+		"Vig: The signed sheet, Fable. This is the copy we needed.",
 	])
 	dress("scope")
 	stage.sync_creep(fresh)

@@ -498,7 +498,7 @@ func act(fox: int, id: String, target := -1) -> Array:
 		context = mini(MAX_CONTEXT, context + 2)
 		message = {"patty": "Coffee acquired. It tastes like a meeting that ended early.",
 			"green": "Coffee break. The board gives the coffee a green light. Nobody asked it.",
-			"backlog": "Coffee break. A Tick files a ticket about the mug.",
+			"backlog": "Coffee break. A Tick files a ticket about the mug." if count("tick") > 0 else "Coffee break. For once the mug has no paperwork.",
 			"drift": "Coffee break. The Hydra tries the decaf. All five heads regret it.",
 			"scope": "Coffee break. The printer tries to expense the mug."}[enc]
 		events.append({"t": "coffee"})
@@ -613,11 +613,11 @@ func _backlog_act(fox: int, id: String, target: int, events: Array) -> void:
 	match id:
 		"scan":
 			scanned = true
-			message = "Torque: “Ticks multiply: one at a time won’t catch three. The Leech drinks our Context every turn. The Brute makes a mess every turn it stands. Scanner stays on.”"
+			message = "Torque: “Scanner stays on. Watch what changes at the end of the turn.”"
 			events.append({"t": "scan"})
 		"rootcause":
 			var n := count("tick")
-			message = "Blitzo: “Found the bug! They’re all the same ticket!” One bent staple. %d Tick%s, gone." % [n, "" if n == 1 else "s"]
+			message = "One bent staple. %d Tick%s cleared." % [n, "" if n == 1 else "s"]
 			_work(events, fox, id, -1, true)      # the fox acts, then they go
 			for m in mobs.duplicate():
 				if m.kind == "tick":
@@ -794,7 +794,7 @@ func _scope_act(fox: int, id: String, target: int, events: Array) -> void:
 			if extras.is_empty():
 				message = "Blitzo: “Root cause: there’s no bug here. It’s just work.” He looks let down."
 			else:
-				message = "Blitzo: “Oh, look at the punctures. Same bent prong!” %d extra%s, one staple." % [extras.size(), "" if extras.size() == 1 else "s"]
+				message = "Blitzo parks %d extra%s together." % [extras.size(), "" if extras.size() == 1 else "s"]
 			_work(events, fox, id, -1, not extras.is_empty())
 		"ship":
 			var missing: Array = []

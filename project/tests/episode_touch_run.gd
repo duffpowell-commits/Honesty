@@ -206,6 +206,12 @@ func _process(delta: float) -> bool:
 		outage_turns = r.turns - outage_from
 	if OS.has_environment("TOUCH_DEBUG") and frames % 150 == 0:
 		print("[%d] %s mode=%s waiting=%s skipping=%s words=%s taps=%d" % [frames, ep.chapter, ep.hud.mode, ep.hud.waiting, ep.skipping, ep.hud.words.left(40), taps])
+	if ep.at_controls and r.enc == "patty" and r.brief and not r.over():
+		check("Tap VIG for the brief" not in ep.hud.hint, "completed brief still requested during playback")
+		if ep.hud.mode == "foxes" and r.made != r.verified and r.context == 0:
+			for item in ep.hud.buttons():
+				if item.key == "fox2":
+					check(item.disabled and item.sub == "Verify needs" and item.cue == ["1 Context", null], "the Verify resource blocker is hidden")
 	_fit_check()
 	if not dbl_again.is_empty():
 		# The game drops a second tap for HOLD_MS of real time. On a slow machine this frame can come
@@ -617,7 +623,7 @@ func _wrap_up() -> void:
 	var said := "\n".join(heard.keys())
 	for need in ["WE COME IN PEACE", "Oh. That's us.", "the logo we threw out", "He's offline. Budget ran out.", "Give me three turns.",
 			"I sign last", "Might've upgraded him a little.", "help with the cleaning?", "Let's finish it together.", "Don't touch it.", "Working as intended.",
-			"That was quick.", "make me want a second look", "We had meetings.", "three things here that actually have to ship",
+			"That was quick.", "make me want a second look", "We had meetings.", "This is the copy we needed.",
 			"It says all four passed, though.", "I can't tell either. Give me a second to scan them."]:
 		check(need in said or mode != "win", "never said: " + need)
 	var cards := ["SLOP WARS", "INCIDENT 1", "ALL CHECKS PASSED", "INCIDENT 2", "INCIDENT 3", "INCIDENT 4", "FINAL INCIDENT", "SHIPPED", "EPISODE COMPLETE"]

@@ -270,7 +270,7 @@ func _brief(r: Rect2) -> float:
 	if rules.turns == 0 and not rules.scanned:
 		lines.append([rules.objective(), CREAM, 12])
 	if rules.enc == "patty" and rules.turns < 2:
-		lines.append(["Scheduled sync after turn 2: -1 Context", DIM, 11])
+		lines.append(["Turn 2 sync takes 1 extra Context. Budget a Coffee.", DIM, 11])
 	if rules.enc == "green":
 		var left: int = rules.fakes_left()
 		lines.append(["Evidence read: %s · %d red · %d fixed, unproven%s" % ["yes" if rules.scanned else "no", rules.checks_in("red"),
@@ -279,7 +279,15 @@ func _brief(r: Rect2) -> float:
 		lines.append(["Wave %d of %d · %d Tick%s · %d Leech · %d Brute" % [rules.wave + 1, Rules.WAVES.size(), rules.count("tick"),
 			"" if rules.count("tick") == 1 else "s", rules.count("leech"), rules.count("brute")], GREEN, 11])
 		if rules.scanned:
-			lines.append(["Scan: 2+ Ticks duplicate · Leech -1 Context a turn · Brute +1 mess a turn", GREEN, 11])
+			var effects: PackedStringArray = []
+			if rules.count("tick") > 0:
+				effects.append("2+ Ticks duplicate")
+			if rules.count("leech") > 0:
+				effects.append("Leech: -1 Context per turn")
+			if rules.count("brute") > 0:
+				effects.append("Brute: +1 mess per turn")
+			if not effects.is_empty():
+				lines.append(["Scan: " + " · ".join(effects), GREEN, 11])
 	if rules.enc == "drift" and rules.scanned:
 		lines.append(["Scan: Logo needs Vig · Buttons need %s · Green needs Blitzo" % rules.claude_name(), GREEN, 11])
 	if rules.enc == "scope":
@@ -317,7 +325,7 @@ func _face() -> Font:
 
 func _talk_height(w: float) -> float:
 	var n := _lines(words, w - 28 * k, _talk_px(), _face())
-	return n * _px(_talk_px()) * 1.4 + (32 if speaker != "" else 18) * k
+	return n * _px(_talk_px()) * 1.4 + (32 if speaker != "" else 18) * k + (_px(18) if waiting else 0.0)
 
 func _talk(r: Rect2) -> void:
 	var who := _who()
@@ -328,9 +336,9 @@ func _talk(r: Rect2) -> void:
 	if speaker != "":
 		_text(speaker.to_upper(), Rect2(r.position + Vector2(14 * k, 5 * k), Vector2(r.size.x, 16 * k)), 11, tint, Kit.MONO_FONT)
 		y = 21 * k
-	_text(words, Rect2(r.position + Vector2(14 * k, y), Vector2(r.size.x - 28 * k, r.size.y - y - 4 * k)), _talk_px(), CREAM, _face())
+	_text(words, Rect2(r.position + Vector2(14 * k, y), Vector2(r.size.x - 28 * k, r.size.y - y - 4 * k - (_px(18) if waiting else 0.0))), _talk_px(), CREAM, _face())
 	if waiting:
-		_text("tap »", Rect2(r.position + Vector2(r.size.x - 60 * k, r.size.y - 18 * k), Vector2(52 * k, 14 * k)), 10, GOLD,
+		_text("Tap dialogue to continue", Rect2(r.position + Vector2(12 * k, r.size.y - _px(20)), Vector2(r.size.x - 24 * k, _px(18))), 12, GOLD,
 			Kit.MONO_FONT, HORIZONTAL_ALIGNMENT_RIGHT)
 
 ## What the bar holds right now: [title, sub, tint, enabled, callback, key].
@@ -347,11 +355,21 @@ func _bar_items() -> Array:
 				var sub := "%d move%s" % [live, "" if live == 1 else "s"]
 				if live == 0 and not acts.is_empty():
 					sub = acts[0].note
+				var cue := []
+				if fox == Rules.TORQUE:
+					for a in acts:
+						if a.id == "scan" and (a.enabled or a.note.begins_with("Need ")):
+							var verb := "Read" if rules.enc == "green" else "Scan"
+							sub = "%s: %s" % [verb, "free" if a.cost == 0 else "%d Context" % a.cost]
+							cue = ["1 turn" if a.turn else "No turn", null]
+						if a.id == "verify" and not a.enabled and a.note.begins_with("Need "):
+							sub = "Verify needs"
+							cue = ["%d Context" % a.cost, null]
 				if fox == Rules.COFFEE:
 					sub = ("+%d Context · 1 turn" % acts[0].gain) if live > 0 else acts[0].note
 				elif fox == Rules.CLAUDE and rules.offline():
 					sub = "Offline · payday in %d" % rules.outage
-				out.append([title, sub, fox, live > 0, _open.bind(fox), "fox%d" % fox, []])
+				out.append([title, sub, fox, live > 0, _open.bind(fox), "fox%d" % fox, cue])
 		"actions":
 			for a in rules.actions(open_fox):
 				var cost := "Free" if a.cost == 0 else "%d Context" % a.cost
