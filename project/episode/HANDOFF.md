@@ -4,6 +4,43 @@ Written by the builder lane so a fresh session can pick up without the chat hist
 only; nothing here is a review verdict. The note the previous session left is on
 `duff/brave-archimedes-tvpjyi` (`c7002f3`); this one replaces it for this branch.
 
+## Godot 4.8 lane, 2026-12-11 (branch `claude/project-thread-crna44`, local until Duff says push)
+
+Read this first if you are on the 4.8 lane. Built from `4cd35cb` as an isolated experiment; the
+4.7.2 candidates (`4cd35cb`, `6e7671c`, `7012161`, `b7ddb74`, `0b697c5`, `54f40c4`), their review
+branches, PR #5 and the Nexus board are untouched.
+
+- **Engine:** official 4.8-stable (`4.8.stable.official.6b1d9928d`), Linux editor and export
+  templates from the godotengine GitHub release, both checked against its SHA512-SUMS.txt.
+  `config/features` says 4.8; re-import only added new default keys to the `.import` files.
+  The 4.8 upgrade page lists nothing this project uses. Compatibility renderer, unchanged.
+- **Art delivered by Duff/Vig on Dec 11 (Drive, sizes match), in `episode/bosses/`, as delivered:**
+  `Drift-Five.glb` (five-head Hydra, 109,897 tris, SHA-256 7245474898b6...), `False-Green.glb`
+  (from False-Green-private.zip 1,797,967 B, its SHA256SUMS all OK; 25,848 tris),
+  `Scope-Creep-70k-768-mobile.glb` (70,000 tris, 5c0826e114d6...), `Fable-35k-768-mobile.glb`
+  (35,000 tris, 12f44b30ef57...). Music `audio/theme.mp3` = Fox-Office-After-Hours-v3.mp3
+  (802,169 B, bf23a7ec26ec...), cleared by Duff in the task thread, Dec 11 01:32 UTC.
+- **What uses them:** the Hydra is the five-head model; the rules' three heads ride on Vig's,
+  Claude's and Blitzo's heads (Torque's and Draper's sway). No rule changed. False Green stands
+  by the build board (wink clip looped, flinch on a red, slump when both fakes are proven). The
+  Scope Creep model rises in front of the cabinet as the tray fills; cards and paper arms stay.
+- **Fable rig:** `bosses/fable_rigged.glb`, made by `tools/rig/rig_fable.py` (bpy 5.3.1): arms
+  dropped 20 degrees from the A-pose by a temporary arm rig, then distance-based weights (bone heat
+  does not solve on this Meshy mesh) onto the cast's bone names with unrotated rests. In game it
+  copies Claude's skeleton every frame, so walk, acting and the outage freeze carry over; Claude's
+  mesh hides while it shows. Renders of the acting poses: `bosses/renders/`. Not a hand rig: no
+  face bones are weighted, feet can slide a little (its legs are longer than the cast's), and its
+  realistic proportions stand next to the cast's chibi ones. An art call for Duff/Vig.
+- **Splash:** 2.5 s, exact `art/splash_logo.png` (SHA-256 c08ec5ab..., the canonical file) on
+  black with the wordmark "3i’d Fox Studios" (the Creative Lock's wordmark), once per launch.
+- **Checks:** `tools/episode_checks.sh` (13 touch runs + rules + bad save) and the fox walk/crew
+  tests pass on 4.8; `tools/perf_stage.gd` gives visible triangles per set-up (worst 166,786 in
+  Scope Creep, of 300,000). Frame times from it are a software renderer, not a phone.
+- **Not done here:** an APK (no signing route without making a key, which the rules forbid);
+  person-timed play length; phone performance; independent review; the exact rejected Fable v1
+  emblem screenshot for the Hydra (the drawn `art/drift_emblem.png` is still used).
+
+
 ## Checkpoint 2026-12-10 21:40 UTC: fix round 1
 
 Read this section first; the 19:00 section below is the build it starts from.

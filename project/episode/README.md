@@ -161,7 +161,7 @@ What is known to be short of the brief here:
   Ticks, the Leech and the Brute on screen they add about 105,000 triangles; that has not been
   measured on a phone. They add about 10 MB to the download (28 MB zipped in all, from 18). The same commit without the three
   files (`7012161`) falls back to code-built stand-ins.
-- **The Hydra has three heads**, not the five the creative lock asks for, and the build board is
+- (4.7.2 lane note; the 4.8 lane has the five-head model, see HANDOFF.md) **The Hydra has three heads**, not the five the creative lock asks for, and the build board is
   code-built: the five-head Hydra and the False Green art were not reachable from the build session.
 - **Backlog Wave rules are the builder's reading** of "escalating, using existing enemies, choices
   and multi-target moves": the jobs are the existing ones (park, stamp, build, root cause, sweep,
