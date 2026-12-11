@@ -257,7 +257,7 @@ func _process(delta: float) -> bool:
 				snap("boom")
 		if ep.chapter == "belch" and ep.stage.hydra.visible:
 			snap("hydra_scene")
-		if ep.chapter == "greenlight" and ep.stage.board.visible and ep.hud.words.begins_with("ALL CHECKS"):
+		if ep.chapter == "greenlight" and ep.stage.board.visible and ep.hud.words.begins_with("That was quick."):
 			snap("greenlight_scene")
 		if ep.chapter == "pileup" and not ep.stage.mob_nodes.is_empty() and ep.hud.speaker == "Blitzo":
 			snap("pileup_scene")
@@ -569,6 +569,9 @@ func _card(title: String, list: Array) -> bool:
 			mess_before = ep.carry
 		"INCIDENT 1", "INCIDENT 2", "INCIDENT 3", "INCIDENT 4", "FINAL INCIDENT":
 			if title == "INCIDENT 2" and mess_before >= 0:
+				var exchange := "\n".join(heard.keys())
+				for reply in ["I swear that was green when I stamped it.", "The patties had labels, too."]:
+					check((reply in exchange) == shipped, "Ship-only dialogue on the wrong path: " + reply)
 				check(ep.carry == mess_before + int(shipped), "shipping on a green board cost %d chaos, asking Torque should cost none and shipping one" % (ep.carry - mess_before))
 				mess_before = -1
 			if lose_enc != "" and phase == 1:
@@ -612,10 +615,10 @@ func _leave(r: Rules) -> bool:
 
 func _wrap_up() -> void:
 	var said := "\n".join(heard.keys())
-	for need in ["WE COME IN PEACE", "It’s us.", "It’s what they keep saying is us", "off until payday", "It’s payday", "I sign last", "Apparently I have an upgrade",
-			"Awesome. Can it clean?", "All four of us", "Don’t.", "Working as intended.",
-			"ALL CHECKS PASSED. 0.0 seconds.", "Nothing passes in zero seconds", "They’re tickets. With legs.", "It has printed a roadmap.",
-			"Technically, it passed.", "So would a rock."]:
+	for need in ["WE COME IN PEACE", "Oh. That's us.", "the logo we threw out", "He's offline. Budget ran out.", "Give me three turns.",
+			"I sign last", "Might've upgraded him a little.", "help with the cleaning?", "Let's finish it together.", "Don't touch it.", "Working as intended.",
+			"That was quick.", "make me want a second look", "We had meetings.", "three things here that actually have to ship",
+			"It says all four passed, though.", "I can't tell either. Give me a second to scan them."]:
 		check(need in said or mode != "win", "never said: " + need)
 	var cards := ["SLOP WARS", "INCIDENT 1", "ALL CHECKS PASSED", "INCIDENT 2", "INCIDENT 3", "INCIDENT 4", "FINAL INCIDENT", "SHIPPED", "EPISODE COMPLETE"]
 	for need in cards:
@@ -672,7 +675,7 @@ func _wrap_slip() -> void:
 	check(finisher_teased, "the retried release was never tested with a single wrong call")
 	check(calls_made.size() == 4, "the release asked %d questions, not one for each fox" % calls_made.size())
 	check(ep.stats.mistakes == 6 + slip_taps + 1, "%d wrong calls on the books; the morning had 6, the release %d and the retry 1" % [ep.stats.mistakes, slip_taps])
-	for need in ["one wrong call", "For real this time", "longer than zero seconds", "All four of us", "I sign last", "Working as intended."]:
+	for need in ["one wrong call", "For real this time", "longer than zero seconds", "Let's finish it together.", "I sign last", "Working as intended."]:
 		check(need in said, "never said: " + need)
 	check(ep.stage.qa_label.visible, "the QA label isn’t on the cabinet at the end")
 	check(ep.stage.chaos_shown == 0, "the mess wasn’t cleaned up")

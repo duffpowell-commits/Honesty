@@ -891,19 +891,19 @@ func opening() -> void:
 	await scene([0.8,
 		"Vig: Quiet morning. Nobody touch anything.",
 		"Blitzo: No bugs since nine. I feel unwell.",
-		"Claude: I touched one thing. The printer driver. It was one line.",
-		"Vig: Claude.",
-		"Claude: It passed.",
+		"Claude: Well, I fixed the printer driver. You know how it kept spitting out blank pages? That was one line.",
 		func():
 			stage.shot("cabinet", 0.9)
 			stage.rattle_cabinet(0.35)
 			sfx("print")
 			stage.watch(Stage.CAB + Vector3(0, 1.3, 0)),
 		0.9,
-		"The printer wakes up. It prints one page.",
+		"Vig: Claude, tell me that noise came from the coffee machine.",
+		"Claude: I would love to tell you that.",
+		"Torque: Did you actually test the fix?",
+		"Claude: It passed. Technically, we're testing the rest of it now.",
 		"Printer: WE COME IN PEACE. (PROBABLY.)",
-		"Torque: “Probably” is doing a lot of work in that sentence.",
-		"Claude: I can draft a reply. Eleven pages. There’s an appendix.",
+		"Torque: They put 'probably' in writing. I'd leave it alone.",
 		func():
 			stage.shot("cabinet_low", 0.6)
 			stage.rattle_cabinet(1.0)
@@ -928,11 +928,8 @@ func opening() -> void:
 			sfx("stamp", 0.6),
 		1.8,
 		func(): stage.shot("plate", 0.8),
-		"Two gray patties land on a plate. They are exactly the same gray.",
-		"Torque: One is labelled RAW. One is labelled COOKED. It’s the same patty twice.",
-		"Blitzo: Which one do I eat?",
-		"Torque: That’s the incident.",
-		"Vig: Then we do it properly. Evidence. Brief. Work. Proof.",
+		"Blitzo: I'm gonna need a bigger stamp. Which one's lunch?",
+		"Torque: I can't tell either. Give me a second to scan them.",
 	])
 	carry = 1
 	dress("patty")
@@ -944,8 +941,7 @@ func greenlight() -> void:
 	cinema(true)
 	stage.shot("party", 0.8)
 	await scene([
-		"Blitzo: Proof accepted. So… lunch?",
-		"Claude: One second. I told the build board to re-run everything. To be safe.",
+		"Claude: There. We can finally eat.",
 		func():
 			stage.show_table(false)
 			stage.sync_board(["green", "green", "green", "green"], false)
@@ -956,9 +952,10 @@ func greenlight() -> void:
 		func():
 			sfx("good", 1.6)
 			boom(0.15, Color(0.4, 1.0, 0.6)),
-		"Build board: ALL CHECKS PASSED. 0.0 seconds.",
+		"Blitzo: That was quick. I haven't even opened the ketchup.",
 		func(): stage.play(B, ["stamp_up", 1.6]),
-		"Blitzo: Green means go. I have a stamp for exactly this.",
+		"Torque: Quick enough to make me want a second look.",
+		"Claude: It says all four passed, though.",
 	])
 	# The episode's question, put to the player before anyone has explained it.
 	cinema(false)
@@ -981,13 +978,10 @@ func greenlight() -> void:
 				hud.toast("CHAOS +1", Hud.GOLD)
 				stage.everyone("recoil", "worried"),
 			0.5,
+			"Blitzo: I swear that was green when I stamped it.",
+			"Claude: The patties had labels, too. All right, let's see what it actually checked.",
 		])
-	await scene([
-		"Claude: Technically, it passed.",
-		"Torque: So would a rock. Nothing passes in zero seconds. Not even lunch.",
-		func(): stage.everyone(""),
-		"Vig: Nobody stamps anything. Torque: find out what that board actually checked.",
-	])
+	stage.everyone("")
 	dress("green")
 	cinema(false)
 
@@ -999,18 +993,18 @@ func belch() -> void:
 	var fresh := Rules.new()
 	fresh.start("drift")
 	await scene([
-		"Torque: Two fake passes, fixed and re-run. The other two were telling the truth.",
-		"Claude: I tidied up. The test that tested nothing, the mirror logo, the SAVE that quit: all filed.",
-		"Vig: Filed where.",
-		"Claude: The rejected-assets drawer. Alphabetically. Under “No”.",
+		"Torque: The fake passes are fixed.",
+		"Torque: The other two were real, so I left those alone.",
+		"Claude: Lovely. I put everything we rejected away, too. We should have room to work now.",
+		"Vig: Where'd you put it?",
+		"Claude: In the drawer marked No.",
 		func():
 			stage.rattle_cabinet(0.6)
 			sfx("creak")
 			stage.watch(Stage.CAB + Vector3(0, 1.0, 0))
 			stage.shot("cabinet", 0.7),
 		0.6,
-		"Vig: Why is the cabinet humming.",
-		"Torque: That drawer is everything we ever turned down. We just fed it three more.",
+		"Claude: That's not normally a filing problem.",
 		func():
 			stage.rattle_cabinet(1.0)
 			burst(true)
@@ -1022,11 +1016,10 @@ func belch() -> void:
 			stage.everyone("recoil", "worried")
 			stage.shot("threat", 1.2),
 		1.9,
-		"Torque: It’s us.",
-		"Vig: No. It’s what they keep saying is us.",
-		"Claude: That is not our logo. We never approved that logo.",
-		"Blitzo: Mine’s green. Why is mine green?",
-		"Vig: Five heads, three of them broken. Ten turns before that thing is our store page. Torque: eyes first.",
+		"Torque: Oh. That's us.",
+		"Blitzo: No, that's the one with my green fur. I specifically said no to green.",
+		"Claude: And that's the logo we threw out. I thought I was getting those files out of our way.",
+		"Vig: You did. They're in our way now. Torque, tell us what's wrong with each one before anybody touches another thing.",
 	])
 	carry = maxi(1, carry) + 1
 	dress("drift")
@@ -1045,13 +1038,12 @@ func outage() -> void:
 	await say(rules.message.split("\n")[-1] if rules.message.contains("\n") else rules.message)
 	stage.gesture(B, "point")
 	await scene([
-		"Blitzo: Claude? …He’s buffering.",
-		"Torque: He’s not buffering. The studio budget just ran out. He’s off until payday.",
-		"Vig picks up the phone. Duff is the human. Duff has the card.",
-		"Vig: Duff. When is payday.",
-		"Duff: Three turns. Nobody panic. …Panic a little.",
-		"Blitzo: Found the bug! It’s money!",
-		"Vig: Three turns, no engineer. Blitzo: tape buys time. Scanning still doesn’t cost a turn.",
+		"Blitzo: Claude? ...Right. Torque, is this him concentrating, or is something wrong?",
+		"Torque: He's offline. Budget ran out.",
+		"Vig: Duff, we've got a slightly bigger problem than the printer.",
+		"Duff: Hang on. Give me three turns.",
+		"Vig: Okay. Lads, we're on our own for a minute.",
+		"Blitzo: You tell me what needs holding together and I'll hold it together.",
 	])
 	stage.cut("battle") if skipping else stage.shot("battle", 0.6)
 	stage.set_offline(true)
@@ -1059,7 +1051,7 @@ func outage() -> void:
 	if not "outage" in stats.seen:
 		stats.seen.append("outage")
 	_save()
-	hud.line("Claude is offline until payday. Three turns. The Hydra has noticed.")
+	hud.line("Claude is offline for three turns. Tape can hold Button Drift. Scan costs 1 Context and no turn.")
 
 # ---------------------------------------------------------------- beat 5: Fable
 
@@ -1067,8 +1059,8 @@ func fable_returns() -> void:
 	cinema(true)
 	stage.close_up(C, 0.6, true)
 	sfx("good", 1.5)
-	await scene([0.5, "Somewhere, a chime. It’s payday.",
-		"Duff: Paid! And I may have ticked the box that said “upgrade”.",
+	await scene([0.5,
+		"Duff: Right. He's back. Might've upgraded him a little.",
 		func():
 			boom(0.3, Color(0.4, 0.95, 1.0))
 			sfx("up")
@@ -1081,12 +1073,9 @@ func fable_returns() -> void:
 			Wardrobe.holo(stage.fable_kit, true)
 			stage.watch(stage.head_point(C)),
 		0.9,
-		"Fable: …and rewire the buttons. Hm.",
-		"Fable: Apparently I have an upgrade.",
-		"Blitzo: Awesome. Can it clean?",
-		"Fable: It can run diagnostics. Two Context, and what I fix stays fixed until Torque gets to it.",
-		"Torque: New jacket. Same rules. I still check his work.",
-		"Fable: Please do.",
+		"Fable: Oh, that's a lot more ... everything. Give me a second. I think I can see where the wrong versions are coming from.",
+		"Torque: Great. I'll keep checking as you go. Same as before?",
+		"Fable: Please. I don't want to make five more of those.",
 	])
 	stage.set_offline(false)
 	stage.set_fable(true)
@@ -1108,9 +1097,8 @@ func pileup() -> void:
 	var fresh := Rules.new()
 	fresh.start("backlog", carry, true)
 	await scene([
-		"Torque: Drift closed. Three for three, against the real reference.",
-		"Fable: Good. What did I miss while I was off?",
-		"Blitzo: Nothing! We said “after lunch” to all of it.",
+		"Fable: What did I miss?",
+		"Blitzo: Well, while you were out we agreed to leave a few things until after lunch.",
 		func():
 			stage.rattle_cabinet(0.5)
 			stage.open_drawer(1, 1.0)
@@ -1118,7 +1106,8 @@ func pileup() -> void:
 			stage.watch(Stage.CAB + Vector3(-0.8, 0.4, 0))
 			stage.shot("cabinet_low", 0.7),
 		0.7,
-		"Vig: Blitzo. How many things did we say “after lunch” to.",
+		"Fable: I was gone three turns.",
+		"Vig: We had meetings.",
 		func():
 			burst(true)
 			boom(0.4)
@@ -1129,10 +1118,9 @@ func pileup() -> void:
 			stage.everyone("recoil", "worried")
 			stage.shot("threat", 1.0),
 		1.5,
-		"Blitzo: …They’re tickets. With legs.",
-		"Fable: I was gone three turns. How is there a backlog?",
-		"Torque: That’s the first of it. The small ones multiply. Something bigger is still in the drawer.",
-		"Vig: Three waves. We clear one, Torque signs it, then the next. Sixteen turns.",
+		"Blitzo: Maybe we should've had lunch instead.",
+		"Torque: Look. Every time we leave one of the little ones alone, there's another one. And there's something larger behind them.",
+		"Vig: All right. Same drill as the cabinet. One problem at a time, and then we eat.",
 	])
 	carry = maxi(1, carry) + 1
 	dress("backlog")
@@ -1147,17 +1135,17 @@ func creep_rises() -> void:
 	var fresh := Rules.new()
 	fresh.start("scope", carry, true)
 	await scene([
-		"Torque: Backlog clear. Three waves, three signatures.",
-		"Vig: Good. Patch notes, then we ship.",
-		"Blitzo: Where did the closed tickets go?",
-		"Fable: I sent them to the printer. For the records.",
+		"Torque: Three waves, three signatures. We're done with that lot.",
+		"Vig: Lovely. Patch notes and we're out.",
+		"Fable: I've sent the closed tickets to the printer for the records. I thought we'd keep a copy this time.",
 		func():
 			stage.rattle_cabinet(0.5)
 			sfx("print")
 			stage.watch(Stage.CAB + Vector3(0, 1.5, 0))
 			stage.shot("cabinet", 0.7),
 		0.7,
-		"The printer has read every one of them. It has printed a roadmap.",
+		"Blitzo: It says 'multiplayer stapler.' How would you even—",
+		"Vig: Don't finish that sentence.",
 		func():
 			stage.sync_creep(fresh)
 			boom(0.35)
@@ -1166,11 +1154,10 @@ func creep_rises() -> void:
 			stage.everyone("recoil", "worried")
 			stage.shot("threat", 1.0),
 		1.4,
-		"Printer: WHILE YOU’RE IN THERE…",
-		"Vig: That’s the Scope Creep. One new ticket every turn.",
-		"Torque: Three of them have to ship. The rest, nobody asked for. I can tag which.",
-		"Fable: I build. Vig parks.",
-		"Blitzo: And I find the one staple behind all of it. Obviously.",
+		"Torque: There are three things here that actually have to ship. Everything else can sit in the tray.",
+		"Fable: I'll do the fixes if you two keep the printer from making more.",
+		"Blitzo: Gladly. I've had about enough of that machine.",
+		"Vig: Right. Nobody promises it a sequel.",
 	])
 	dress("scope")
 	stage.sync_creep(fresh)
@@ -1234,8 +1221,8 @@ func finish() -> void:
 	hud.rules = done_rules          # so Fable's slot keeps his colour after a reload
 	stage.creep_goal = 1.0
 	stage.cut("finale")
-	await say("Torque: Credits, buttons, labels. Tray’s clear. I’ll sign.")
-	await say("Vig: Not alone. All four of us. One release.")
+	await say("Torque: I've checked the credits, buttons and labels. That's everything from the brief.")
+	await say("Vig: Everything we actually promised, then. Let's finish it together.")
 	# What the morning earned: every second incident closed without a wrong call buys one more
 	# wrong call here. An incident with no record (a save from an older build) counts as not clean.
 	var wrong: Dictionary = stats.wrong
@@ -1298,26 +1285,26 @@ func finish() -> void:
 				stage.play(V, ["stop", 1.2])
 				pop("SCOPE CLOSED", top, Hud.TINTS[V])
 				hud.line("Vig: Scope is closed. For real this time. I have it in writing." if int(wrong.get("scope", 0)) > 0
-					else "Vig: Scope is closed. I have it in writing. I wrote it.")
+					else "Vig: Scope closed. I wrote it down this time.")
 				sfx("stamp", 0.7)
 			"blitzo":
 				stage.play(B, ["stamp_up", 0.25, "stamp_down", 0.8])
 				pop("FOUND IT", top + Vector3(0, -0.5, 0.4), Hud.TINTS[B])
 				hud.line("Blitzo: One bent staple. Behind all of it. Even the ones I stamped wrong." if int(wrong.get("backlog", 0)) > 0
-					else "Blitzo: One bent staple. I’m keeping it.")
+					else "Blitzo: Found it. All of that, and this is what was holding it up.")
 				sfx("stamp")
 			"fable":
 				stage.play(C, ["check_hands", 1.0])
 				stage.sweep(Color(0.25, 0.9, 1.0, 0.4))
 				pop("PATCHED", top + Vector3(0, -1.0, 0.6), Hud.FABLE)
 				hud.line("Fable: Patched. Clean diagnostics, and this time I read them. Torque, check me." if int(wrong.get("drift", 0)) > 0
-					else "Fable: Patched. Diagnostics are clean. Torque, check me.")
+					else "Fable: Patched. Torque, would you check that for me?")
 				sfx("scan")
 			"torque":
 				stage.play(T, ["sign", 1.0])
 				pop("VERIFIED", top + Vector3(0, -1.5, 0.8), Hud.GREEN)
-				hud.line("Torque: Checked against the brief. It took longer than zero seconds. Signed." if stats.shipped
-					else "Torque: Checked against the brief. Signed.")
+				hud.line("Torque: Against the brief? Already did. Signed. Took a little longer than zero seconds." if stats.shipped
+					else "Torque: Against the brief? Already did. Signed.")
 				sfx("good")
 		stage.jolt(0.12)
 		stage.creep_goal = 0.3 + 0.2 * (4 - done)
@@ -1341,8 +1328,8 @@ func finish() -> void:
 	await pause(2.6)
 	hud.cinema = true
 	await scene([
-		"Blitzo: …Fable. About the cleaning.",
-		"Fable: Diagnostics say the mess is ours.",
+		"Blitzo: Fable, do any of those fancy new tools help with the cleaning?",
+		"Fable: I could probably work something out if I had a little more time.",
 		func():
 			stage.play(C, ["check_hands", 1.2])
 			stage.sweep(Color(0.25, 0.9, 1.0, 0.4))
@@ -1377,7 +1364,7 @@ func ending() -> void:
 			stage.watch(Stage.CAB + Vector3(0, 0.4, 0))
 			stage.shot("cabinet", 1.2),
 		1.0,
-		"Vig: Don’t.",
+		"Vig: Don't touch it.",
 		func(): stage.go(B, "cab_side", true),
 		2.8,
 		func():
@@ -1392,7 +1379,6 @@ func ending() -> void:
 			stage.open_drawer(0, 0.45)
 			stage.rattle_cabinet(0.15),
 		0.8,
-		"The drawer does not close. According to the label, that’s fine.",
 	])
 	stage.place(B, "cab_side")
 	stage.qa_label.show()
