@@ -186,6 +186,8 @@ func _process(delta: float) -> bool:
 		return false
 	if not marks.has(ep.chapter):
 		marks[ep.chapter] = sim
+	if title_at < 0.0 and ep.hud.card.get("title", "") == "SLOP WARS":
+		title_at = sim
 	if title_at < 0.0 and not splash_seen:
 		var sheet: Control = ep.get_node_or_null("Splash")
 		if sheet != null and sheet.is_visible_in_tree():
@@ -247,7 +249,7 @@ func _process(delta: float) -> bool:
 	if hud.waiting:
 		if ep.stage.offline_sign.visible:
 			snap("outage_scene")
-		if ep.stage.fable_kit.gear[0].visible and r.enc == "drift":
+		if ep.stage.fable_body.visible and r.enc == "drift":
 			snap("fable_scene")
 		if ep.chapter == "opening" and not ep.stage.bursts.is_empty():
 			boom_frames += 1
@@ -333,7 +335,8 @@ func _process(delta: float) -> bool:
 				if leave_enc == "drift":
 					check(ep.stage.offline_sign.visible, "Claude isn’t shown offline after coming back")
 				else:
-					check(ep.stage.fable_kit.gear[0].visible, "Claude came back from the save without the Fable jacket")
+					check(ep.stage.fable_body.visible and not Episode.Wardrobe.mesh_of(ep.stage.mover(Rules.CLAUDE).fox).visible,
+						"Claude came back from the save without the Fable body")
 				check(not (("INCIDENT 3" if leave_enc == "drift" else "INCIDENT 4") in seen_cards.slice(seen_cards.rfind("SLOP WARS"))), "the incident restarted instead of resuming")
 			if plan_for != key_of(r) or plan.is_empty():
 				# A careful player reads before acting; the shortest line would skip a look that costs no turn.

@@ -28,6 +28,8 @@ func _process(_delta: float) -> bool:
 			quit(1)
 		return false
 	var title: String = ep.hud.card.get("title", "")
+	if stage == 0 and title == "" and ep.get_node_or_null("Splash") != null and frames < 600:
+		return false               # the 2.5 s studio splash plays before the title on a fresh launch
 	if stage == 1:
 		title = "SLOP WARS"        # the second file is a sound run; only its two records are looked at
 	var ok: bool = stage == 1 or (ep.chapter == "opening" and ep.carry == 0 and ep.saved_rules.is_empty() and title == "SLOP WARS" \
