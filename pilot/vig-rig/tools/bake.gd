@@ -5,6 +5,10 @@ const MAP = ["pelvis","spine_01","spine_02","spine_03","neck_01","Head","clavicl
 const CHILD = {"pelvis":"spine_01","spine_01":"spine_02","spine_02":"spine_03","spine_03":"neck_01","neck_01":"Head","clavicle_l":"upperarm_l","upperarm_l":"lowerarm_l","lowerarm_l":"hand_l","clavicle_r":"upperarm_r","upperarm_r":"lowerarm_r","lowerarm_r":"hand_r","thigh_l":"calf_l","calf_l":"foot_l","thigh_r":"calf_r","calf_r":"foot_r"}
 const FPS := 30.0
 const SOLE := 0.181
+const C_IN := 0.030
+const C_OUT := 0.060
+const FADE_N := 4.0
+const SWING_LIFT := 0.05
 var tsk: Skeleton3D
 var trest_g := {}   # bone -> Transform3D global rest (target)
 var drest_q := {}   # bone -> Quaternion donor rest world
@@ -197,7 +201,7 @@ func build(walk: Array, idle: Array, t: Node3D):
 	var S := int(L * 0.5)
 	for j in S:
 		var w = walk[(fs + L * 2 + j) % L]
-		seq.append({"fr": blend(w, idle[j % idle.size()], smooth(float(j + 1) / S)), "yaw": deg_to_rad(90.0), "ph": "settle", "lift": float(j + 1) / S})
+		seq.append({"fr": blend(w, idle[j % idle.size()], smooth(float(j + 1) / S)), "yaw": deg_to_rad(90.0), "ph": "settle"})
 	var I := 90
 	for j in I: seq.append({"fr": idle[(S + j) % idle.size()], "yaw": deg_to_rad(90.0), "ph": "idle"})
 	# foot heights for ground offset (rest-standing idle)
@@ -236,8 +240,52 @@ func build(walk: Array, idle: Array, t: Node3D):
 	var pel_hist := []
 	var yaw_prev := 0.0
 	var rows := []
-	var lock := {}
-	var last_w := {}
+	var cs := {"foot_l": true, "foot_r": true}
+	var pin := {}
+	var fade := {}
+	var last_pre := {}
+	var last_final := {}
+	var swing := "foot_r"
+	var sw_start := Vector3()
+	var sw_target := Vector3()
+	var floor_y := 1e9
+	for q in seq:
+		pose_skel(locals_from(full_globals(q["fr"], 0, 0, 0)), q["fr"]["p"])
+		floor_y = min(floor_y, ground_y + min(gpos("foot_l").y, gpos("foot_r").y))
+	# Turn only while one paw is in the air: a planted pair can't rotate about each other without sliding.
+	# Spread the 90 degrees over the swing windows with a sine bump each, hold yaw through double support.
+	var air := []
+	var cin := {"foot_l": true, "foot_r": true}
+	for q in seq:
+		pose_skel(locals_from(full_globals(q["fr"], 0, 0, 0)), q["fr"]["p"])
+		for ft in ["foot_l", "foot_r"]:
+			var yy: float = ground_y + gpos(ft).y
+			if cin[ft] and yy > floor_y + C_OUT: cin[ft] = false
+			elif not cin[ft] and yy < floor_y + C_IN: cin[ft] = true
+		air.append((not cin["foot_l"] or not cin["foot_r"]) and q["ph"] == "turn")
+	var wts := []
+	for k in seq.size(): wts.append(0.0)
+	var k0 := 0
+	while k0 < seq.size():
+		if air[k0]:
+			var k1 := k0
+			while k1 + 1 < seq.size() and air[k1 + 1]: k1 += 1
+			var n := k1 - k0 + 1
+			for i in n: wts[k0 + i] = sin(PI * (i + 0.5) / n)
+			k0 = k1 + 1
+		else: k0 += 1
+	var wsum := 0.0
+	for w in wts: wsum += w
+	var acc := 0.0
+	var first_turn := -1
+	for k in seq.size():
+		if seq[k]["ph"] == "turn":
+			acc += wts[k]
+			seq[k]["yaw"] = deg_to_rad(90.0) * acc / wsum
+	print("turn swing windows weight sum ", wsum)
+	pose_skel(locals_from(full_globals(idle[S % idle.size()], 0, 0, 0)), idle[S % idle.size()]["p"])
+	var idle_loc := {"foot_l": gpos("foot_l"), "foot_r": gpos("foot_r")}
+	print("floor_y ", floor_y)
 	for k in N:
 		var e = seq[k]
 		# follow-through from lagged head bob / pelvis sway / yaw rate
@@ -259,30 +307,77 @@ func build(walk: Array, idle: Array, t: Node3D):
 		var yq := Basis(Vector3.UP, e["yaw"])
 		if k > 0:
 			var other = "foot_r" if anchor == "foot_l" else "foot_l"
-			if cur[other].y < cur[anchor].y - 0.005: anchor = other
+			# hand the root pivot over only when the old anchor has really left the floor
+			if not cs[anchor] and cs[other]: anchor = other
 			var yprev := Basis(Vector3.UP, yaw_prev)
 			var world_prev: Vector3 = root_pos + yprev * prev_local[anchor]
 			var want: Vector3 = world_prev - yq * cur[anchor]
 			root_pos.x = want.x; root_pos.z = want.z
 		prev_local = cur
 		yaw_prev = e["yaw"]
-		# contact lock for the non-anchor foot (anchor is already fixed by root motion)
+		var in_settle: bool = k >= settle_start and k < settle_start + S
+		if k == settle_start:
+			# the trailing paw is the one that steps up beside the leading, already-planted paw
+			var hv: Vector3 = yq * Vector3(0, 0, 1)
+			var wl: Vector3 = root_pos + yq * cur["foot_l"]
+			var wr: Vector3 = root_pos + yq * cur["foot_r"]
+			swing = "foot_r" if wr.dot(hv) < wl.dot(hv) else "foot_l"
+			var stf = "foot_l" if swing == "foot_r" else "foot_r"
+			if not cs[stf] or not pin.has(stf):
+				cs[stf] = true
+				pin[stf] = root_pos + yq * cur[stf]
+			anchor = stf
+			sw_start = last_final[swing]
+			sw_target = pin[stf] + yq * (idle_loc[swing] - idle_loc[stf])
+			sw_target.y = ground_y + idle_loc[swing].y
 		for ft in ["foot_l", "foot_r"]:
-			var wpos: Vector3 = root_pos + yq * cur[ft]
+			var side: String = ft.substr(5)
+			var wpre: Vector3 = root_pos + yq * cur[ft]
 			var sp := 0.0
-			if last_w.has(ft): sp = Vector2(wpos.x - last_w[ft].x, wpos.z - last_w[ft].z).length() * FPS
-			last_w[ft] = wpos
-			var contact = wpos.y < 0.30 and sp < 0.35
-			if contact and not lock.has(ft): lock[ft] = wpos
-			elif not contact and lock.has(ft) and sp > 0.6: lock.erase(ft)
-			if lock.has(ft) and ft != anchor:
-				var Tp: Vector3 = yq.inverse() * (lock[ft] - root_pos)
-				ik_leg(G, e["fr"]["p"], ft.substr(5), Tp)
-			elif ft != anchor and e.has("lift"):
-				# blended start/settle steps would otherwise skim the floor: lift the free paw on an arc
-				ik_leg(G, e["fr"]["p"], ft.substr(5), cur[ft] + Vector3(0, 0.07 * sin(PI * e["lift"]), 0))
+			if last_pre.has(ft): sp = Vector2(wpre.x - last_pre[ft].x, wpre.z - last_pre[ft].z).length() * FPS
+			last_pre[ft] = wpre
+			if in_settle and ft == swing:
+				# lift, travel and plant on an explicit arc to the idle stance spot
+				var tn := float(k - settle_start + 1) / float(S)
+				var s := smooth(tn)
+				var sx := smooth(min(1.0, tn / 0.8))
+				var pw: Vector3 = sw_start.lerp(sw_target, sx)
+				pw.y = lerp(sw_start.y, sw_target.y, s) + SWING_LIFT * sin(PI * s)
+				ik_leg(G, e["fr"]["p"], side, yq.inverse() * (pw - root_pos))
+				cs[ft] = (k == settle_start + S - 1)
+				if cs[ft]: pin[ft] = sw_target
+				continue
+			var forced_free: bool = e.has("lift") and ft != anchor
+			var was: bool = cs[ft]
+			var now: bool = was
+			if forced_free: now = false
+			elif was:
+				if wpre.y > floor_y + C_OUT: now = false
+			elif wpre.y < floor_y + C_IN:
+				now = true
+			if now and (not was or not pin.has(ft)): pin[ft] = wpre
+			if was and not now and not forced_free: fade[ft] = {"off": Vector3(pin[ft].x - wpre.x, 0.0, pin[ft].z - wpre.z), "n": 0}
+			if now: fade.erase(ft)
+			cs[ft] = now
+			if now:
+				ik_leg(G, e["fr"]["p"], side, yq.inverse() * (Vector3(pin[ft].x, wpre.y, pin[ft].z) - root_pos))
+			else:
+				var tgt: Vector3 = cur[ft]
+				var touched := false
+				if fade.has(ft) and fade[ft]["n"] < FADE_N:
+					fade[ft]["n"] += 1
+					tgt += yq.inverse() * (fade[ft]["off"] * (1.0 - float(fade[ft]["n"]) / FADE_N))
+					touched = true
+				if forced_free:
+					if pin.has(ft) and wpre.y < floor_y + C_IN:
+						# first lift-off frame: rise straight up, no horizontal skid
+						tgt = yq.inverse() * (Vector3(pin[ft].x, wpre.y, pin[ft].z) - root_pos)
+					tgt += Vector3(0, 0.07 * sin(PI * e["lift"]), 0)
+					touched = true
+				if touched: ik_leg(G, e["fr"]["p"], side, tgt)
 		Lc = locals_from(G)
 		pose_skel(Lc, e["fr"]["p"])
+		for ft in ["foot_l", "foot_r"]: last_final[ft] = root_pos + yq * gpos(ft)
 		var tt = k / FPS
 		for nm in Lc: an.rotation_track_insert_key(tr[nm], tt, Lc[nm])
 		an.position_track_insert_key(tp, tt, e["fr"]["p"])
@@ -296,7 +391,7 @@ func build(walk: Array, idle: Array, t: Node3D):
 		an.blend_shape_track_insert_key(th, tt, hv)
 		an.blend_shape_track_insert_key(tf, tt, fv)
 		# measurements (world)
-		var row := {"k": k, "ph": e["ph"], "anchor": anchor, "lock_l": lock.has("foot_l"), "lock_r": lock.has("foot_r")}
+		var row := {"k": k, "ph": e["ph"], "anchor": anchor, "cs_l": cs["foot_l"], "cs_r": cs["foot_r"], "floor_y": floor_y}
 		for nm in ["foot_l","foot_r","pelvis","Head","calf_l","calf_r","thigh_l","thigh_r","upperarm_l","lowerarm_l","upperarm_r","lowerarm_r","spine_03"]:
 			var w: Vector3 = root_pos + yq * gpos(nm)
 			row[nm] = [w.x, w.y, w.z]
