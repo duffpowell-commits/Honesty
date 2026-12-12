@@ -38,6 +38,7 @@ var words := ""
 var waiting := false
 var cinema := false
 var hint := ""
+var guide := {}             # one visible button and its explanation, rebuilt with the bar
 var card := {}               # {title, sub, body, buttons: [[id, label], ...], tone}
 var options: Array = []      # choices mode: [[id, title, sub, tint index], ...]
 var phone := false
@@ -163,6 +164,65 @@ func stamp(text: String, color := GOLD) -> void:
 
 # ---------------------------------------------------------------- drawing
 
+func _step(fox: int, id: String, why: String, target := -1) -> Dictionary:
+	var job := rules.find_action(fox, id, target)
+	if job.is_empty() or not job.enabled:
+		return {}
+	var role := "Coffee" if fox == Rules.COFFEE else rules.fox_name(fox)
+	if mode == "foxes":
+		return {"key": "fox%d" % fox, "label": role, "why": why}
+	if open_fox != fox:
+		return {"key": "back", "label": "« Back", "why": "Choose %s for the next step." % role}
+	return {"key": "act:%s:%d" % [id, target], "label": job.label, "why": why}
+
+func _next_tap() -> Dictionary:
+	if rules == null or rules.over() or not card.is_empty() or phone or mode not in ["foxes", "actions"]:
+		return {}
+	if rules.enc == "drift" and not rules.scanned and rules.turns == 0 and open_fox in [-1, Rules.TORQUE]:
+		return _step(Rules.TORQUE, "scan", "Optional scan · 1 Context · no turn")
+	if rules.enc != "patty":
+		return {}
+	if not rules.scanned:
+		return _step(Rules.TORQUE, "scan", "Scan for both clues. Free, no turn.")
+	if rules.context == 0 or open_fox == Rules.COFFEE:
+		var coffee := rules.find_action(Rules.COFFEE, "coffee")
+		var why := "Recover %d Context for 1 turn." % coffee.gain
+		if rules.context == 0 and rules.brief and rules.made != rules.verified:
+			why = "Verify needs 1 Context. Coffee adds 2."
+		return _step(Rules.COFFEE, "coffee", why)
+	if not rules.brief:
+		return _step(Rules.VIG, "brief", "Write the brief Torque checks.")
+	if open_fox == Rules.TORQUE and rules.made.count(true) == 1:
+		return _step(Rules.TORQUE, "verify", "Only one mark is ready to sign.")
+	# Either order works. Follow Claude if the player picks COOKED first.
+	if not rules.made[0] and open_fox != Rules.CLAUDE:
+		var status := "Brief filed."
+		if rules.made[1]:
+			status = "COOKED signed." if rules.verified[1] else "COOKED marked."
+		return _step(Rules.BLITZO, "glint", status + " Give RAW a glint.", 0)
+	if not rules.made[1]:
+		var status := "Brief filed."
+		if rules.made[0]:
+			status = "RAW signed." if rules.verified[0] else "RAW marked."
+		return _step(Rules.CLAUDE, "sear", status + " Sear COOKED.", 1)
+	return _step(Rules.TORQUE, "verify", "Sign the last mark." if rules.quality() == 1 else "Check both marks against the brief.")
+
+## Reserve space above the real controls without adding another touch target.
+func _guide_above(bar: Rect2) -> float:
+	if guide.is_empty():
+		return bar.position.y
+	var w := minf(bar.size.x, 560 * k)
+	var title_h := _px(15) * 1.4
+	var detail_h := _px(13) * 1.4
+	var h := 10 * k + title_h + detail_h
+	var r := Rect2((size.x - w) / 2, bar.position.y - 6 * k - h, w, h)
+	_panel(r, CHAR, GOLD)
+	var at := r.position + Vector2(10, 4) * k
+	_text("Tap " + guide.label, Rect2(at, Vector2(w - 20 * k, title_h)), 15, GOLD)
+	at.y += title_h
+	_text(guide.why, Rect2(at, Vector2(w - 20 * k, detail_h)), 13, CREAM)
+	return r.position.y
+
 func redraw() -> void:
 	for c in box.get_children():
 		c.queue_free()
@@ -171,6 +231,7 @@ func redraw() -> void:
 		return
 	wide = s.x > s.y * 1.15
 	k = s.y / 390.0 if wide else s.x / 390.0
+	guide = _next_tap()
 	stage_rect = Rect2(Vector2.ZERO, s) if wide else Rect2(0, 0, s.x, roundf(s.x * 0.8))
 	if waiting and card.is_empty() and not phone:
 		var catcher := Button.new()
@@ -203,32 +264,41 @@ func _wide(s: Vector2) -> void:
 		bar_h = rows * 56.0 * k + (rows - 1) * 5.0 * k
 	var bar := Rect2(pad, s.y - pad - bar_h, s.x - 2 * pad, bar_h)
 	_bar(list, bar, int(ceil(list.size() / float(rows))))
+	var bottom := _guide_above(bar)
 	if words != "":
 		var w := minf(s.x - 2 * pad, 640.0 * k)
 		var h := _talk_height(w)
-		_talk(Rect2((s.x - w) / 2.0, bar.position.y - (6.0 * k if bar_h > 0 else 0.0) - h, w, h))
+		_talk(Rect2((s.x - w) / 2.0, bottom - (6.0 * k if bar_h > 0 else 0.0) - h, w, h))
 	if rules != null and not cinema and not quiet:
 		_meters(Rect2(s.x - pad - 62 * k - 6 * k - 330 * k, pad, 330 * k, 50 * k))
 		_brief(Rect2(pad, pad, minf(290 * k, s.x * 0.36), 0))
 
 func _tall(s: Vector2) -> void:
 	var pad := 8.0 * k
+	var list := _bar_items()
+	var rows := int(ceil(list.size() / 2.0))
+	var bar_h := rows * 54.0 * k + maxi(0, rows - 1) * 5.0 * k
+	var bar := Rect2(pad, s.y - pad - bar_h, s.x - 2 * pad, bar_h)
 	var y := stage_rect.size.y
 	_panel(Rect2(0, y, s.x, s.y - y), INK, INK, 0)
 	y += 6 * k
+	var bottom := _guide_above(bar)
+	var talk_h := maxf(_talk_height(bar.size.x), 70 * k) if words != "" else 0.0
+	if not guide.is_empty():
+		# On shorter phones, let the meters sit over the bottom edge of the scene.
+		var sync_h := 24 * k if rules.enc == "patty" and rules.turns < 2 else 0.0
+		y = minf(y, bottom - 62 * k - sync_h - talk_h)
 	if rules != null and not cinema and not quiet:
 		_meters(Rect2(pad, y, s.x - 2 * pad, 50 * k))
 		y += 56 * k
-		y += _brief(Rect2(pad, y, s.x - 2 * pad, 0)) + 6 * k
+		if guide.is_empty():
+			y += _brief(Rect2(pad, y, s.x - 2 * pad, 0)) + 6 * k
+		elif rules.enc == "patty" and rules.turns < 2:
+			_text("Turn 2 sync takes 1 extra Context.", Rect2(pad, y, bar.size.x, 22 * k), 12, GOLD)
+			y += 24 * k
 	if words != "":
-		var h := maxf(_talk_height(s.x - 2 * pad), 70 * k)
-		_talk(Rect2(pad, y, s.x - 2 * pad, h))
-		y += h + 6 * k
-	var list := _bar_items()
-	if not list.is_empty():
-		var rows := int(ceil(list.size() / 2.0))
-		var h := rows * 54.0 * k + (rows - 1) * 5.0 * k
-		_bar(list, Rect2(pad, s.y - pad - h, s.x - 2 * pad, h), 2)
+		_talk(Rect2(pad, y, bar.size.x, talk_h))
+	_bar(list, bar, 2)
 
 ## The menu button (always, and above any card), and Skip while a scene is playing.
 func _corner(s: Vector2, pad: float) -> void:
@@ -595,6 +665,10 @@ func _button(r: Rect2, title: String, sub: String, tint_i: int, enabled: bool, a
 		sb.border_color = tint if enabled else Color(tint, 0.3)
 		sb.set_border_width_all(maxi(1, int(1.5 * k)))
 		sb.border_width_left = int(6 * k)
+		if enabled and key == guide.get("key", "") and key != "":
+			sb.border_color = GOLD
+			sb.set_border_width_all(maxi(3, roundi(3 * k)))
+			sb.bg_color = Color("#392e21")
 		sb.set_corner_radius_all(int(9 * k))
 		b.add_theme_stylebox_override(state, sb)
 	b.pressed.connect(action)

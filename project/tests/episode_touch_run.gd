@@ -206,9 +206,16 @@ func _process(delta: float) -> bool:
 		outage_turns = r.turns - outage_from
 	if OS.has_environment("TOUCH_DEBUG") and frames % 150 == 0:
 		print("[%d] %s mode=%s waiting=%s skipping=%s words=%s taps=%d" % [frames, ep.chapter, ep.hud.mode, ep.hud.waiting, ep.skipping, ep.hud.words.left(40), taps])
-	if ep.at_controls and r.enc == "patty" and r.brief and not r.over():
-		check("Tap VIG for the brief" not in ep.hud.hint, "completed brief still requested during playback")
-		if ep.hud.mode == "foxes" and r.made != r.verified and r.context == 0:
+	if ep.at_controls and r.enc == "patty" and not r.over() and ep.hud.card.is_empty() and not ep.hud.phone:
+		var guide: Dictionary = ep.hud.guide
+		if ep.hud.mode in ["foxes", "actions"]:
+			var target := find(ep.hud.buttons(), guide.get("key", ""))
+			check(not target.is_empty() and target.label == guide.label, "guide must identify a live button")
+			check(not r.brief or guide.get("key") not in ["fox0", "act:brief:-1"], "completed brief still requested")
+		else:
+			check(guide.is_empty(), "guide points to a hidden button during playback")
+		if ep.hud.mode == "foxes" and r.brief and r.made != r.verified and r.context == 0:
+			check(guide.get("key") == "fox4", "blocked Verify must point to Coffee")
 			for item in ep.hud.buttons():
 				if item.key == "fox2":
 					check(item.disabled and item.sub == "Verify needs" and item.cue == ["1 Context", null], "the Verify resource blocker is hidden")

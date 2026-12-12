@@ -625,27 +625,17 @@ func resume_line() -> String:
 	return "Vig: Where were we. Right. " + rules.objective()
 
 func coach() -> String:
+	# The HUD follows the open fox menu during Patty. Between moves show the
+	# result immediately, while the actor is still playing it out.
+	if rules.enc == "patty":
+		return "%d of 2 marked · %d of 2 signed" % [rules.made.count(true), rules.quality()]
 	if rules.context == 0:
-		if rules.enc == "patty" and rules.brief and rules.made != rules.verified:
-			return "Verify needs 1 Context. Coffee gives 2 for 1 turn."
 		return "Coffee now: gain 2 Context for 1 turn."
-	if rules.enc != "patty" and rules.mistakes == 0:
+	if rules.mistakes == 0:
 		return nudge()
-	if rules.enc != "patty" and rules.mistakes == 1:
+	if rules.mistakes == 1:
 		return pointer()
 	match rules.enc:
-		"patty":
-			if not rules.scanned:
-				return "Tap TORQUE, then Scan. Looking is free."
-			if not rules.brief:
-				return "Tap VIG for the brief. Torque can’t verify against nothing."
-			if not rules.made[0] and not rules.made[1]:
-				return "Brief filed. Blitzo glints RAW. Claude sears COOKED."
-			if not rules.made[0]:
-				return "COOKED is marked. Give RAW a glint with Blitzo."
-			if not rules.made[1]:
-				return "RAW is marked. Give COOKED sear marks with Claude."
-			return "Tap TORQUE to verify the remaining proof." if rules.verified.has(true) else "Tap TORQUE, then Verify both proofs."
 		"green":
 			if not rules.scanned:
 				return "Tap TORQUE, then Read the evidence. Looking is free."
