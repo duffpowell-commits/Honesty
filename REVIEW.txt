@@ -1,0 +1,39 @@
+Slop Wars   /   T-062   /   Portrait coaching
+Private review candidate. Keep the prior preview separate.
+
+Source      ee9bce961dea3ca08802249b9d3a8b5144d18224
+Parent      a53486b301d85ea37744706ecd6ab9ddea4deada
+Branch      codex/t062-portrait-coaching
+Engine      Godot 4.8.stable.official.6b1d9928d
+Web export  Release, single-threaded
+
+Slop-Wars-T062-ee9bce9-web.zip
+48222818 bytes
+SHA-256  a4d53191cf62c070ca82d6a96e3b6a9c2ef55f699a77c6b78a43e9fa3fdb3789
+
+Check the archive hash first. Extract all seven files into an empty directory
+and open index.html through the existing private review host or a loopback
+HTTP server. Use a fresh browser profile to keep existing progress separate.
+
+Review goal
+Start in portrait, skip the opening dialogue and try to finish Patty unaided.
+After play, ask which fox the player chose and why, what blocked Verify, and
+where Continue took them after returning to the title screen.
+
+Builder checks
+The export matches all seven files run in Chromium with touch input at
+390 x 844 and 844 x 390. Covered Skip, Larger text, a mid-Patty Continue,
+locked Verify, Coffee, both proofs signed and transition to the next scene.
+Native rendered checks covered a wrong target, partial verification, choosing
+COOKED first, retry and the first paid Scan cue. All 109 rules checks passed.
+Software rendering only. Independent review and first-player phone testing
+remain open. Game rules, save format, dialogue and art are unchanged.
+
+Web files, SHA-256 and byte counts
+9563a71ccf01e408b2ca37f5a0c9945a49f03c24971c3c7b88bc0c8f047a74a9       2968  index.audio.position.worklet.js
+5b476a9c9ce642c0ee4256436d1bc31d9c38f868aca0f9a8e2a57c18d2dec2a3       7298  index.audio.worklet.js
+5290f9d8eabba60c51a74ffffbe8fa4adf656f1f96cc0e6c0763f11bab6a67e0       5316  index.html
+c430d0e8fbfdbb756b1809ef7b5bb5a3131325ed100bd23c8ff9f353129bbd16     282807  index.js
+f7192c9421b4589d584726f7eabc304c39c5c16549a38b7239a54564292e8a2b   38838664  index.pck
+3cb4495c0b98dfbe4b663cbf2b6836473572339beb66d902367893162a70be0e      21443  index.png
+ff9a6dd128625680e56144c68144397c3ae8118f7b4af23ade85e5adee4446e0   32012415  index.wasm
