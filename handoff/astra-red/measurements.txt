@@ -1,0 +1,13 @@
+handle radius samples mm 46 36.00003651121909 lowest pad 131.20822235941887
+handle radius samples mm 50 30.18622555990723 lowest pad 131.20821118354797
+handle radius samples mm 54 24.366000105102653 lowest pad 131.20820000767708
+handle radius samples mm 70 24.366012159166225 lowest pad 131.20811060070992
+handle radius samples mm 90 24.365803642818555 lowest pad 131.20821118354797
+handle radius samples mm 110 24.3658641289014 lowest pad 131.20806589722633
+handle radius samples mm 132 24.366000105102653 lowest pad 131.20822235941887
+wrist max, held max, elbow x 17.46170133957588 11.699673501030377 -0.21023967862129211 -0.1674223095178604
+planted matrix span 0.0 grip translation span mm 0.000541107232086415
+mesh intersections []
+stamp bottom [(0, 0.82), (54, 0.82), (70, 0.885327), (90, 0.803), (98, 0.803), (132, 0.82), (175, 0.82)]
+nearest vertex to handle range (mm) 1.1108401231467724 1.1111291823908687
+f54 closest sampled octagon flat clearance mm 0.03858458768891282
