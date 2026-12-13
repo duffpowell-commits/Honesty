@@ -106,7 +106,24 @@ func step(delta: float):
 			if elapsed >= HOLD:
 				_exit(false)
 
-# Original pose math and dressing from 16f7d9f / paw/sip.gd.
+# Lead the paw with the upper torso. Hold the head still in actor space.
+# The two pulses fade out completely at lip contact and at the final pose.
+func _weight_shift(t: float):
+	var approach := smoothstep(0.,.57,t)*(1.-smoothstep(.76,1.72,t))
+	var return_to_desk := smoothstep(2.35,2.97,t)*(1.-smoothstep(3.19,3.98,t))
+	var weight := approach + .74*return_to_desk
+	var chest := s.find_bone("spine_03") as int
+	var neck := s.find_bone("neck_01") as int
+	var collar := s.find_bone("clavicle_l") as int
+	var shift := Basis.from_euler(Vector3(.009,-.026,-.009)*weight)
+	apply_global(chest,shift*s.get_bone_global_rest(chest).basis)
+	var neck_local: Transform3D = s.get_bone_global_pose(s.get_bone_parent(neck)).affine_inverse()*s.get_bone_global_rest(neck)
+	s.set_bone_pose_position(neck,neck_local.origin)
+	s.set_bone_pose_rotation(neck,neck_local.basis.get_rotation_quaternion())
+	apply_global(collar,shift*Basis(Vector3.UP,-.024*weight)*s.get_bone_global_rest(collar).basis)
+
+# Retain the original contact window and wrist socket.
+
 func _sample(n: int):
 	last_sample = n
 	var desk=Transform3D(Basis(Vector3.UP,.45),Vector3(.104,.116,.465))
@@ -115,9 +132,16 @@ func _sample(n: int):
 	var contact=Vector3(.481,-.115,.156)
 	var socket=Transform3D(mapping,Vector3(.145,0,0)+mapping*(wrist-contact))
 	var t=n/30.
-	var reach=smoothstep(.1,.7,t)*(1.-smoothstep(3.32,3.92,t))
-	var grip=smoothstep(.7,1.,t)*(1.-smoothstep(3.,3.32,t))
-	var lift=smoothstep(1.05,1.83,t)*(1.-smoothstep(2.26,2.98,t))
+	_weight_shift(t)
+	var extension := smoothstep(.1,.7,t)
+	var withdrawal := smoothstep(3.32,3.92,t)
+	var reach := extension*(1.-lerpf(withdrawal,smoothstep(0.,1.,withdrawal),.36))
+	var release := smoothstep(3.,3.32,t)
+	var grip := smoothstep(.7,1.,t)*(1.-lerpf(release,smoothstep(0.,1.,release),.4))
+	# Carry slightly more speed early on the descent and brake into the table.
+	var descent := smoothstep(2.26,2.98,t)
+	var settle := descent + .62*descent*descent*(1.-descent)
+	var lift := smoothstep(1.05,1.83,t)*(1.-settle)
 	var tip=smoothstep(1.8,2.02,t)*(1.-smoothstep(2.06,2.28,t))
 	var tilt=-.22*tip
 	var rim=Vector3(0,.094,-.065)
@@ -193,7 +217,8 @@ func ik(hand):
 	var shoulder=s.get_bone_global_rest(a).origin
 	var elbow=s.get_bone_global_rest(b).origin
 	var wrist=s.get_bone_global_rest(c).origin
-	var delta=hand.origin-shoulder
+	var joint: Vector3 = s.get_bone_global_pose(a).origin
+	var delta=hand.origin-joint
 	var target=delta.normalized()
 	var l=delta.length()
 	var u=shoulder.distance_to(elbow)
@@ -202,15 +227,15 @@ func ik(hand):
 	var x=(u*u-v*v+l*l)/(2*l)
 	var pole=Vector3(1.,-.60,-.50)
 	var bend=(pole-target*pole.dot(target)).normalized()
-	var hinge=shoulder+target*x+bend*sqrt(maxf(0,u*u-x*x))
-	var qa=Quaternion((elbow-shoulder).normalized(),(hinge-shoulder).normalized())
+	var hinge=joint+target*x+bend*sqrt(maxf(0,u*u-x*x))
+	var qa=Quaternion((elbow-shoulder).normalized(),(hinge-joint).normalized())
 	var qb=Quaternion((wrist-elbow).normalized(),(hand.origin-hinge).normalized())
 	var axis=(hand.origin-hinge).normalized()
 	var diff=hand.basis.get_rotation_quaternion()*qb.inverse()
 	var twist=Vector3(diff.x,diff.y,diff.z).dot(axis)
 	var angle=wrapf(2*atan2(twist,diff.w),-PI,PI)
 	qb=Quaternion(axis,angle*.83)*qb
-	qa=Quaternion((hinge-shoulder).normalized(),angle*.38)*qa
+	qa=Quaternion((hinge-joint).normalized(),angle*.38)*qa
 	apply_global(a,Basis(qa)*s.get_bone_global_rest(a).basis)
 	apply_global(b,Basis(qb)*s.get_bone_global_rest(b).basis)
 	apply_global(c,hand.basis*s.get_bone_global_rest(c).basis)

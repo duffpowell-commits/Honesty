@@ -16,6 +16,10 @@ func sample(beat,n):
 func check():
 	var path=OS.get_cmdline_user_args()[0]
 	var old=FileAccess.open(path,FileAccess.READ)
+	var args=OS.get_cmdline_user_args()
+	var output=FileAccess.open(args[1],FileAccess.WRITE) if args.size()>1 else null
+	var peak=0.
+	var heights=[]
 	assert(old!=null)
 	var instance=load("res://preview.tscn")
 	var final_pose=[]
@@ -39,7 +43,21 @@ func check():
 				b.step((n+.0001)/30.-b.elapsed)
 				assert(b.last_sample==n)
 				assert(b.s.get_bone_pose_rotation(b.jaw).is_equal_approx(b.jaw_rest))
-				if stop<0:assert(sample(b,n)==old.get_line(),"Source mismatch frame "+str(n))
+				if stop<0:
+					var current=sample(b,n)
+					if output:output.store_line(current)
+					var values=JSON.parse_string(current)
+					var source=JSON.parse_string(old.get_line())
+					var head=b.s.find_bone("Head")
+					assert(b.s.get_bone_global_pose(head).is_equal_approx(b.s.get_bone_global_rest(head)))
+					var shoulder=b.s.find_bone("upperarm_l")
+					peak=maxf(peak,b.s.get_bone_global_pose(shoulder).origin.distance_to(b.s.get_bone_global_rest(shoulder).origin))
+					heights.append(b.cup.position.y)
+					if n<=31 or n>=90:assert(b.cup.position.is_equal_approx(Vector3(.104,.116,.465)))
+					if n>=30 and n<=90:
+						for j in range(25,37):assert(absf(values[j]-source[j])<.00001)
+					if n in [0,55,61,67,120]:
+						for j in range(1,values.size()):assert(absf(values[j]-source[j])<.00001)
 				if n==stop:break
 			if stop<0 or stop==125:
 				assert(b.words()=="Nobody touch anything.")
@@ -59,5 +77,7 @@ func check():
 			else:assert(final_pose[i].is_equal_approx(b.s.get_bone_global_pose(i)))
 		print("PASS stop ",stop," identical planted pose ",b.s.get_bone_count()," bones")
 		host.free()
-	print("PASS 121 original trace samples, jaw closed, single exits, no audio nodes, no active player, full-pose handoff")
+	for i in range(70,91):assert(heights[i]<=heights[i-1]+.00001)
+	print("Peak shoulder shift mm ",peak*1000.," final descent mm ",[(heights[88]-heights[89])*1000.,(heights[89]-heights[90])*1000.])
+	print("PASS 121 samples, locked grip, planted contacts, fixed head, jaw closed, single exits, no audio nodes, no active player, full-pose handoff")
 	quit()
