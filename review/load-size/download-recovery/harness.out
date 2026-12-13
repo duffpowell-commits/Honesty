@@ -1,0 +1,5 @@
+/ok         loaded 3145728 bytes  (0.1 s)
+/fail-once  loaded 3145728 bytes  (1.0 s)
+  (browser would log only: Uncaught in promise: terminated)
+/reset      NO RESULT after 20 s (silent stall: no error, no retry)  (20.0 s)
+/stall      NO RESULT after 20 s (silent stall: no error, no retry)  (20.0 s)

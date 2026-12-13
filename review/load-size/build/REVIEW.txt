@@ -1,0 +1,47 @@
+Slop Wars    /    load size for the Galaxy    /    private runtime
+Private review build. Not for itch's public page, the jam entry or any public link. No submission.
+
+Source      b3db619763cd79a1375406c2237e363d8f31f5d8
+Base        edc77d98489b40da27e35de285cdbff7cd67905e (final four-fox build, ZIP 0d30d152; unchanged)
+Branch      claude/slopwars-load-size
+Engine      Godot 4.8.stable.official.6b1d9928d, Web release, single-threaded, clean checkout export
+
+Slop-Wars-loadsize-b3db619-web.zip
+90193798 bytes (one file, under GitHub's 100 MB limit)
+SHA-256  f36366b31675a49c4586134da0d9a6c8694f4107a8b25c4b604b646603d42bb8
+
+What changed (only these)
+1. Left out of the pack: the obsolete Fable mobile model (episode/bosses/Fable-35k-768-mobile.glb) with its
+   three duplicate textures, and the five dev renders in episode/bosses/renders. Verified unused: all 13 touch
+   runs and the bad-save run pass with those files deleted, and again on this exported pack.
+2. The four fox rigs' metallic/roughness maps and normal maps import at 1024 instead of 2048. Base colour,
+   faces, fur colours, rigs, animations, gameplay and saves unchanged. Close-ups: review/load-size/closeups/.
+
+Sizes (bytes the browser downloads on first load)
+  index.pck   109,514,436 -> 81,018,140   (-28,496,296, -26%)
+  index.wasm   32,012,415 -> 32,012,415   (unchanged engine)
+  all 7 files 141,846,684 -> 113,350,387
+Startup, Run game -> New game tappable (desktop Godot 4.8, software renderer, 390x844, pack on local disk;
+not a phone, no network; includes the unchanged 2.5 s studio splash):
+  before  cold 4.44 / 4.54 s, warm 4.33-4.47 s
+  after   cold 3.81 / 3.80 s, warm 3.74-3.79 s
+Download time depends on the connection: about 28.5 MB less to fetch.
+
+Download recovery (unchanged, tested separately; not a speedup)
+Godot's own web loader retries a request that fails outright (503 then OK: loaded after 1 s). But if the
+connection drops mid-download or goes silent, it never errors and never retries: it waits forever with no
+message (reproduced with the loader copied from this build: review/load-size/download-recovery/).
+That matches the silent stall on the Galaxy. Not fixed here.
+
+Checks on this exact pack: 13 touch runs (New game to the end card incl. Fable, Hydra and Scope Creep; lose
+runs; late Continue/resume runs; menu; slip; portrait and landscape) + bad save: PCK RUNS PASS. Source suite:
+EPISODE CHECKS PASS with the unused files deleted. No phone, no browser run, no independent review.
+
+Web files, SHA-256 and byte counts
+9563a71ccf01e408b2ca37f5a0c9945a49f03c24971c3c7b88bc0c8f047a74a9       2968  index.audio.position.worklet.js
+5b476a9c9ce642c0ee4256436d1bc31d9c38f868aca0f9a8e2a57c18d2dec2a3       7298  index.audio.worklet.js
+422d4f14ef58bf8fc7fab8de3bf2e69718c134a8cc5f9fb433d98d683e902aba       5316  index.html
+c430d0e8fbfdbb756b1809ef7b5bb5a3131325ed100bd23c8ff9f353129bbd16     282807  index.js
+2483a92581297d0e6b28cb191211bf2a68d5745160ca41a8c068c376cc8da122   81018140  index.pck
+3cb4495c0b98dfbe4b663cbf2b6836473572339beb66d902367893162a70be0e      21443  index.png
+ff9a6dd128625680e56144c68144397c3ae8118f7b4af23ade85e5adee4446e0   32012415  index.wasm

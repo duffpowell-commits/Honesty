@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Wall time (process launch -> New game tappable) and engine time, for a pack. cold = page cache dropped first (if allowed).
+PCK=$1; LABEL=$2
+for mode in cold warm warm warm; do
+  if [ $mode = cold ]; then sync; echo 3 > /proc/sys/vm/drop_caches 2>/dev/null && dc=dropped || dc=not-dropped; else dc=-; fi
+  s=$(date +%s%N)
+  r=$(timeout 200 xvfb-run -a godot --rendering-driver opengl3 --resolution 390x844 --main-pack "$PCK" --script /tmp/t057/scripts/time_title.gd 2>/dev/null | grep -E "TAPPABLE|TIMEOUT")
+  e=$(date +%s%N)
+  echo "$LABEL $mode(cache:$dc) wall_ms=$(( (e-s)/1000000 )) engine_$r"
+done

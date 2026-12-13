@@ -1,0 +1,21 @@
+extends SceneTree
+## Startup timer for an exported pack: milliseconds from engine start until the title card's New game is
+## tappable (card shown, its hold over). Run with --main-pack <pck>. Prints "TAPPABLE <ms>".
+var t0 := 0
+func _initialize() -> void:
+	t0 = Time.get_ticks_msec()
+	var Episode = load("res://episode/episode.gd")
+	Episode.save_path = "user://time_title.cfg"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Episode.save_path))
+	change_scene_to_file.call_deferred("res://episode/episode.tscn")
+func _process(_d: float) -> bool:
+	var ep = current_scene
+	if ep != null and "hud" in ep and ep.hud != null and ep.hud.card.get("title", "") == "SLOP WARS" and not ep.hud._held():
+		for b in ep.hud.buttons():
+			if b.key == "card:new" and not b.disabled:
+				print("TAPPABLE ", Time.get_ticks_msec() - t0)
+				quit()
+	if Time.get_ticks_msec() - t0 > 120000:
+		print("TIMEOUT")
+		quit(1)
+	return false
