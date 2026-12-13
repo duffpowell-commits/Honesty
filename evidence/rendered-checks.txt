@@ -1,0 +1,16 @@
+Blink measurement at frozen eye framing, 640 x 640. White = all RGB > 204. Region x=210..429 y=265..374.
+PASS idle_inplace-017 [6505, 0, 6505] source and jaw at +12 degrees have identical eye crops
+PASS idle_inplace-042 [6335, 0, 6335] source and jaw at +12 degrees have identical eye crops
+PASS walk_inplace-017 [4737, 0, 4737] source and jaw at +12 degrees have identical eye crops
+PASS walk_inplace-042 [3492, 0, 3492] source and jaw at +12 degrees have identical eye crops
+PASS step_turn_settle [6048, 2, 6119] source and jaw at +12 degrees have identical eye crops
+Fixed inspection framing. Full detail for close shots. Default detail for desk views.
+jaw-{}-front 17 degree change 3472 px, x 347 461 y 435 487
+jaw-{}-left 17 degree change 3625 px, x 386 504 y 434 488
+jaw-{}-right 17 degree change 4127 px, x 282 416 y 436 488
+desk-390x312-jaw-{} 17 degree change 13 px, x 54 61 y 143 145
+desk-844x390-jaw-{} 17 degree change 34 px, x 182 194 y 136 141
+Pilot idle at 0.55 s, full detail [943, 43, 943] white px, identical base and jaw
+Pilot idle at 0.55 s, automatic detail [943, 360, 943] white px, identical base and jaw
+PASS first and final frame identical
+PASS upper muzzle y395..451 and nose x355..406 y432..475 identical across 72 frames. The lip corners below the nose move.

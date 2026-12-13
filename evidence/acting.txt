@@ -1,0 +1,20 @@
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+reset=false frame=0 local X degrees=13.735
+reset=false frame=1 local X degrees=30.368
+reset=false frame=2 local X degrees=46.938
+reset=false frame=3 local X degrees=60.509
+reset=false frame=4 local X degrees=69.309
+reset=false frame=5 local X degrees=73.414
+reset=false frame=6 local X degrees=74.724
+reset=false frame=7 local X degrees=-0.000
+reset=false frame=8 local X degrees=-0.000
+reset=true frame=0 local X degrees=13.735
+reset=true frame=1 local X degrees=16.633
+reset=true frame=2 local X degrees=16.570
+reset=true frame=3 local X degrees=13.572
+reset=true frame=4 local X degrees=8.799
+reset=true frame=5 local X degrees=4.105
+reset=true frame=6 local X degrees=1.309
+reset=true frame=7 local X degrees=-0.000
+reset=true frame=8 local X degrees=-0.000

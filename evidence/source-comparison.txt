@@ -1,0 +1,19 @@
+Source SHA256 8f393f819fee21729941dc5e1f85015893197bfde819f3bd2d49cc9f91f9e0dd
+Export SHA256 5b34bcf64064ba89efd6f10f08ab7505b9f5ec160a4db49203bbdaa80332df09
+PASS original nodes and bind matrices, logo, lid geometry and weights, both blend targets, all animation channels, samplers and keyframe data
+Unchanged embedded image/png b5a2b1e736bbf73b8150bb84777ff19a51173b63b03076f97efedd532d87e36e
+Unchanged embedded image/jpeg b3c98de10096f40b313c2b075308691bb5298b167e4aeeaca56d7a6e9152fb28
+Unchanged embedded image/png 7ad9016962f5f2c0a50d028c74849b562006d66f0f5b74da56525ddaab706ebd
+Unchanged embedded image/png c44bc4a55115994111df3e1b6733f769deb2ba5679f330c7f322cf16261a9415
+POSITION changed source rows 16
+NORMAL changed source rows 16
+TEXCOORD_0 changed source rows 0
+JOINTS_0 changed source rows 0
+WEIGHTS_0 changed source rows 20
+Affected source vertices [23951, 23953, 23954, 23955, 23956, 23957, 27628, 27629, 27630, 27631, 27632, 27635, 27636, 27637, 27644, 27645, 27646, 27647, 33948, 37029]
+Source point bounds [-0.02184903  0.5467989   0.23997831] [0.02302199 0.58143634 0.30297634]
+Largest lower UV-border alignment (mm) 1.7305
+PASS all rows outside the lower muzzle unchanged
+Skin vertices 37181 nonzero jaw share 45 peak 0.39237
+Skin vertices 288 nonzero jaw share 220 peak 0.39237
+PASS valid index ranges and normalized weights

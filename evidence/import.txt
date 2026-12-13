@@ -1,0 +1,5 @@
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+[ DONE ] preload_reimporting_scene
+[  66% ] reimport | jaw.glb
+[ DONE ] reimport
+[ DONE ] reimport
