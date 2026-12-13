@@ -1,0 +1,12 @@
+PASS source images, original morph coordinates, rig matrices, jaw, paws and stamp across 176 frames
+0 {'AlertRest': 1.0, 'WryCorner': 1.0, 'QuestionBrow': 0.0, 'Caught': 0.0, 'LookLeft': 0.0, 'LookRight': 0.0}
+23 {'AlertRest': 1.0, 'WryCorner': 1.0, 'QuestionBrow': 0.0, 'Caught': 0.0, 'LookLeft': 1.0, 'LookRight': 0.0}
+38 {'AlertRest': 1.0, 'WryCorner': 1.0, 'QuestionBrow': 1.0, 'Caught': 0.0, 'LookLeft': 1.0, 'LookRight': 0.0}
+69 {'AlertRest': 1.0, 'WryCorner': 1.0, 'QuestionBrow': 0.0, 'Caught': 0.0, 'LookLeft': 0.0, 'LookRight': 0.0}
+90 {'AlertRest': 1.0, 'WryCorner': 1.0, 'QuestionBrow': 0.0, 'Caught': 0.0, 'LookLeft': 0.0, 'LookRight': 0.0}
+102 {'AlertRest': 1.0, 'WryCorner': 1.0, 'QuestionBrow': 0.0, 'Caught': 0.0, 'LookLeft': 0.0, 'LookRight': 1.0}
+108 {'AlertRest': 1.0, 'WryCorner': 0.36, 'QuestionBrow': 0.0, 'Caught': 1.0, 'LookLeft': 0.0, 'LookRight': 1.0}
+151 {'AlertRest': 1.0, 'WryCorner': 1.0, 'QuestionBrow': 0.0, 'Caught': 0.0, 'LookLeft': 0.0, 'LookRight': 0.0}
+175 {'AlertRest': 1.0, 'WryCorner': 1.0, 'QuestionBrow': 0.0, 'Caught': 0.0, 'LookLeft': 0.0, 'LookRight': 0.0}
+Min signed area ratio for affected face triangles 0.38618686592255824
+PASS face baseline returns at 90,151,175
