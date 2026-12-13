@@ -54,10 +54,11 @@ func check():
 					peak=maxf(peak,b.s.get_bone_global_pose(shoulder).origin.distance_to(b.s.get_bone_global_rest(shoulder).origin))
 					heights.append(b.cup.position.y)
 					if n<=31 or n>=90:assert(b.cup.position.is_equal_approx(Vector3(.104,.116,.465)))
-					if n>=30 and n<=90:
-						for j in range(25,37):assert(absf(values[j]-source[j])<.00001)
-					if n in [0,55,61,67,120]:
-						for j in range(1,values.size()):assert(absf(values[j]-source[j])<.00001)
+					# Compare every frame against the previous 48c5ca1 polish trace.
+					# Only the two arm rotations and their derived translations may differ.
+					for j in range(25,values.size()):assert(absf(values[j]-source[j])<.00001)
+					var free=b.s.get_bone_global_pose(b.s.find_bone("hand_r"))
+					assert(free.origin.distance_to(Vector3(-.241,.0631,.367))<.00001)
 				if n==stop:break
 			if stop<0 or stop==125:
 				assert(b.words()=="Nobody touch anything.")

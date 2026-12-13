@@ -120,7 +120,9 @@ func _weight_shift(t: float):
 	var neck_local: Transform3D = s.get_bone_global_pose(s.get_bone_parent(neck)).affine_inverse()*s.get_bone_global_rest(neck)
 	s.set_bone_pose_position(neck,neck_local.origin)
 	s.set_bone_pose_rotation(neck,neck_local.basis.get_rotation_quaternion())
-	apply_global(collar,shift*Basis(Vector3.UP,-.024*weight)*s.get_bone_global_rest(collar).basis)
+	apply_global(collar,shift*Basis(Vector3.BACK,-.095)*Basis(Vector3.UP,-.024*weight)*s.get_bone_global_rest(collar).basis)
+	var free=s.find_bone("clavicle_r")
+	apply_global(free,shift*Basis(Vector3.BACK,.105)*s.get_bone_global_rest(free).basis)
 
 # Retain the original contact window and wrist socket.
 
@@ -149,7 +151,11 @@ func _sample(n: int):
 	var goal=Transform3D(Basis(Vector3.RIGHT,tilt)*desk.basis,desk.origin.lerp(center,lift)+Vector3(0,.025,.08)*sin(lift*PI))
 	var h=goal*socket
 	h.origin+=goal.basis*Vector3(.065,.018,0)*(1.-reach)
-	ik(h)
+	ik(h, "l",Vector3(.63,-1.,-.57).lerp(Vector3(.87,-.73,-.57),lift))
+	# Rest on the outer edge of the free paw.
+	var palm=Basis(Vector3.DOWN,Vector3.FORWARD,Vector3.RIGHT)
+	var rest=Basis(Vector3.UP,.93)*palm*Basis(Vector3.BACK,deg_to_rad(8.))*Basis(Vector3.UP,deg_to_rad(-75.))
+	ik(Transform3D(rest,Vector3(-.241,.0631,.367)),"r",Vector3(-.40,-.62,-.85))
 	var support=s.find_bone("PawSupportL")
 	apply_global(support,h.basis*s.get_bone_global_rest(support).basis)
 	assert(s.get_bone_global_pose(support).origin.distance_to(h.origin)<.00001)
@@ -210,10 +216,10 @@ func apply_global(id,basis):
 	var par=s.get_bone_global_pose(parent).basis
 	s.set_bone_pose_rotation(id,(par.inverse()*basis).orthonormalized().get_rotation_quaternion())
 
-func ik(hand):
-	var a=s.find_bone("upperarm_l")
-	var b=s.find_bone("lowerarm_l")
-	var c=s.find_bone("hand_l")
+func ik(hand,side,pole):
+	var a=s.find_bone("upperarm_"+side)
+	var b=s.find_bone("lowerarm_"+side)
+	var c=s.find_bone("hand_"+side)
 	var shoulder=s.get_bone_global_rest(a).origin
 	var elbow=s.get_bone_global_rest(b).origin
 	var wrist=s.get_bone_global_rest(c).origin
@@ -225,7 +231,7 @@ func ik(hand):
 	var v=elbow.distance_to(wrist)
 	assert(l<u+v)
 	var x=(u*u-v*v+l*l)/(2*l)
-	var pole=Vector3(1.,-.60,-.50)
+
 	var bend=(pole-target*pole.dot(target)).normalized()
 	var hinge=joint+target*x+bend*sqrt(maxf(0,u*u-x*x))
 	var qa=Quaternion((elbow-shoulder).normalized(),(hinge-joint).normalized())
