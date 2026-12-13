@@ -21,7 +21,7 @@ void fragment() {
 		ROUGHNESS = 1.0;
 		SPECULAR = 0.0;
 		if (inked && local_normal.y > 0.99) {
-			vec2 uv = (local_pos.xz - strike) / vec2(0.128, 0.032) + 0.5;
+			vec2 uv = (strike - local_pos.xz) / vec2(0.128, 0.032) + 0.5;
 			ALBEDO = mix(sheet, vec3(0.165), texture(impression, uv).r);
 		}
 	} else {
