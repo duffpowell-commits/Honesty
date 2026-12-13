@@ -1,0 +1,58 @@
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+OPENING phase=0 sample=0 words=Quiet morning.
+OPENING phase=1 sample=0 words=
+OPENING phase=2 sample=120 words=Nobody touch anything.
+OPENING phase=3 sample=120 words=
+OPENING phase=4 sample=120 words=
+HANDOFF skipped=false planted=true closed=true exits=1
+PASS stop -1 identical planted pose 29 bones
+OPENING phase=0 sample=0 words=Quiet morning.
+OPENING phase=4 sample=120 words=
+HANDOFF skipped=true planted=true closed=true exits=1
+PASS stop 0 identical planted pose 29 bones
+OPENING phase=0 sample=0 words=Quiet morning.
+OPENING phase=1 sample=0 words=
+OPENING phase=4 sample=120 words=
+HANDOFF skipped=true planted=true closed=true exits=1
+PASS stop 15 identical planted pose 29 bones
+OPENING phase=0 sample=0 words=Quiet morning.
+OPENING phase=1 sample=0 words=
+OPENING phase=4 sample=120 words=
+HANDOFF skipped=true planted=true closed=true exits=1
+PASS stop 32 identical planted pose 29 bones
+OPENING phase=0 sample=0 words=Quiet morning.
+OPENING phase=1 sample=0 words=
+OPENING phase=4 sample=120 words=
+HANDOFF skipped=true planted=true closed=true exits=1
+PASS stop 61 identical planted pose 29 bones
+OPENING phase=0 sample=0 words=Quiet morning.
+OPENING phase=1 sample=0 words=
+OPENING phase=4 sample=120 words=
+HANDOFF skipped=true planted=true closed=true exits=1
+PASS stop 83 identical planted pose 29 bones
+OPENING phase=0 sample=0 words=Quiet morning.
+OPENING phase=1 sample=0 words=
+OPENING phase=4 sample=120 words=
+HANDOFF skipped=true planted=true closed=true exits=1
+PASS stop 96 identical planted pose 29 bones
+OPENING phase=0 sample=0 words=Quiet morning.
+OPENING phase=1 sample=0 words=
+OPENING phase=4 sample=120 words=
+HANDOFF skipped=true planted=true closed=true exits=1
+PASS stop 115 identical planted pose 29 bones
+OPENING phase=0 sample=0 words=Quiet morning.
+OPENING phase=1 sample=0 words=
+OPENING phase=2 sample=120 words=Nobody touch anything.
+OPENING phase=4 sample=120 words=
+HANDOFF skipped=true planted=true closed=true exits=1
+PASS stop 120 identical planted pose 29 bones
+OPENING phase=0 sample=0 words=Quiet morning.
+OPENING phase=1 sample=0 words=
+OPENING phase=2 sample=120 words=Nobody touch anything.
+OPENING phase=3 sample=120 words=
+OPENING phase=4 sample=120 words=
+HANDOFF skipped=true planted=true closed=true exits=1
+PASS stop 125 identical planted pose 29 bones
+Peak shoulder shift mm 10.2172791957855 final descent mm [1.97073817253113, 0.17447024583817]
+PASS 121 samples, locked grip, planted contacts, fixed head, jaw closed, single exits, no audio nodes, no active player, full-pose handoff
