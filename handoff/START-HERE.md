@@ -39,30 +39,30 @@ Blitzo's motion study: draft PR #10, branch `blitzo/fox-rig-integration` @ `39fc
   could not message it to push a snapshot (no recent message from Duff to carry the request).
 - Therefore this branch, parented on `0c313353`, is the backup of Claude's latest editable work.
 
-## 3. Torque, Blitzo and Claude approved rigs: NOT in any game workspace yet
-Approved rig hashes come from the Director Rewrite & Animation Blueprint (Gate A) and Vig's board entry of
-Dec 11 19:06 UTC ("all four approved rig GLB hashes matched", in Vig's root workspace):
-| Fox | Approved rig SHA-256 (owner-recorded) | Bytes | Where it is |
+## 3. Torque, Blitzo and Claude approved rigs: BACKED UP AND READ BACK (updated 08:11 UTC)
+Source branch: `assets/fox-rigs-approved` in private Honesty. Rigs added in commit
+`edde8714f307825a6c54241d551dbb9d42bc7e30`; branch head `503d697b79877f0bc99f800a27ecef52ee406f3d` adds only
+`handoff/APPROVED-FOX-RIG-INTAKE.md` (source: Drive "Slop-Wars-Team-actual-rig-motion-proof.zip", SHA-256
+`22468bf9dc87a78ce0cc2215f8ef13a5ba80e19dd484883ec219cfd04db6ab26`, entries under fox-rigs-others/retarget-proof).
+| Fox | Filename (repo root) | Bytes | SHA-256 |
 |---|---|---|---|
-| Torque | `c18d92b13ca65fff8d7729afeba64892538c5912ebccc3d663dbab0b7bbe7564` | not recorded | Vig's root workspace only |
-| Claude | `d6c9e506bf0c1978c3e7c92d8cd5fa0e7ccf969ca1dbe1950d344d34d113a08e` | not recorded | Vig's root workspace only |
-| Blitzo | `0c776d022da5f4f5a97c38f5ebd027995565d6f115b4c46a9bfb9cfddfddb802` | not recorded | Vig's root workspace only |
+| Torque | `Torque-35k-KinemIQ-talking.glb` | 13,795,080 | `c18d92b13ca65fff8d7729afeba64892538c5912ebccc3d663dbab0b7bbe7564` |
+| Claude | `Claude-35k-KinemIQ-talking.glb` | 14,010,512 | `d6c9e506bf0c1978c3e7c92d8cd5fa0e7ccf969ca1dbe1950d344d34d113a08e` |
+| Blitzo | `Blitzo-35k-KinemIQ-talking.glb` | 13,371,116 | `0c776d022da5f4f5a97c38f5ebd027995565d6f115b4c46a9bfb9cfddfddb802` |
 
-- I hashed every .glb/.zip/.res blob in Honesty's full history (all 46): none matches these three. The repo
-  only has the rejected legacy cast (`project/cast/torque.glb` 5c7de2eb..., `blitzo.glb` 15cc2b2c...,
-  `claude.glb` e7299120...). Those do NOT count.
-- Most likely container (per the Canonical Art Intake Lock): Drive "Slop-Wars-Team-actual-rig-motion-proof.zip",
-  https://drive.google.com/file/d/1WhQioyQuBy5h7S4W_nTNuP4-Jt0bx_mA/view , 83,446,727 bytes, SHA-256
-  `22468bf9dc87a78ce0cc2215f8ef13a5ba80e19dd484883ec219cfd04db6ab26` (owner-recorded). That the three rigs are
-  inside it is not verified: this workspace's Drive connector refuses files over 10 MB.
-- Unrigged Meshy masters (not the rigs) are already pinned in `private-master-pointers.tsv` with bytes and SHA-256.
-- Textures and matching animations for these three rigs: not located as separate files; assumed embedded in the
-  GLBs / proof ZIP. Unverified.
-- Who can open them now: Vig's root workspace (per Vig). Claude's cloud game workspace: cannot (not in Git;
-  Drive over 10 MB). Torque: unknown.
-- Fix: Vig (or Duff) commits the three exact GLBs, unchanged, to a new private Honesty branch such as
-  `assets/fox-rigs-approved`, the same way Blitzo delivered the Vig motion ZIP. Then any Claude session can
-  pull and hash them in a minute.
+Who verified what, kept separate:
+- Vig (intake note on that branch): pushed the three files unchanged; matched local SHA-256 and GitHub blob ID and length.
+- Claude, this audit (cloud workspace, read-only): pulled all three from `edde8714` and again from `503d697`; bytes and
+  SHA-256 match the table and the Director Blueprint's Gate A hashes. Parsed each GLB's own glTF data: 1 skin with
+  25 joints, 3 embedded images, 1 material, 0 morph targets, and exactly one animation, `KinemIQ_Idle_talking_relative`.
+  I did not run a Godot import.
+- Claude T-057 builder session (a separate builder, not independent review), as relayed at 08:09 UTC: each opens in
+  Godot 4.8 with 25 bones, its own texture and one talking idle clip, no walk or turn clips.
+- Receipt is not visual or animation acceptance. The rejected legacy cast in `project/cast/` still does not count.
+
+Textures: embedded in each GLB (3 images each). Animations: only the talking idle. Walk, turn, step/settle and
+celebration clips for Torque, Claude and Blitzo do not exist yet (see section 6).
+Who can open them: any session with Honesty access (this cloud workspace pulled and hashed them); Vig's root workspace.
 
 ## 4. Parallel work
 | Item | State | Location, bytes, SHA-256 |
@@ -90,12 +90,14 @@ The Google Docs stay the editable originals; these are dated snapshots.
   any Honesty branch. Cannot download Drive files over 10 MB.
 - Vig: board, Dec 13 06:57 UTC: downloaded and verified the PR #11 ZIP (bytes, SHA-256, all seven files).
   Dec 11 19:06 UTC: holds all four approved rigs in his root workspace.
+- Approved Torque/Claude/Blitzo rigs: Vig pushed them; this audit pulled and hashed them (section 3).
 - Torque: board ACK ~06:57 UTC Dec 13 claimed the T-057 review and said he would receipt-verify his download
   first. No receipt result posted as of 07:30 UTC. Torque's access to the other rigs: not stated.
-- Claude T-057 builder: verified its own ZIP download (06:51 UTC). Session now disconnected.
+- Claude T-057 builder: verified its own ZIP download (06:51 UTC); reported opening the three rigs in Godot 4.8 (relayed 08:09 UTC).
 
 ## 6. Still missing, and who can fix it
-1. Torque, Claude and Blitzo approved rig GLBs in Git: Vig or Duff pushes the three exact files to a private branch.
+1. Walk, turn and settle animations for Torque, Claude and Blitzo: none exist; their rigs carry only a talking idle.
+   Needs an approved scope from Vig before anyone retargets motion.
 2. A SHA-256 for the oak-office master split archive: whoever holds it locally (Vig or Duff) records it here.
 3. Torque's stamp study: Torque names the file and pushes it, or confirms the Drive stamp reference is it.
 4. Torque's receipt check of the PR #11 ZIP: Torque posts it on the board.
