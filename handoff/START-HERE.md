@@ -28,6 +28,17 @@ Three Vig assets, kept distinct (all in `project/cast/vig_rig/` at acd24326 and 
 | Baked motion library (Blitzo's, from the v2 handoff ZIP) | `vig_pilot_anims.res` | 223,958 | `edf56f42acc62c5738ece5b85be73589e0f1e78d97268767f3f5d95d56f5ffb1` |
 | Motion v2 handoff ZIP (input) | `Slop-Wars-Vig-Motion-v2-Handoff.zip` on branch `assets/vig-motion-v2-handoff` @ `a7e4a4d963dca41aa92e46ed5cc12aa791e6a26d` | 21,269,896 | `0a10df3ceae36cf90c3b33e4d199d684ce2c4a094475968793a8871ed42c6cec` |
 Each texture set (`vig_rig_Image_0..2`, logo) exists twice, once per GLB, same sizes.
+Source of Vig's motion, pinned (read back 08:14 UTC Dec 13; both copies pulled read-only and hashed by this audit):
+| Copy | Branch @ commit | Path | Bytes | SHA-256 |
+|---|---|---|---|---|
+| 1 | `assets/vig-motion-v2-handoff` @ `a7e4a4d963dca41aa92e46ed5cc12aa791e6a26d` | `Slop-Wars-Vig-Motion-v2-Handoff.zip` | 21,269,896 | `0a10df3ceae36cf90c3b33e4d199d684ce2c4a094475968793a8871ed42c6cec` |
+| 2 | `blitzo/fox-rig-integration` (draft PR #10) @ `39fcf13c9e9aa134dd85f16aaaac4d5a0370352c` | `handoff/Slop-Wars-Vig-Motion-v2-Handoff.zip` | 21,269,896 | `0a10df3ceae36cf90c3b33e4d199d684ce2c4a094475968793a8871ed42c6cec` |
+Inside the ZIP (extracted and hashed): `godot/vig_pilot_anims.res` 223,958 B `edf56f42acc62c5738ece5b85be73589e0f1e78d97268767f3f5d95d56f5ffb1`
+(same as the library in the game at acd24326), clips `step_turn_settle`, `walk_inplace`, `idle_inplace`;
+`source/assets/vig_rig.glb` `ef4bfc05...201b` (the approved rig); CC0 KinemIQ donors (Walk_forwards, Idle_relaxed,
+mannequin), bake/render scripts, previews and evidence. These clips are Vig's only. The T-057 builder hashed copy 1
+before building (its working notes).
+
 Blitzo's motion study: draft PR #10, branch `blitzo/fox-rig-integration` @ `39fcf13c9e9aa134dd85f16aaaac4d5a0370352c` (offline study, not for merge).
 
 ## 2. Claude's T-057 workspace: everything editable is on GitHub
