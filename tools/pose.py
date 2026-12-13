@@ -11,12 +11,20 @@ def align(a,b):
 def turn(axis,deg):return R.from_rotvec(unit(axis)*np.deg2rad(deg)).as_matrix()
 def smooth(t):
  x=np.clip(t,0,1);return x*x*(3-2*x)
+def ease(x,amount=.45):
+ # Blend cubic and quintic ease, retaining the original contact endpoints.
+ u=np.clip(x,0,1)
+ return (1-amount)*smooth(u)+amount*u**3*(10-15*u+6*u*u)
 def pose(n,before=False):
  t=n/30
- hold=smooth((t-.6)/.36)*(1-smooth((t-3.35)/.36))
- reach=smooth(t/.6)*(1-smooth((t-3.71)/.60))
- travel=smooth((t-1.30)/.52)*(1-smooth((t-2.60)/.44))
- lift=smooth((t-1.05)/.38)*(1-smooth((t-1.87)/.23))+smooth((t-2.32)/.28)*(1-smooth((t-2.96)/.34))
+ hold=smooth((n-18)/10.8)*(1-ease((n-101)/12,.65))
+ # Draw back 2 mm before reaching. Keep the paw still until release is complete.
+ reach=ease((n-2)/16,.25)-.032*np.sin(np.pi*np.clip(n/5,0,1))**2
+ reach*=1-ease((n-113)/19)
+ # Start the transfer during lift, leaving the downstroke and pad dwell intact.
+ travel=ease((n-37)/18,.35)*(1-ease((n-76)/17,.35))
+ lift=ease((n-31)/13,.65)*(1-smooth((t-1.87)/.23))
+ lift+=ease((n-69.6)/9.4)*(1-ease((n-88)/12,.8))
  pad=np.array([.19,-.035,.395])
  dock=np.array([.40,-.035,.361])
  center=dock+(pad-dock)*travel+np.array([0,.025*travel+.031*lift,0])

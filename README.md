@@ -1,3 +1,27 @@
+# Torque stamp · Astra 6.3
+
+[Full-speed comparison](astra63/stamp.mp4) · [Pickup, press and set-down](astra63/press.jpg) · [Editable motion](tools/pose.py) · [Godot samples](scene/held.json) · [Checksums](SHA256SUMS)
+
+Each 133-frame take lasts 4.43 seconds at 30 fps. The upper panel shows the original and the lower panel shows the polish. The side view runs first, then overhead. Both use the original Godot cameras. The small draw-back leads into the reach, lateral transfer starts during the eased lift, and the fingers now finish releasing before the paw retreats. The downstroke and contact poses at frames 56–69 match the original. Glove-like stitching remains a separate art blocker.
+
+The private backup branch `assets/astra63-stamp-original` holds fb9674c4cc679dd49b392d8493ca3545c28363dd. The packed Blender asset, GLB, camera script and all 25 bones are unchanged. Motion lives in the Python curves and JSON. The root video, root still, diagnostic path and fixed files, and evidence directory below are original study materials.
+
+Godot 4.8.stable.official.6b1d9928d replayed [before](astra63/before.log) and [after](astra63/after.log). The stamp stayed on the dock through frame 31 and from 100, and seated on the pad at 63–69 within 0.2 mm. Peak elbow step fell from 10.74 to 8.93 mm. Press wrist bend remained 2.45°. The [fit run](astra63/fit.log) estimates 0.29–0.54 mm fingertip gaps over frames 31–99 using the original sampled method. These measurements do not prove continuous skin contact. Rendered offline with Mesa software OpenGL. No device test.
+
+To regenerate the polished take, start from this branch in a scratch copy with NumPy and SciPy. Use the checked-in GLB as the source of the unchanged base positions and binds.
+
+    mkdir mini
+    cp scene/torque.glb mini/base.glb
+    python tools/export.py
+    python tools/fit.py
+    cmp mini/held.json scene/held.json
+    godot --headless --editor --path scene --import
+    godot --headless --path scene --script "$PWD/tools/contact_replay.gd" -- /tmp
+
+Use the side and top commands below for both revisions with separate output folders.
+
+---
+
 # Torque • stamp grip study
 
 **Technical review only.** The approved source has dark stitched panels that look like gloves. They remain visible and fail the bare-fur art requirement. This study changes no source art or original bone weights.
