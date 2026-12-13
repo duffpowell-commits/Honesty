@@ -414,9 +414,12 @@ func _table() -> void:
 	add_child(table)
 	table.position = TABLE
 	table.scale = Vector3.ONE * 1.3      # the patties have to read on a phone
-	Kit.disc(table, 0.07, 0.92, Vector3(0, 0.46, 0), Color("#a9683f"), 8)
-	Kit.disc(table, 0.34, 0.05, Vector3(0, 0.03, 0), Color("#a9683f"), 14)
-	Kit.disc(table, 0.62, 0.06, Vector3(0, 0.95, 0), Color("#e9b872"), 22)
+	# Keep the plate, food, hit/read positions, and show/hide ownership unchanged.
+	var oak: Node3D = preload("res://models/office-copy/oak-planning-table.gltf").instantiate()
+	oak.name = "OakPlanningTable"
+	oak.scale = Vector3(0.752, 1.07142857, 1.65333333)
+	oak.position.y = -0.01642857
+	table.add_child(oak)
 	Kit.disc(table, 0.52, 0.03, Vector3(0, 1.0, 0), Color("#f7f2df"), 22)
 	for p in 2:
 		var at := Vector3(-0.24 + p * 0.48, 1.06, 0.02)
