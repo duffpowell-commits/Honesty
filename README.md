@@ -1,3 +1,13 @@
+# Torque · White paper and graphite stamp
+
+[Portrait comparison](finish/stamp.mp4) · [Contact at frame 66](finish/press.jpg) · [Material](scene/finish.gdshader) · [Godot contact replay](finish/contact.log)
+
+Left shows the preserved motion pass at 0b6a32fe89d458a4e6d023430d7d48546dd64a7d. Right shows the new finish. Both run at 30 fps for 133 frames. The stamp has a graphite body, slate bands and a thin brass accent. The source has one blue pad, so the shader places a matte white sheet on its top face with a 5 mm blue border. No new geometry, animation, camera, rig or fox edits. Glove-like stitching remains unresolved.
+
+Godot 4.8 replay logs matched the prior take for both views. At frames 63–69 the stamp base meets the surface at Y −10 mm, with at least 33 mm nominal clearance inside the white edges. Both columns use the same 356 × 560 crops from 640 × 560 renders, starting at X 20 for side and X 140 for overhead. Across all frames, changed pixels remained at least 44 and 34 pixels from the horizontal crop boundaries respectively. Checked the decoded 720 × 1280 comparison at 324 × 576. No physical phone test.
+
+## Previous motion study
+
 # Torque stamp · Astra 6.3
 
 [Full-speed comparison](astra63/stamp.mp4) · [Pickup, press and set-down](astra63/press.jpg) · [Editable motion](tools/pose.py) · [Godot samples](scene/held.json) · [Checksums](SHA256SUMS)

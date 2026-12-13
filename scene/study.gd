@@ -17,7 +17,14 @@ func part(parent,geo,pos,color):
 	var mat=StandardMaterial3D.new()
 	mat.albedo_color=Color(color)
 	mat.roughness=.78
-	ob.material_override=mat
+	if color in ["30343c","236cac"]:
+		var finish=ShaderMaterial.new()
+		finish.shader=preload("res://finish.gdshader")
+		finish.set_shader_parameter("paper",color=="236cac")
+		finish.set_shader_parameter("base",Color(color))
+		ob.material_override=finish
+	else:
+		ob.material_override=mat
 	parent.add_child(ob)
 func disc(r,h,y,n,col):
 	var geo=CylinderMesh.new()
@@ -35,8 +42,8 @@ func setup():
 	mesh=actor.find_children("*","MeshInstance3D",true,false)[0]
 	for a in actor.find_children("*","AnimationPlayer",true,false):a.active=false
 	root.add_child(stamp)
-	disc(.07,.16,.08,10,"b23a48")
-	disc(.035,.14,.22,8,"5a3a2a")
+	disc(.07,.16,.08,10,"30343c")
+	disc(.035,.14,.22,8,"454d59")
 	box(Vector3(1.5,.05,.61),Vector3(.1,-.06,.565),"b68255")
 	box(Vector3(.216,.025,.216),Vector3(.19,-.0225,.395),"236cac")
 	var env=Environment.new()
