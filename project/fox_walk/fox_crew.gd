@@ -39,8 +39,9 @@ func _process(delta: float) -> void:
 		step(delta)
 
 ## Adds one fox (a cast GLB and its baked gait library) standing on `mark`, or at the origin.
-func add_fox(fox_name: String, scene: PackedScene, gait: AnimationLibrary, mark := "") -> Node3D:
-	var m: Node3D = FoxMover.new()
+func add_fox(fox_name: String, scene: PackedScene, gait: AnimationLibrary, mark := "", mover_script: Script = null) -> Node3D:
+	# A fox on its own rig brings its own mover with the same calls (Vig: fox_walk/vig_mover.gd).
+	var m: Node3D = FoxMover.new() if mover_script == null else mover_script.new()
 	m.name = fox_name.capitalize()
 	add_child(m)
 	m.setup(scene.instantiate(), gait)

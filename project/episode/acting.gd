@@ -58,6 +58,13 @@ const HABITS := [
 	{"tail": [10.0, 1.6], "sway": 1.6, "ear": 6.0, "bob": 0.6},     # Claude: a twitch when he thinks
 ]
 const BLEND := 0.22
+## Vig's approved rig (T-057) has UE-style bone names and rotated rests. The poses above are written
+## for the cast rig, whose "L" side is -X and whose rests are the world's axes, so on Vig each name maps
+## to the bone on the same side (-X is "_r" there) and each turn is taken in the world frame of that
+## bone's rest. He has no jaw, brow or paw bones; those keys are skipped.
+const RIG_NAMES := {"armL": "upperarm_r", "elbowL": "lowerarm_r", "pawL": "hand_r", "armR": "upperarm_l",
+	"elbowR": "lowerarm_l", "pawR": "hand_l", "earL": "ear_r", "earR": "ear_l", "head": "Head",
+	"chest": "spine_03", "tail": "tail_01", "brush": "tail_02"}
 
 var mover: Node3D
 var skel: Skeleton3D
@@ -84,6 +91,8 @@ var still := false             # reduced motion: poses snap, nothing oscillates
 var twitch := 0.0
 var pop := 0.0                 # a hop of surprise, 1 -> 0
 var mirror := false            # play the next pose with the other arm (the one the camera sees)
+var rest_frame := {}           # bone index -> global rest rotation, only on a rig with rotated rests
+var body: Node3D               # where the fox's body is (Vig's moves away from his mover in the cinematic)
 
 func _init(fox_mover: Node3D, index: int) -> void:
 	mover = fox_mover
@@ -91,15 +100,22 @@ func _init(fox_mover: Node3D, index: int) -> void:
 	skel = mover.skel
 	for b in skel.get_bone_count():
 		bones[skel.get_bone_name(b)] = b
+	body = mover.get("ground") if mover.get("ground") != null else mover
+	if not bones.has("armR") and bones.has("upperarm_l"):
+		for n in RIG_NAMES:
+			if bones.has(RIG_NAMES[n]):
+				var b: int = bones[RIG_NAMES[n]]
+				bones[n] = b
+				rest_frame[b] = skel.get_bone_global_rest(b).basis.get_rotation_quaternion()
 	var driven := {}
 	var player: AnimationPlayer = mover.fox.find_children("*", "AnimationPlayer", true, false)[0]
 	for clip in player.get_animation_list():
 		var anim := player.get_animation(clip)
 		for track in anim.get_track_count():
 			driven[str(anim.track_get_path(track)).get_slice(":", 1)] = true
-	for n in bones:
-		if not driven.has(n):
-			loose[bones[n]] = skel.get_bone_rest(bones[n]).basis.get_rotation_quaternion()
+	for b in skel.get_bone_count():
+		if not driven.has(skel.get_bone_name(b)):
+			loose[b] = skel.get_bone_rest(b).basis.get_rotation_quaternion()
 	clock = index * 1.7
 
 func gesture(pose: String, time := BLEND) -> void:
@@ -179,7 +195,7 @@ func apply(delta: float) -> void:
 	var live := 0.0 if still else 1.0
 	# Where the head is turned: toward a point if it was given one, and never past the shoulders.
 	if look_point != null:
-		var local: Vector3 = mover.global_transform.affine_inverse() * (look_point as Vector3) - Vector3(0, 1.75, 0)
+		var local: Vector3 = body.global_transform.affine_inverse() * (look_point as Vector3) - Vector3(0, 1.75, 0)
 		look_goal = Vector2(clampf(rad_to_deg(atan2(local.x, local.z)), -62, 62),
 			clampf(rad_to_deg(-atan2(local.y, Vector2(local.x, local.z).length())), -28, 30))
 	look = look.lerp(look_goal, 1.0 if still else minf(1.0, delta * 6.0))
@@ -210,7 +226,11 @@ func apply(delta: float) -> void:
 			var b: int = bones[n]
 			var v: Vector3 = layer[n]
 			var base: Quaternion = loose[b] if loose.has(b) and layer == now else skel.get_bone_pose_rotation(b)
-			skel.set_bone_pose_rotation(b, base * Quaternion.from_euler(v * (PI / 180.0)))
+			var turn := Quaternion.from_euler(v * (PI / 180.0))
+			if rest_frame.has(b):
+				var r: Quaternion = rest_frame[b]
+				turn = r.inverse() * turn * r
+			skel.set_bone_pose_rotation(b, base * turn)
 	for b in loose:
 		if not now.has(skel.get_bone_name(b)) and not extra.has(skel.get_bone_name(b)):
 			skel.set_bone_pose_rotation(b, loose[b])

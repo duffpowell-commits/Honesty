@@ -11,6 +11,10 @@ const Acting = preload("res://episode/acting.gd")
 const Kit = preload("res://episode/kit.gd")
 const Wardrobe = preload("res://episode/wardrobe.gd")
 const Rules = preload("res://episode/rules.gd")
+const VigMover = preload("res://fox_walk/vig_mover.gd")
+## Vig is the approved rig with its own textures, studio logo and third-eye blink (T-057); the other
+## three are still the cast GLBs below. CAST[0] stays for anything that reads the old cast model.
+const VIG_RIG := preload("res://cast/vig_rig/vig_rig.glb")
 const NAMES := ["vig", "blitzo", "torque", "claude"]
 const CAST := [preload("res://cast/vig.glb"), preload("res://cast/blitzo.glb"),
 	preload("res://cast/torque.glb"), preload("res://cast/claude.glb")]
@@ -239,17 +243,26 @@ func _cast() -> void:
 		crew.set_mark("row_" + n, row[i], 0.5)
 		crew.set_mark("bow_" + n, Vector3(-1.45 + i * 1.1, 0, 0.75), 0.25 - i * 0.12)
 		crew.set_mark(crew.home_mark(n), desks[i], [0.5, 1.1, 0.3, -0.5][i])
-		var m: Node3D = crew.add_fox(n, CAST[i], GAIT[i], crew.home_mark(n))
-		for part in m.fox.find_children("*", "MeshInstance3D", true, false):
-			part.set_surface_override_material(0, paint)
-		Wardrobe.patch(m.fox)
-		_shadow(m)
+		var m: Node3D
+		if i == Rules.VIG:
+			# His own materials and logo stay as delivered: no paint, no shoulder patch.
+			m = crew.add_fox(n, VIG_RIG, null, crew.home_mark(n), VigMover)
+		else:
+			m = crew.add_fox(n, CAST[i], GAIT[i], crew.home_mark(n))
+			for part in m.fox.find_children("*", "MeshInstance3D", true, false):
+				part.set_surface_override_material(0, paint)
+			Wardrobe.patch(m.fox)
+		var body: Node3D = m.get("ground") if m.get("ground") != null else m
+		_shadow(body)
 		acts.append(Acting.new(m, i))
-		var tag := Kit.sign(m, n.capitalize(), Vector3(0, 2.08, 0), 30, TAG_COLORS[i], Kit.UI_FONT)
+		var tag := Kit.sign(body, n.capitalize(), Vector3(0, 2.08, 0), 30, TAG_COLORS[i], Kit.UI_FONT)
 		tag.hide()
 		tags.append(tag)
 	fable_kit = Wardrobe.tailor_fable(crew.movers["claude"].fox)
 	_fable_body(crew.movers["claude"].fox)
+	# Where Vig's arrival (step_turn_settle) ends in the opening: the clip walks about 2 m and turns
+	# 90 degrees left, so ending here, facing the room, starts him in open floor clear of every desk.
+	crew.set_mark("arrive_vig", Vector3(-1.1, 0, 0.9), 0.3)
 	crew.set_mark("act", Vector3(0.95, 0, 0.3), 1.35)
 	crew.set_mark("plate", Vector3(0.85, 0, 0.35), 1.45)
 	crew.set_mark("cab_front", Vector3(2.3, 0, 0.75), 2.3)
@@ -268,7 +281,30 @@ func mover(i: int) -> Node3D:
 	return crew.movers[NAMES[i]]
 
 func head_point(i: int) -> Vector3:
-	return mover(i).global_position + Vector3(0, 1.8, 0)
+	var m := mover(i)
+	return (m.body_position() if m.has_method("body_position") else m.global_position) + Vector3(0, 1.8, 0)
+
+## Vig walks in, turns 90 degrees and settles at `mark`: Blitzo's authored step_turn_settle, started
+## where it has to start to end on the mark. While it plays the clip owns his motion and his mover
+## stands still; skipping (or any new cue) lands him on the same end. Reduced motion just puts him there.
+func vig_settle_in(mark: String) -> void:
+	var at: Array = crew.marks[mark]
+	crew.place("vig", mark)
+	if reduced:
+		return
+	var start: Array = VigMover.cine_start(at[0], at[1])
+	mover(Rules.VIG).perform(start[0], start[1])
+
+## Vig stands where vig_settle_in(mark) will start him (the title screen, so the opening starts without a jump).
+func vig_wait_for(mark: String) -> void:
+	var at: Array = crew.marks[mark]
+	crew.place("vig", mark)
+	if not reduced:
+		var start: Array = VigMover.cine_start(at[0], at[1])
+		mover(Rules.VIG).snap_to(start[0], start[1])
+
+func vig_settled() -> void:
+	mover(Rules.VIG).finish_cinematic()
 
 ## A gesture with whichever arm the camera can see.
 func gesture(i: int, pose: String, time := 0.22) -> void:

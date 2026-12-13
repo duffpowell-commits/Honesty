@@ -382,6 +382,7 @@ func _begin() -> void:
 		await _splash()
 	if boot == "title":
 		dress("opening")
+		stage.vig_wait_for("arrive_vig")
 		stage.cut("ending")
 		stage.shot("office", 20.0)
 		var buttons := [["new", "New game"]]
@@ -888,7 +889,8 @@ func opening() -> void:
 	cinema(true)
 	dress("opening")
 	stage.shot("desk_row", 7.0)
-	stage.play(V, ["write", 3.0])
+	# Vig walks in, turns to the room and settles (T-057: Blitzo's step_turn_settle on the approved rig).
+	stage.vig_settle_in("arrive_vig")
 	stage.play(B, ["stamp_up", 0.3, "stamp_down", 0.4, "think", 2.0])
 	stage.play(T, ["think", 3.0])
 	stage.play(C, ["type", 3.0])
