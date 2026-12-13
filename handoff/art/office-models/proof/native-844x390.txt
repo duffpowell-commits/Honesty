@@ -1,0 +1,27 @@
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 25.0.7-2+deb13u1 - Compatibility - Using Device: Mesa - llvmpipe (LLVM 19.1.7, 256 bits)
+SNAP title 844x390
+TAP card:new New game (1038.5, 739.2001)
+SNAP opening 844x390
+SNAP desks 844x390
+TAP skip Skip » (1939.154, 211.6923)
+TAP card:go Start (1038.5, 621.0461)
+SNAP patty 844x390
+TAP fox2 Torque (1038.5, 871.3846)
+TAP act:scan:-1 Scan the patties (355.1923, 871.3846)
+SNAP scan 844x390
+TAP fox0 Vig (218.5308, 871.3846)
+TAP act:brief:-1 Write the brief (526.0192, 871.3846)
+TAP fox1 Blitzo (628.5154, 871.3846)
+TAP act:glint:0 Glint the RAW patty (355.1923, 871.3846)
+TAP fox3 Claude (1448.485, 871.3846)
+TAP act:sear:1 Sear the COOKED patty (1038.5, 871.3846)
+TAP fox4 Coffee (1858.469, 871.3846)
+TAP act:coffee:-1 Coffee break (526.0192, 871.3846)
+SNAP marks 844x390
+TAP fox2 Torque (1038.5, 871.3846)
+TAP act:verify:-1 Verify both proofs (1038.5, 871.3846)
+SNAP passed 844x390
+PATTY PASS 844x390 taps=15 signed=2 chapter=greenlight

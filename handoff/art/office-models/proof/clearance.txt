@@ -1,0 +1,20 @@
+PAIR CHECKS 28 using Blender BVH on Godot global triangles. CROSS flags intersections.
+EDGE BriefDesk 0.4500
+CLEARANCE BriefDesk 0.4500 Vig [-2.29999995 -1.14999998]
+EDGE ProofBoard 0.4500
+CLEARANCE ProofBoard 0.4500 Torque [ 0.1        -1.14999998]
+EDGE Terminal 0.4000
+CLEARANCE Terminal 0.4000 Claude [ 2.         -1.20000005]
+EDGE Writer 0.4005
+CLEARANCE Writer 0.3906 Blitzo [-2.3499999   0.89999998]
+EDGE StudySeat 0.5123
+CLEARANCE StudySeat 0.4693 Vig [-2.83139706 -1.01739669]
+EDGE StudyLibrary 1.2982
+CLEARANCE StudyLibrary 1.2976 Vig [-2.597054   -1.07618821]
+EDGE Wardrobe 0.5116
+CLEARANCE Wardrobe 0.4907 Claude [ 2.         -1.20000005]
+EDGE ReviewChair 0.4724
+CLEARANCE ReviewChair 0.4372 Torque [-0.03732815 -0.97323483]
+Actor center samples 624 distinct 51
+Blender 4.3.2
+Blender quit

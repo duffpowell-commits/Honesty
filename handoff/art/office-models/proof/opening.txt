@@ -1,0 +1,19 @@
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 25.0.7-2+deb13u1 - Compatibility - Using Device: Mesa - llvmpipe (LLVM 19.1.7, 256 bits)
+
+TAP card:new New game (270.0, 742.4)
+line 0 Quiet morning. Nobody touch anything.
+line 1 No bugs since nine. I feel unwell.
+line 2 Well, I fixed the printer driver. You know how it kept spitting out blank pages? That was one line.
+line 3 Claude, tell me that noise came from the coffee machine.
+line 4 I would love to tell you that.
+line 5 Did you actually test the fix?
+line 6 It passed. Technically, we're testing the rest of it now.
+line 7 WE COME IN PEACE. (PROBABLY.)
+line 8 They put 'probably' in writing. I'd leave it alone.
+line 9 Nobody open the cab—
+line 10 I'm gonna need a bigger stamp. Which one's lunch?
+line 11 I can't tell either. Give me a second to scan them.
+Reached Start without skipping the opening.

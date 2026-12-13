@@ -1,0 +1,11 @@
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+[ DONE ] preload_reimporting_scene
+[  86% ] reimport | walnut-bookcase.glb
+[  87% ] reimport | vig-recliner.glb
+[  89% ] reimport | vig-ledgers.glb
+[  90% ] reimport | torque-oak-closet.glb
+[  91% ] reimport | draper-filing-cabinet.glb
+[  92% ] reimport | draper-archives.glb
+[  93% ] reimport | blitzo-writing-desk.glb
+[ DONE ] reimport
+[ DONE ] reimport
