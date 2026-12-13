@@ -149,18 +149,13 @@ func _room() -> void:
 	shell.get_node("rug inset").position.y = 0.042
 	Kit.box(self, Vector3(0.16, 3.04, 5.8), Vector3(4.02, 1.52, 0), Color("#d8c79c"))       # the wall the model leaves open
 	Kit.box(self, Vector3(8.2, 0.3, 0.2), Vector3(0, 3.15, -2.86), Color("#a9683f"))         # picture rail
-	var desks := [["brief-desk", Vector3(-2.55, 0, -2.1), 0.0], ["review-board", Vector3(0.25, 0, -2.1), 0.0],
-		["build-terminal", Vector3(2.5, 0, -2.1), 0.0], ["brief-desk", Vector3(-3.25, 0, 0.75), PI / 2]]
-	for d in desks:
-		var desk: Node3D = load("res://models/%s.glb" % d[0]).instantiate()
-		add_child(desk)
-		desk.position = d[1]
-		desk.rotation.y = d[2]
-		if d[2] != 0.0:      # Blitzo's QA desk: an ink pad and a stamp instead of the brief
-			desk.get_node("brief").hide()
-			Kit.box(desk, Vector3(0.34, 0.05, 0.24), Vector3(0.4, 1.105, 0.05), Color("#7a1f2b"))
-			Kit.disc(desk, 0.07, 0.16, Vector3(-0.1, 1.17, 0.1), Color("#b23a48"), 10)
-			Kit.disc(desk, 0.035, 0.14, Vector3(-0.1, 1.31, 0.1), Color("#5a3a2a"), 8)
+	# Furniture belongs to this small stage. Retain the local QA tools and the original desk mark.
+	var furniture: Node3D = preload("res://models/office-copy/fitted-office.tscn").instantiate()
+	add_child(furniture)
+	var desk: Node3D = furniture.get_node("Writer")
+	Kit.box(desk, Vector3(0.34, 0.05, 0.24), Vector3(0.4, 1.105, 0.05), Color("#7a1f2b"))
+	Kit.disc(desk, 0.07, 0.16, Vector3(-0.1, 1.17, 0.1), Color("#b23a48"), 10)
+	Kit.disc(desk, 0.035, 0.14, Vector3(-0.1, 1.31, 0.1), Color("#5a3a2a"), 8)
 	# The studio's mark, framed over Torque's board: the exact splash art.
 	var frame := Kit.box(self, Vector3(0.86, 0.86, 0.05), Vector3(3.2, 2.25, -2.74), Color("#a9683f"))
 	Kit.picture(frame, Wardrobe.LOGO, Vector2(0.76, 0.76), Vector3(0, 0, 0.03))

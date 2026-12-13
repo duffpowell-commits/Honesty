@@ -1,0 +1,32 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="PackedScene" path="res://models/brief-desk.glb" id="1_brief"]
+[ext_resource type="PackedScene" path="res://models/review-board.glb" id="2_board"]
+[ext_resource type="PackedScene" path="res://models/build-terminal.glb" id="3_terminal"]
+[ext_resource type="PackedScene" path="res://models/office-copy/hero/blitzo-writing-desk.glb" id="4_desk"]
+[ext_resource type="PackedScene" path="res://models/office-copy/hero/vig-recliner.glb" id="5_seat"]
+
+[node name="OfficeFurniture" type="Node3D"]
+
+[node name="BriefDesk" parent="." instance=ExtResource("1_brief")]
+position = Vector3(-2.045, 0, -2.1)
+scale = Vector3(0.72, 1, 1)
+
+[node name="ProofBoard" parent="." instance=ExtResource("2_board")]
+position = Vector3(0.25, 0, -2.1)
+
+[node name="Terminal" parent="." instance=ExtResource("3_terminal")]
+position = Vector3(2.5, 0, -2.1)
+
+[node name="Writer" type="Node3D" parent="."]
+position = Vector3(-3.25, 0, 0.75)
+rotation = Vector3(0, 1.5707963, 0)
+
+[node name="WritingDesk" parent="Writer" instance=ExtResource("4_desk")]
+position = Vector3(0, 0.053, 0)
+scale = Vector3(1.35, 1.3513158, 1.35)
+
+[node name="StudySeat" parent="." instance=ExtResource("5_seat")]
+position = Vector3(-3.36, 0.053, -1.95)
+rotation = Vector3(0, 0.07, 0)
+scale = Vector3(0.96, 0.96, 0.96)
