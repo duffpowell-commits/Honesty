@@ -505,10 +505,17 @@ func _card(s: Vector2) -> void:
 	var art := 96 * k if card.get("logo", false) else 0.0
 	var buttons: Array = card.get("buttons", [])
 	var sub_h := _lines(card.get("sub", ""), w - 32 * k, 13, Kit.MONO_FONT) * _px(13) * 1.4 + 6 * k if card.get("sub", "") != "" else 0.0
-	var h := 26 * k + art + 40 * k + sub_h + body_h + (64 * k if not buttons.is_empty() else 12 * k)
-	var r := Rect2((s.x - w) / 2.0, maxf(6 * k, (s.y - h) / 2.0), w, h)
 	var tone: Color = card.get("tone", GOLD)
-	_panel(r, CHAR, tone, 16)
+	var panel := _panel(Rect2(), CHAR, tone, 16)
+	# Measure the wrapped heading at the same inset as the subtitle before centering the card.
+	var title := _text(card.get("title", ""), Rect2(0, 0, w - 32 * k, 36 * k), 26, tone, Kit.TITLE_FONT, HORIZONTAL_ALIGNMENT_CENTER)
+	var title_h := maxf(36 * k, title.get_minimum_size().y)
+	title.size.y = title_h
+	title.set_meta("box", title_h)
+	var h := 26 * k + art + title_h + 4 * k + sub_h + body_h + (64 * k if not buttons.is_empty() else 12 * k)
+	var r := Rect2((s.x - w) / 2.0, maxf(6 * k, (s.y - h) / 2.0), w, h)
+	panel.position = r.position
+	panel.size = r.size
 	var y := r.position.y + 16 * k
 	if art > 0.0 and logo != null:
 		var pic := TextureRect.new()
@@ -520,8 +527,8 @@ func _card(s: Vector2) -> void:
 		pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		box.add_child(pic)
 		y += art
-	_text(card.get("title", ""), Rect2(r.position.x, y, w, 36 * k), 26, tone, Kit.TITLE_FONT, HORIZONTAL_ALIGNMENT_CENTER)
-	y += 38 * k
+	title.position = Vector2(r.position.x + 16 * k, y)
+	y += title_h + 2 * k
 	if card.get("sub", "") != "":
 		_text(card.sub, Rect2(r.position.x + 16 * k, y, w - 32 * k, sub_h - 4 * k), 13, CREAM, Kit.MONO_FONT, HORIZONTAL_ALIGNMENT_CENTER)
 		y += sub_h
