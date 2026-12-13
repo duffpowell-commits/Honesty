@@ -1,0 +1,42 @@
+Slop Wars    /    T-062    /    False Green card title
+Private review candidate. Keep the preceding tutorial preview and verdict intact.
+
+Source      48b52a12fdba781ed7e22d7acb9071ea45dd8cb1
+Parent      ee9bce961dea3ca08802249b9d3a8b5144d18224
+Branch      codex/t062-card-title
+Engine      Godot 4.8.stable.official.6b1d9928d
+Web export  Release, single-threaded
+
+Slop-Wars-T062-48b52a1-web.zip
+48222996 bytes
+SHA-256  398964b1490c89a8e6acff0122ca2589ba532fffca12ab5100b1c0551829dbd4
+
+Only project/episode/hud.gd changed. The card title has the same inset
+as the subtitle. The card and its contents now allow for the measured
+height of the wrapped title. The selected font size is unchanged.
+
+Verify the ZIP hash. Extract all seven files into an empty directory.
+Use the existing private review host or loopback HTTP. Keep this candidate
+separate from the previous runtime. Use a fresh browser profile per choice.
+
+Builder checks
+Chromium touch input, software WebGL, from New game through Patty.
+With Larger text on, ALL CHECKS PASSED occupied two lines at 390 x 844,
+395 x 844 and 408 x 844, and one line at 844 x 390. Text cleared the
+border, subtitle and actions. Both choices were exercised in separate
+fresh profiles. The Torque choice opened Incident 2 with Chaos 1. The Ship
+it choice displayed the returned-build message and opened it with Chaos 2.
+No broader playthrough or device-performance test.
+
+Independent receipt and review of this exact archive remain open.
+Please record the hash, browser and viewport, capture the card with
+Larger text on and test both choices from independent starts.
+
+Web files, SHA-256 and byte counts
+9563a71ccf01e408b2ca37f5a0c9945a49f03c24971c3c7b88bc0c8f047a74a9       2968  index.audio.position.worklet.js
+5b476a9c9ce642c0ee4256436d1bc31d9c38f868aca0f9a8e2a57c18d2dec2a3       7298  index.audio.worklet.js
+a62955dcce3db2febc79fea04da8518bb08048b8fc9c3c3d1fafe5c8a28885d2       5316  index.html
+c430d0e8fbfdbb756b1809ef7b5bb5a3131325ed100bd23c8ff9f353129bbd16     282807  index.js
+63997bd19c56eb8e1308aae0b44f348453a0609f32d554f78941423ea9169bc8   38838808  index.pck
+3cb4495c0b98dfbe4b663cbf2b6836473572339beb66d902367893162a70be0e      21443  index.png
+ff9a6dd128625680e56144c68144397c3ae8118f7b4af23ade85e5adee4446e0   32012415  index.wasm
