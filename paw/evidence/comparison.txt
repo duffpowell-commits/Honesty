@@ -1,0 +1,4 @@
+cup000 cup120 changed pixels 0 of 460800 mean absolute channel difference 0.0
+detail000 detail120 changed pixels 0 of 460800 mean absolute channel difference 0.0
+base-idle_inplace grip-idle_inplace changed pixels 46 of 460800 mean absolute channel difference 0.00021484375
+base-walk_inplace grip-walk_inplace changed pixels 17 of 460800 mean absolute channel difference 6.890190972222222e-05
