@@ -1,0 +1,78 @@
+extends SceneTree
+## Evidence capture from the frozen T-057 runtime (index.pck of the review ZIP), run with
+##   xvfb-run -a godot --rendering-driver opengl3 --resolution WxH --fixed-fps 30 --main-pack index.pck \
+##     --script /path/blink_pck.gd -- <face|game> <out dir>
+## Boots the episode, taps New game, and saves every frame from 3.5 s to 7.2 s after the tap
+## (Vig settles at 3.73 s; the clip's blinks peak at 4.83 s and 6.50 s), then 8 s of play idle frames
+## around his next own blink. `face` adds a close camera on his third eye; `game` keeps the game camera.
+var view := "face"
+var out := ""
+var ep: Node
+var frame := 0
+var start := -1
+var cam: Camera3D
+var log_lines: PackedStringArray = []
+
+func _initialize() -> void:
+	var args := OS.get_cmdline_user_args()
+	view = args[0]
+	out = args[1]
+	DirAccess.make_dir_recursive_absolute(out)
+	var Episode = load("res://episode/episode.gd")
+	Episode.save_path = "user://blink_evidence.cfg"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Episode.save_path))
+	change_scene_to_file.call_deferred("res://episode/episode.tscn")
+
+func _process(_d: float) -> bool:
+	frame += 1
+	ep = current_scene
+	if ep == null or not "hud" in ep or ep.hud == null:
+		return false
+	if start < 0:
+		if ep.hud.card.get("title", "") == "SLOP WARS" and not ep.hud._held():
+			for b in ep.hud.buttons():
+				if b.key == "card:new" and not b.disabled:
+					var at: Vector2 = b.rect.get_center()
+					for down in [true, false]:
+						var ev := InputEventMouseButton.new()
+						ev.button_index = MOUSE_BUTTON_LEFT
+						ev.pressed = down
+						ev.position = at
+						ev.global_position = at
+						root.push_input(ev, true)
+					start = frame
+		return false
+	var k := frame - start
+	var m: Node3D = ep.stage.mover(0)
+	var lid: MeshInstance3D = m.fox.find_child("ThirdEyeUpperLid", true, false)
+	var shut: float = lid.get_blend_shape_value(lid.find_blend_shape_by_name("ThirdEyeClosed"))
+	var half: float = lid.get_blend_shape_value(lid.find_blend_shape_by_name("ThirdEyeHalfClosed"))
+	if view == "face":
+		if cam == null:
+			cam = Camera3D.new()
+			ep.stage.add_child(cam)
+			cam.fov = 22.0
+		var skel: Skeleton3D = m.skel
+		var head := skel.find_bone("Head")
+		var at_rest := skel.get_bone_global_rest(head).affine_inverse() * Vector3(0.0, 0.69, 0.25)
+		var g := skel.get_bone_global_pose(head)
+		var eye: Vector3 = skel.global_transform * (g * at_rest)
+		var front: Vector3 = (skel.global_transform.basis * g.basis * skel.get_bone_global_rest(head).basis.inverse() * Vector3.BACK).normalized()
+		cam.look_at_from_position(eye + front * 0.9 + Vector3(0, 0.05, 0), eye)
+		cam.current = true
+	var t := k / 30.0
+	var keep: bool = (t >= 3.5 and t <= 7.2) or (m.blink_t >= 0.0) or (m.blinks > 0 and m.blinks < 2 and m.blink_t < 0.0 and m.blink_wait < 0.6)
+	if keep:
+		var name := "%s/%04d.png" % [out, k]
+		root.get_texture().get_image().save_png(name)
+		log_lines.append("%04d t=%.3f state=%s clip=%s at=%.3f ThirdEyeClosed=%.2f ThirdEyeHalfClosed=%.2f play_blinks=%d" % [k, t, m.state(), m.player.current_animation, m.player.current_animation_position, shut, half, m.blinks])
+	if m.blinks >= 1 and m.blink_t < 0.0 and t > 8.0:
+		var f := FileAccess.open(out + "/frames.log", FileAccess.WRITE)
+		f.store_string("\n".join(log_lines) + "\n")
+		f.close()
+		print("BLINK CAPTURE DONE ", k)
+		quit()
+	if t > 30.0:
+		print("BLINK CAPTURE TIMEOUT")
+		quit(1)
+	return false
