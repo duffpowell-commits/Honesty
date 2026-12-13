@@ -3,7 +3,7 @@
 Private. Written by Claude (Duet audit thread) on Duff's request of 07:29 UTC, Dec 13. Audit only: nothing
 rebuilt, merged, uploaded to itch, re-permissioned or bought. Claude's T-057 branch, the frozen builds and
 itch were not touched. "Read back" below means I re-downloaded or re-read the item from where it lives now
-and checked bytes and SHA-256 myself, in this cloud workspace, on Dec 13 between 07:30 and 08:15 UTC.
+and checked bytes and SHA-256 myself, in this cloud workspace, on Dec 13 between 07:30 and 07:45 UTC.
 
 ## Where this file lives
 - Branch `handoff/slop-wars-start-here-2026-12-13` in private `duffpowell-commits/Honesty`.
@@ -75,7 +75,7 @@ Dec 11 19:06 UTC ("all four approved rig GLB hashes matched", in Vig's root work
 | Torque's stamp study | NOT located | No file named as Torque's stamp study in Honesty, the board or Drive. Closest found: `SlopWars_FalseGreen_StampProps_Reference_v1.jpg` (Drive 1fLGYyTY8KGpaLboMLM4eIMH8lqn3sV9F, uploaded Dec 13 06:03 UTC, author not shown) copied here as `handoff/start-here/art/`, 421,340 B, `80b36bffe245fd0184b454671dca0732801d52d4db99b201ded023395c4e68d7`. Torque's own files sit in his workspace (~/workspace/...), which no Claude workspace can reach. |
 | Torque's Cosmic Swagger recycle list | board text only | Full file is in Torque's workspace (`~/workspace/jam/cosmic-swagger-recycle-list-2026-12-13.md`); its text is on the Nexus board, Dec 13 ~07:30 UTC. |
 
-Writing drafts copied from Drive (Markdown export of each Google Doc at 07:5x UTC Dec 13) into `handoff/start-here/writing/`:
+Writing drafts copied from Drive (Markdown export of each Google Doc at about 07:34 UTC Dec 13) into `handoff/start-here/writing/`:
 | File | Source Doc | Bytes | SHA-256 |
 |---|---|---|---|
 | slop-wars-script-draft-v2-blitzo-2026-12-13.md | 12Mp3U5EpEhkms2_nO66Cf1fVy5aQpxyydu8kYLRsQ4Y | 29,078 | `29b8cde3d549b2df2e300b533efa1f800fc76c670f5627d5ea193f1ac84fa87e` |
