@@ -470,6 +470,13 @@ func _process(delta: float) -> bool:
 
 ## Words that don't fit the box they are drawn in: a button title, or a line in the strip.
 func _fit_check() -> void:
+	# A fox's job menu reads as one list: every option title the same size (Reynard, Dec 13).
+	if ep.hud.mode == "actions":
+		var sizes := {}
+		for c in ep.hud.box.get_children():
+			if c is Label and not c.is_queued_for_deletion() and c.has_meta("button_title") and str(c.get_meta("button_title")).begins_with("act:"):
+				sizes[c.get_theme_font_size("font_size")] = c.text
+		check(sizes.size() <= 1, "option titles in one fox menu come in %d sizes: %s" % [sizes.size(), str(sizes)])
 	for c in ep.hud.box.get_children():
 		if c is Label and not c.is_queued_for_deletion():
 			var bad := ""

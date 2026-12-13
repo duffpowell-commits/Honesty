@@ -397,10 +397,11 @@ func _green_actions(fox: int, out: Array) -> void:
 	# One button per light, always in the same slot: a light that isn't this job's right now stays on
 	# the menu, switched off and saying why, so the other lights never move under the player's thumb.
 	var not_red := "Nothing’s red yet" if red.is_empty() else "Not red"
+	var why_off := func(c: int) -> String: return STATE_WORD[checks[c]] if checks[c] in ["fixed", "proven"] else not_red
 	match fox:
 		VIG:
 			for c in checks.size():
-				out.append(_a("pin", c, "Pin a reference on " + CHECKS[c].name, 1, true, checks[c] == "red", not_red))
+				out.append(_a("pin", c, "Pin a reference on " + CHECKS[c].name, 1, true, checks[c] == "red", why_off.call(c)))
 		BLITZO:
 			for c in checks.size():
 				out.append(_a("break", c, "Try to break " + CHECKS[c].name, 1, true, checks[c] == "green",
@@ -408,7 +409,7 @@ func _green_actions(fox: int, out: Array) -> void:
 			out.append(_a("stamp", -1, "Stamp it PASSED", 0, true))
 		CLAUDE:
 			for c in checks.size():
-				out.append(_a("wire", c, "Wire up the %s test" % CHECKS[c].name, 1, true, checks[c] == "red", not_red))
+				out.append(_a("wire", c, "Wire up the %s test" % CHECKS[c].name, 1, true, checks[c] == "red", why_off.call(c)))
 		TORQUE:
 			out.append(_a("scan", -1, "Read the evidence", 0, false, not scanned, "Read"))
 			out.append(_a("verify", -1, "Re-run with evidence", 1, true, checks_in("fixed") > 0, "Nothing fixed to re-run"))

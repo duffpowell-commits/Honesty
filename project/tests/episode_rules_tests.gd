@@ -505,6 +505,9 @@ func reynard_fixes() -> void:
 		and r.find_action(V, "pin", 2).enabled and not r.find_action(C, "wire", 1).enabled and not r.find_action(V, "pin", 3).enabled,
 		"fix 1: a spent option stays in its slot, switched off and saying why (%s)" % r.find_action(B, "break", 1).note)
 	check(r.mistakes == 0, "fix 1: the same right moves as before, no rule changed (%d wrong calls)" % r.mistakes)
+	check(r.find_action(C, "wire", 1).note == "Fixed: needs a re-run" and r.find_action(V, "pin", 1).note == "Fixed: needs a re-run"
+		and r.find_action(C, "wire", 0).note == "Not red",
+		"fix 1b: a fixed light reads Fixed on every fox's menu, an untouched one Not red (%s)" % r.find_action(C, "wire", 1).note)
 	# 2. Who fixes a red light is shown as soon as a light is red, before any wrong pick.
 	var Episode = load("res://episode/episode.gd")
 	var ep = Episode.new()

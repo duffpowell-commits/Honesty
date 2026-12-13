@@ -459,13 +459,23 @@ func _bar(list: Array, r: Rect2, columns: int) -> void:
 	var gap := 5.0 * k
 	var rows := int(ceil(list.size() / float(columns)))
 	var h := (r.size.y - (rows - 1) * gap) / rows
+	var rects: Array = []
 	for i in list.size():
 		var row := i / columns
 		var in_row := mini(columns, list.size() - row * columns)
 		var w := (r.size.x - (in_row - 1) * gap) / in_row
+		rects.append(Rect2(r.position + Vector2((i % columns) * (w + gap), row * (h + gap)), Vector2(w, h)))
+	# A fox's job menu reads as one list: every title at the size the longest one needs, so a switched-off
+	# option doesn't come out bigger or smaller than its neighbours (Reynard, Dec 13).
+	var shared := 15
+	if mode == "actions":
+		for i in list.size():
+			var item: Array = list[i]
+			if item[5] != "back":
+				shared = mini(shared, _title_px(rects[i], item[0], item[1], item[6]))
+	for i in list.size():
 		var item: Array = list[i]
-		_button(Rect2(r.position + Vector2((i % columns) * (w + gap), row * (h + gap)), Vector2(w, h)), item[0], item[1], item[2],
-			item[3], item[4], item[5], item[6])
+		_button(rects[i], item[0], item[1], item[2], item[3], item[4], item[5], item[6], shared)
 
 func _open(fox: int) -> void:
 	if _held():
@@ -652,7 +662,20 @@ func _text(text: String, r: Rect2, px: int, color: Color, font: Font = Kit.UI_FO
 
 ## `cue` is what the scan says about this job, [words, right call]: a third line, green or red,
 ## or gold when it is evidence to weigh rather than a verdict (right call is null).
-func _button(r: Rect2, title: String, sub: String, tint_i: int, enabled: bool, action: Callable, key := "", cue: Array = []) -> Button:
+## The biggest size (at most 15) at which `title` fits its button's title space, on one line or wrapped.
+func _title_px(r: Rect2, title: String, sub: String, cue: Array) -> int:
+	var area := _title_area(r, sub, cue)
+	var px := 15
+	while px > 8 and _lines(title, area.x, px) * _px(px) * 1.25 > area.y:
+		px -= 1
+	return px
+
+func _title_area(r: Rect2, sub: String, cue: Array) -> Vector2:
+	var two := sub != ""
+	var three := two and not cue.is_empty()
+	return Vector2(r.size.x - (18 if two else 12) * k, r.size.y * (0.46 if three else (0.6 if two else 1.0)) - 3 * k)
+
+func _button(r: Rect2, title: String, sub: String, tint_i: int, enabled: bool, action: Callable, key := "", cue: Array = [], max_px := 15) -> Button:
 	var b := Button.new()
 	b.position = r.position
 	b.size = r.size
@@ -681,11 +704,8 @@ func _button(r: Rect2, title: String, sub: String, tint_i: int, enabled: bool, a
 	box.add_child(b)
 	var two := sub != ""
 	var three := two and not cue.is_empty()
-	var area := Vector2(r.size.x - (18 if two else 12) * k, r.size.y * (0.46 if three else (0.6 if two else 1.0)) - 3 * k)
-	# The biggest size at which the whole title fits its space, on one line or wrapped.
-	var px := 15
-	while px > 8 and _lines(title, area.x, px) * _px(px) * 1.25 > area.y:
-		px -= 1
+	var area := _title_area(r, sub, cue)
+	var px := mini(max_px, _title_px(r, title, sub, cue))
 	var t := _text(title, Rect2(r.position + Vector2((12 if two else 8) * k, 3 * k), area), px, CREAM if enabled else DIM, Kit.UI_FONT)
 	t.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	t.set_meta("fits", _lines(title, area.x, px) * _px(px) * 1.25 <= area.y)
