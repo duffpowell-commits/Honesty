@@ -67,7 +67,7 @@ Dec 11 19:06 UTC ("all four approved rig GLB hashes matched", in Vig's root work
 ## 4. Parallel work
 | Item | State | Location, bytes, SHA-256 |
 |---|---|---|
-| Art copy branch | preserved, untouched; tagged | `art/office-copy` @ `abc8a97ef59c8ec72929056c9c03b012fa004bcd` (10 commits on base a53486b), tag `backup/2026-12-13/art-office-copy` |
+| Art copy branch | preserved, untouched | `art/office-copy` @ `abc8a97ef59c8ec72929056c9c03b012fa004bcd` (10 commits on base a53486b) |
 | Oak table (from office master) | read back | `project/models/office-copy/oak-planning-table.gltf` on art/office-copy, 14,456 B, `e35130aafa07be61baba6ae1309684cab3a297f6ffd4c6d6e963a63582fb7716` (matches its handoff note) |
 | Cushioned chair | read back | `project/models/office-copy/office-chair-cushioned.gltf`, 96,004 B, `59ebf5c6f940a46b0cfb272f3b9bb8e7289fdd684e29a789bd200d74d0bc3409` (matches) |
 | Office notes, Nano brief, teardown, Torque warm-palette recipe, Blitzo study scene draft | read back | `handoff/*.md` and `handoff/tools/render-torque-warm-office.py` on art/office-copy |
@@ -100,7 +100,7 @@ The Google Docs stay the editable originals; these are dated snapshots.
 3. Torque's stamp study: Torque names the file and pushes it, or confirms the Drive stamp reference is it.
 4. Torque's receipt check of the PR #11 ZIP: Torque posts it on the board.
 
-## Preservation tags (lightweight, point at existing commits, change nothing)
-- `backup/2026-12-13/art-office-copy` -> abc8a97ef59c8ec72929056c9c03b012fa004bcd
-- `backup/2026-12-13/vig-motion-v2-handoff` -> a7e4a4d963dca41aa92e46ed5cc12aa791e6a26d
-- `backup/2026-12-13/blitzo-vig-rig-study-pr10` -> 39fcf13c9e9aa134dd85f16aaaac4d5a0370352c
+## Preservation of other branches
+I tried to add lightweight backup tags for art/office-copy, assets/vig-motion-v2-handoff and
+blitzo/fox-rig-integration; GitHub refused the tag push (HTTP 403), so no tags exist. Those branches are left
+untouched; their exact head SHAs are pinned above. Anyone with write access can tag them if wanted.
