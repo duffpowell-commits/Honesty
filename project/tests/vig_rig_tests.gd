@@ -12,6 +12,7 @@ const RIG_SHA := "ef4bfc05c13ab63114c4e81b60ab79d4dced66bfcd9cafa6f2770f65613720
 ## The desks in the room (stage._room): centre, yaw; each is 2.2 m by 1.0 m.
 const DESKS := [[Vector3(-2.55, 0, -2.1), 0.0], [Vector3(0.25, 0, -2.1), 0.0], [Vector3(2.5, 0, -2.1), 0.0], [Vector3(-3.25, 0, 0.75), PI / 2]]
 const PAD := 0.2
+const DERIVED_SHA := "8f393f819fee21729941dc5e1f85015893197bfde819f3bd2d49cc9f91f9e0dd"
 const LIB_SHA := "edf56f42acc62c5738ece5b85be73589e0f1e78d97268767f3f5d95d56f5ffb1"
 
 var failed := 0
@@ -26,6 +27,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	check(FileAccess.get_sha256("res://cast/vig_rig/vig_rig.glb") == RIG_SHA, "vig_rig.glb is the approved rig, byte for byte")
+	check(FileAccess.get_sha256("res://cast/vig_rig/vig_rig_lidfix.glb") == DERIVED_SHA, "vig_rig_lidfix.glb is the derived copy (lid weights only)")
 	check(FileAccess.get_sha256("res://cast/vig_rig/vig_pilot_anims.res") == LIB_SHA, "vig_pilot_anims.res is Blitzo's baked library, byte for byte")
 	var stage := Stage.new()
 	root.add_child(stage)
@@ -34,6 +36,16 @@ func _run() -> void:
 	var m: Node3D = stage.mover(0)
 	check(m.get_script() == VigMover, "Vig walks on the Vig mover (one mover, the pilot library)")
 	var fox: Node3D = m.fox
+	check(fox.scene_file_path == "res://cast/vig_rig/vig_rig_lidfix.glb", "the game builds Vig from the derived copy: %s" % fox.scene_file_path)
+	var lid_mesh: MeshInstance3D = fox.find_child("ThirdEyeUpperLid", true, false)
+	var head_only := true
+	var arrays := lid_mesh.mesh.surface_get_arrays(0)
+	var lb: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+	var lw: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
+	for k in lb.size():
+		if lw[k] > 0.01 and str(lid_mesh.skin.get_bind_name(lb[k])) != "Head":
+			head_only = false
+	check(not head_only, "his third-eye lid follows the face's bones, not Head alone")
 	var meshes := {}
 	for part in fox.find_children("*", "MeshInstance3D", true, false):
 		meshes[part.name] = part

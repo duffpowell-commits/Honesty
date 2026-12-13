@@ -27,21 +27,31 @@ Builder: Claude, Nexus lease 3c9a9ee1 on T-057. Base 48b52a12fdba781ed7e22d7acb9
 - `fox_walk/fox_crew.gd`: `add_fox` takes an optional mover script.
 
 ## Builder checks (run on this source)
-- `tests/vig_rig_tests.gd`: VIG RIG PASS (28 checks). Seen red: walking the clip onto `desk_vig` fails the desk-clearance check;
+- `tests/vig_rig_tests.gd`: VIG RIG PASS (31 checks, including both GLB hashes and the game using the derived copy).
+- `tests/vig_blink_render.gd` (xvfb, rendered): VIG BLINK PASS. Third eye open 6624 white px, shut 453, open 6636 in the
+  arrival; 6733 / 493 / 6562 in play idle. Seen red on the approved original: shut 6778 and 6665.
+- Also seen red: walking the clip onto `desk_vig` fails the desk-clearance check;
   `deterministic = true` fails the legs-untouched check; the first hand-over bug failed the floor-offset check.
 - `tests/fox_walk_tests.gd` FOX WALK PASS, `tests/fox_crew_tests.gd` FOX CREW PASS, `tools/episode_checks.sh` EPISODE CHECKS PASS
   (rules, bad save, 13 touch runs).
 - Clips (game speed, 30 fps, real episode from the title's New game, software renderer):
   `vig_office_game_camera_844x390.mp4` (the game's own camera) and `vig_office_fixed_view_1280x592.mp4` (still camera on his path).
 
-## Open: the third-eye blink is not visible in game
-The blink fires in game (ThirdEyeClosed reaches 1.0 at 4.70-4.97 s of the clip, and every few seconds in play), but the lid
-does not cover the eye: `third_eye_in_game_open_vs_closed_value.png`. Cause, measured: the lid mesh is weighted 100% to
-`Head`, while the face around the third eye is weighted to `Head`, `neck_01` and `spine_03`. The pilot clips hold the head
-about 13 degrees from the rig's own pose, so the face moves off the lid. At the rig's own pose the blink shows (isolated render).
-A scratch test (not committed) that gives the lid the same bone weights as the face under it makes the blink close the eye in
-the pilot idle pose: `third_eye_lid_weight_scratch_test.png`. That is a skinning change to the lid, so it waits on Duff.
+## Third-eye lid: derived GLB copy (Duff, Dec 13, 00:40 CST: "Derived GLB copy")
+- Before: the blink fired (ThirdEyeClosed 1.0) but the lid closed below the eye in game: `third_eye_before_fix_original_rig.png`.
+  The lid was weighted 100% to `Head`; the face under it to `Head`, `neck_01` and `spine_03`, and Blitzo's clips hold the head
+  about 13 degrees off the rig's own pose.
+- `project/cast/vig_rig/vig_rig_lidfix.glb`, made by `project/tools/rig/vig_lid_weights.py` from the approved GLB:
+  13,961,456 bytes (same as the approved file), SHA-256 8f393f819fee21729941dc5e1f85015893197bfde819f3bd2d49cc9f91f9e0dd.
+  Only the lid's JOINTS_0 and WEIGHTS_0 bytes differ (the script refuses any other change): each lid vertex takes the blended
+  weights of the six face vertices nearest where it rests when the eye is shut. Lid now Head 69%, neck_01 22%, spine_03 6%,
+  spine_02 2%. Same JSON, positions, normals, UVs, blend shapes, materials and textures; the four textures Godot extracts from
+  the two files are byte-identical.
+- Approved original kept byte for byte beside it: `vig_rig.glb` ef4bfc05c13ab63114c4e81b60ab79d4dced66bfcd9cafa6f2770f656137201b.
+  The game uses the derived copy; the original is left out of the Web export (`export_presets.cfg` exclude filter).
+- Seen: `third_eye_blink_open_closed_open.png` (top row after he settles in the arrival, bottom row the play idle blink) and
+  `third_eye_blink_in_fixed_clip_frames_138-152.png` (the fixed-view clip at game speed: open, half, closed, half, open).
+  A thin white line stays at the lower edge when shut (about 7% of the open eye's white in the rendered check).
 
 ## Not done
-No Web ZIP yet (waits on the blink decision), no merge, no itch upload, no other fox, no WRR change, no phone check,
-no independent review.
+No merge, no itch upload, no other fox, no WRR or office change, no phone check, no independent review.

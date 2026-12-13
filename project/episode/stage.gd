@@ -14,7 +14,10 @@ const Rules = preload("res://episode/rules.gd")
 const VigMover = preload("res://fox_walk/vig_mover.gd")
 ## Vig is the approved rig with its own textures, studio logo and third-eye blink (T-057); the other
 ## three are still the cast GLBs below. CAST[0] stays for anything that reads the old cast model.
-const VIG_RIG := preload("res://cast/vig_rig/vig_rig.glb")
+## vig_rig_lidfix.glb is a derived copy of the approved vig_rig.glb (kept byte for byte beside it) in
+## which only the third-eye lid's skin weights match the face under it (tools/rig/vig_lid_weights.py),
+## so the blink closes over the eye in Blitzo's poses. Duff's call, Dec 13.
+const VIG_RIG := preload("res://cast/vig_rig/vig_rig_lidfix.glb")
 const NAMES := ["vig", "blitzo", "torque", "claude"]
 const CAST := [preload("res://cast/vig.glb"), preload("res://cast/blitzo.glb"),
 	preload("res://cast/torque.glb"), preload("res://cast/claude.glb")]
