@@ -18,6 +18,19 @@ const VigMover = preload("res://fox_walk/vig_mover.gd")
 ## which only the third-eye lid's skin weights match the face under it (tools/rig/vig_lid_weights.py),
 ## so the blink closes over the eye in Blitzo's poses. Duff's call, Dec 13.
 const VIG_RIG := preload("res://cast/vig_rig/vig_rig_lidfix.glb")
+## Blitzo, Torque and Claude on their approved rigs (Honesty assets/fox-rigs-approved @ edde8714, files
+## unchanged). They carry only their own talking idle, so they stand on it and cut between spots until
+## the studio's walk clips land (fox_walk/rig_mover.gd). Index -> rig, as in NAMES.
+const RigMover = preload("res://fox_walk/rig_mover.gd")
+const FoxMover = preload("res://fox_walk/fox_mover.gd")
+const RIGS := {1: preload("res://cast/rigs/Blitzo-35k-KinemIQ-talking.glb"),
+	2: preload("res://cast/rigs/Torque-35k-KinemIQ-talking.glb"),
+	3: preload("res://cast/rigs/Claude-35k-KinemIQ-talking.glb")}
+## Fable is rigged to the cast skeleton, so with Claude on his approved rig Fable copies a hidden cast
+## Claude that stands where Claude stands, and the acting is mirrored onto it while Fable shows.
+var fable_driver: Node3D
+var fable_act: RefCounted
+var grays := {}             # mesh -> its gray "switched off" materials, by surface
 const NAMES := ["vig", "blitzo", "torque", "claude"]
 const CAST := [preload("res://cast/vig.glb"), preload("res://cast/blitzo.glb"),
 	preload("res://cast/torque.glb"), preload("res://cast/claude.glb")]
@@ -250,6 +263,8 @@ func _cast() -> void:
 		if i == Rules.VIG:
 			# His own materials and logo stay as delivered: no paint, no shoulder patch.
 			m = crew.add_fox(n, VIG_RIG, null, crew.home_mark(n), VigMover)
+		elif RIGS.has(i):
+			m = crew.add_fox(n, RIGS[i], null, crew.home_mark(n), RigMover)
 		else:
 			m = crew.add_fox(n, CAST[i], GAIT[i], crew.home_mark(n))
 			for part in m.fox.find_children("*", "MeshInstance3D", true, false):
@@ -261,8 +276,19 @@ func _cast() -> void:
 		var tag := Kit.sign(body, n.capitalize(), Vector3(0, 2.08, 0), 30, TAG_COLORS[i], Kit.UI_FONT)
 		tag.hide()
 		tags.append(tag)
-	fable_kit = Wardrobe.tailor_fable(crew.movers["claude"].fox)
-	_fable_body(crew.movers["claude"].fox)
+	var fable_on: Node3D = crew.movers["claude"].fox
+	if RIGS.has(Rules.CLAUDE):
+		fable_driver = FoxMover.new()
+		var claude_m: Node3D = crew.movers["claude"]
+		claude_m.ground.add_child(fable_driver)
+		fable_driver.setup(CAST[Rules.CLAUDE].instantiate(), GAIT[Rules.CLAUDE])
+		fable_driver.set_process(false)
+		for part in fable_driver.fox.find_children("*", "MeshInstance3D", true, false):
+			part.visible = false
+		fable_on = fable_driver.fox
+		fable_act = Acting.new(fable_driver, Rules.CLAUDE)
+	fable_kit = Wardrobe.tailor_fable(fable_on)
+	_fable_body(fable_on)
 	# Where Vig's arrival (step_turn_settle) ends in the opening: the clip walks about 2 m and turns
 	# 90 degrees left, so ending here, facing the room, starts him in open floor clear of every desk.
 	crew.set_mark("arrive_vig", Vector3(-1.1, 0, 0.9), 0.3)
@@ -369,7 +395,10 @@ func set_offline(on: bool) -> void:
 		gesture(Rules.CLAUDE, "reach", 0.05)
 		acts[Rules.CLAUDE].apply(0.2)
 	acts[Rules.CLAUDE].freeze(on)
-	Wardrobe.mesh_of(m.fox).set_surface_override_material(0, gray_paint if on else paint)
+	if RIGS.has(Rules.CLAUDE):
+		_gray(m.fox, on)
+	else:
+		Wardrobe.mesh_of(m.fox).set_surface_override_material(0, gray_paint if on else paint)
 	offline_sign.visible = on
 	offline_sign.position = m.global_position + Vector3(0, 2.42, 0)
 
@@ -422,6 +451,36 @@ func _fable_body(fox: Node3D) -> void:
 		mark.rotation.y = side * PI / 2
 	fable_body.hide()
 
+## A rig fox switched off: its own textures, tinted gray (the cast foxes swap to gray paint instead).
+func _gray(fox: Node3D, on: bool) -> void:
+	for part in fox.find_children("*", "MeshInstance3D", true, false):
+		var mi := part as MeshInstance3D
+		if not grays.has(mi):
+			var list: Array = []
+			for k in mi.mesh.get_surface_count():
+				var mat := mi.get_active_material(k)
+				var g: Material = mat.duplicate() if mat != null else null
+				if g is BaseMaterial3D:
+					(g as BaseMaterial3D).albedo_color = (g as BaseMaterial3D).albedo_color * Color(0.5, 0.52, 0.58)
+				list.append(g)
+			grays[mi] = list
+		for k in mi.mesh.get_surface_count():
+			mi.set_surface_override_material(k, grays[mi][k] if on else null)
+
+## Fable's hidden cast Claude: stands, and while Fable shows wears Claude's acting.
+func _step_fable_driver(delta: float) -> void:
+	if fable_driver == null:
+		return
+	fable_driver.step(delta)
+	if fable_body == null or not fable_body.visible:
+		return
+	var a = acts[Rules.CLAUDE]
+	for f in ["from", "to", "t", "span", "pose_name", "face_now", "face_to", "talking", "look", "look_goal", "look_point", "mirror", "pop"]:
+		fable_act.set(f, a.get(f))
+	fable_act.queue = []
+	fable_act.hold = 0.0
+	fable_act.apply(0.0)
+
 func _step_fable() -> void:
 	if fable_body == null or not fable_body.visible:
 		return
@@ -436,7 +495,11 @@ func set_fable(on: bool) -> void:
 	Wardrobe.wear(fable_kit, false)
 	for k in fable_kit.gear.size():
 		fable_kit.gear[k].visible = on and k > 0
-	Wardrobe.mesh_of(crew.movers["claude"].fox).visible = not on
+	if RIGS.has(Rules.CLAUDE):
+		for part in crew.movers["claude"].fox.find_children("*", "MeshInstance3D", true, false):
+			part.visible = not on
+	else:
+		Wardrobe.mesh_of(crew.movers["claude"].fox).visible = not on
 	for p in claude_patches:
 		p.visible = not on
 	fable_body.visible = on
@@ -1326,6 +1389,7 @@ func step(delta: float) -> void:
 	crew.step(delta)
 	for a in acts:
 		a.apply(delta)
+	_step_fable_driver(delta)
 	_step_fable()
 	shake = maxf(0.0, shake - delta * 0.9)
 	rattle = maxf(0.0, rattle - delta * 0.6)
