@@ -1,0 +1,7 @@
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+PASS KinemIQ_Idle_talking_relative_Vig_Professional_Rig_Vig_Professi samples=90 root and all 26 transforms including jaw match
+PASS ThirdEyeBlink samples=33 root and all 26 transforms including jaw match
+PASS pilot/idle_inplace samples=76 root and all 26 transforms including jaw match
+PASS pilot/step_turn_settle samples=202 root and all 26 transforms including jaw match
+PASS pilot/walk_inplace samples=40 root and all 26 transforms including jaw match

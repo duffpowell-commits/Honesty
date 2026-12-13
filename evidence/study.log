@@ -1,0 +1,98 @@
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 25.0.7-2+deb13u1 - Compatibility - Using Device: Mesa - llvmpipe (LLVM 19.1.7, 256 bits)
+
+capture base-00-j0-t0 (800, 800)
+capture base-00-j17-t0 (800, 800)
+capture base-00-j0-t1 (800, 800)
+capture base-00-j0-t0 (800, 800)
+capture lids-00-j0-t0 (800, 800)
+capture lids-00-j17-t0 (800, 800)
+capture lids-00-j0-t1 (800, 800)
+capture lids-10-j0-t0 (800, 800)
+capture lids-01-j0-t0 (800, 800)
+capture lids-11-j0-t0 (800, 800)
+capture lids-11-j17-t1 (800, 800)
+capture lids-00-j0-t0 (800, 800)
+frame 0 arm 0.000 jaw 0.000 main 0.000 third 0.000
+frame 1 arm 0.000 jaw 0.000 main 0.000 third 0.000
+frame 2 arm 0.000 jaw 0.000 main 0.000 third 0.000
+frame 3 arm 0.000 jaw 0.000 main 0.000 third 0.000
+frame 4 arm 0.000 jaw 0.000 main 0.000 third 0.000
+frame 5 arm 0.000 jaw 1.375 main 0.000 third 0.000
+frame 6 arm 0.002 jaw 2.053 main 0.000 third 0.000
+frame 7 arm 0.015 jaw 1.105 main 0.000 third 0.000
+frame 8 arm 0.039 jaw 1.497 main 0.000 third 0.000
+frame 9 arm 0.072 jaw 4.595 main 0.000 third 0.000
+frame 10 arm 0.114 jaw 9.401 main 0.000 third 0.000
+frame 11 arm 0.163 jaw 14.052 main 0.000 third 0.000
+frame 12 arm 0.218 jaw 16.743 main 0.000 third 0.000
+frame 13 arm 0.278 jaw 16.431 main 0.000 third 0.000
+frame 14 arm 0.342 jaw 13.237 main 0.000 third 0.000
+frame 15 arm 0.408 jaw 8.399 main 0.000 third 0.000
+frame 16 arm 0.476 jaw 3.794 main 0.000 third 0.000
+frame 17 arm 0.544 jaw 1.209 main 0.000 third 0.000
+frame 18 arm 0.612 jaw 1.645 main 0.000 third 0.000
+frame 19 arm 0.678 jaw 4.935 main 0.000 third 0.000
+frame 20 arm 0.741 jaw 9.801 main 0.000 third 0.000
+frame 21 arm 0.799 jaw 14.357 main 0.000 third 0.000
+frame 22 arm 0.853 jaw 16.834 main 0.000 third 0.000
+frame 23 arm 0.899 jaw 16.273 main 0.000 third 0.000
+frame 24 arm 0.939 jaw 12.891 main 0.000 third 0.000
+frame 25 arm 0.969 jaw 8.000 main 0.000 third 0.000
+frame 26 arm 0.990 jaw 3.496 main 0.000 third 0.000
+frame 27 arm 0.999 jaw 1.127 main 0.000 third 0.000
+frame 28 arm 1.000 jaw 1.812 main 0.000 third 0.000
+frame 29 arm 1.000 jaw 5.285 main 0.000 third 0.000
+frame 30 arm 1.000 jaw 10.199 main 0.000 third 0.000
+frame 31 arm 1.000 jaw 14.648 main 0.000 third 0.000
+frame 32 arm 1.000 jaw 16.906 main 0.000 third 0.000
+frame 33 arm 1.000 jaw 16.097 main 0.500 third 0.200
+frame 34 arm 1.000 jaw 12.536 main 1.000 third 0.600
+frame 35 arm 1.000 jaw 7.603 main 1.000 third 1.000
+frame 36 arm 1.000 jaw 3.212 main 1.000 third 0.600
+frame 37 arm 1.000 jaw 1.066 main 0.500 third 0.200
+frame 38 arm 1.000 jaw 1.998 main 0.000 third 0.000
+frame 39 arm 1.000 jaw 5.645 main 0.000 third 0.000
+frame 40 arm 1.000 jaw 10.594 main 0.000 third 0.000
+frame 41 arm 0.999 jaw 14.925 main 0.000 third 0.000
+frame 42 arm 0.990 jaw 16.957 main 0.000 third 0.000
+frame 43 arm 0.972 jaw 15.903 main 0.000 third 0.000
+frame 44 arm 0.946 jaw 12.172 main 0.000 third 0.000
+frame 45 arm 0.914 jaw 7.210 main 0.000 third 0.000
+frame 46 arm 0.875 jaw 2.942 main 0.000 third 0.000
+frame 47 arm 0.831 jaw 1.025 main 0.000 third 0.000
+frame 48 arm 0.782 jaw 2.200 main 0.000 third 0.000
+frame 49 arm 0.730 jaw 6.013 main 0.000 third 0.000
+frame 50 arm 0.674 jaw 10.985 main 0.000 third 0.000
+frame 51 arm 0.617 jaw 15.187 main 0.000 third 0.000
+frame 52 arm 0.557 jaw 16.989 main 0.000 third 0.000
+frame 53 arm 0.497 jaw 15.692 main 0.000 third 0.000
+frame 54 arm 0.437 jaw 11.800 main 0.000 third 0.000
+frame 55 arm 0.378 jaw 6.821 main 0.000 third 0.000
+frame 56 arm 0.320 jaw 2.688 main 0.000 third 0.000
+frame 57 arm 0.265 jaw 0.929 main 0.000 third 0.000
+frame 58 arm 0.212 jaw 1.793 main 0.000 third 0.000
+frame 59 arm 0.164 jaw 3.195 main 0.000 third 0.000
+frame 60 arm 0.121 jaw 2.948 main 0.000 third 0.000
+frame 61 arm 0.083 jaw 1.143 main 0.000 third 0.000
+frame 62 arm 0.051 jaw 0.000 main 0.000 third 0.000
+frame 63 arm 0.026 jaw 0.000 main 0.000 third 0.000
+frame 64 arm 0.009 jaw 0.000 main 0.000 third 0.000
+frame 65 arm 0.001 jaw 0.000 main 0.000 third 0.000
+frame 66 arm 0.000 jaw 0.000 main 0.000 third 0.000
+frame 67 arm 0.000 jaw 0.000 main 0.000 third 0.000
+frame 68 arm 0.000 jaw 0.000 main 0.000 third 0.000
+frame 69 arm 0.000 jaw 0.000 main 0.000 third 0.000
+frame 70 arm 0.000 jaw 0.000 main 0.000 third 0.000
+frame 71 arm 0.000 jaw 0.000 main 0.000 third 0.000
+capture desk-390x312-base-00 (390, 312)
+capture desk-390x312-base-17 (390, 312)
+capture desk-390x312-lids-00 (390, 312)
+capture desk-390x312-lids-17 (390, 312)
+capture desk-844x390-base-00 (844, 390)
+capture desk-844x390-base-17 (844, 390)
+capture desk-844x390-lids-00 (844, 390)
+capture desk-844x390-lids-17 (844, 390)
+DONE

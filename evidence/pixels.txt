@@ -1,0 +1,22 @@
+00-j0-t0 pixels different 0 of 640000
+00-j17-t0 pixels different 0 of 640000
+00-j0-t1 pixels different 0 of 640000
+390x312 00 pixels different 0 of 121680
+390x312 17 pixels different 27 of 121680
+844x390 00 pixels different 0 of 329160
+844x390 17 pixels different 81 of 329160
+base-idle_inplace-017-00 0  
+base-idle_inplace-017-05 0  
+base-idle_inplace-017-10 0  
+base-idle_inplace-042-00 0  
+base-idle_inplace-042-05 0  
+base-idle_inplace-042-10 0  
+base-step_turn_settle-135 0  
+base-step_turn_settle-145 0  
+base-step_turn_settle-159 0  
+base-walk_inplace-017-00 0  
+base-walk_inplace-017-05 0  
+base-walk_inplace-017-10 0  
+base-walk_inplace-042-00 0  
+base-walk_inplace-042-05 0  
+base-walk_inplace-042-10 0  

@@ -1,0 +1,14 @@
+Approved and derivative
+mini/base.glb 14735372 5b34bcf64064ba89efd6f10f08ab7505b9f5ec160a4db49203bbdaa80332df09
+mini/lids.glb 14890364 060013dc82bac3d2657c50cc438d8b60a03e4c410fdc4007e062aab0e99cd85b
+pilot.res 223958 edf56f42acc62c5738ece5b85be73589e0f1e78d97268767f3f5d95d56f5ffb1
+acting.gd 12422 147a548fd981f7e3cf9101c293410af9e950f33da6a9c1b98d15b019558873ae
+Original binary chunk entirely identical: 14702528 bytes
+All original descriptors match including materials, rig, animation samplers, channels and morphs. Only root children list and buffer length extended.
+Image_2 b5a2b1e736bbf73b8150bb84777ff19a51173b63b03076f97efedd532d87e36e
+Image_0 b3c98de10096f40b313c2b075308691bb5298b167e4aeeaca56d7a6e9152fb28
+Image_1 7ad9016962f5f2c0a50d028c74849b562006d66f0f5b74da56525ddaab706ebd
+approved-studio-logo-original c44bc4a55115994111df3e1b6733f769deb2ba5679f330c7f322cf16261a9415
+MainLidL 1344 triangles
+MainLidR 1344 triangles
+Bones ['pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_01', 'Head', 'ear_l', 'ear_r', 'clavicle_l', 'upperarm_l', 'lowerarm_l', 'hand_l', 'clavicle_r', 'upperarm_r', 'lowerarm_r', 'hand_r', 'thigh_l', 'calf_l', 'foot_l', 'thigh_r', 'calf_r', 'foot_r', 'tail_01', 'tail_02', 'tail_03', 'jaw']
