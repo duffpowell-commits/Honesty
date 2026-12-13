@@ -1,0 +1,41 @@
+Slop Wars    /    T-057    /    final candidate: four foxes + Reynard's UI fixes + two small fixes
+Private review candidate. Not for itch, merge or any public link. Jam submission is Duff's.
+
+Source      edc77d98489b40da27e35de285cdbff7cd67905e
+Base        5e43bab8f275e9c989929edce6131de01ed061fb (UI-fix build, ZIP eecb60b0; unchanged)
+Branch      claude/t057-ui-fixes
+Engine      Godot 4.8.stable.official.6b1d9928d
+Web export  Release, single-threaded, exported from a clean checkout of the source above
+
+Slop-Wars-T057-final-edc77d9-web.zip
+118576732 bytes
+SHA-256  0d30d152e1cd03e71be747d5f5e60f536af284b716316aa42a200aca0a6439e3
+
+Over GitHub's 100 MB per-file limit, so stored in two parts:
+  Slop-Wars-T057-final-edc77d9-web.zip.part0   60000000 bytes   88dfccf47398669f1fcd9f7b38a4c15d82752d4f692889574761cac3fac0d7aa
+  Slop-Wars-T057-final-edc77d9-web.zip.part1   58576732 bytes   326e9c33520fccb1d960e23661d2bdbe4154849d76d1f699f7b593e56e816bba
+Join in order, then check the whole ZIP before extracting:
+  cat Slop-Wars-T057-final-edc77d9-web.zip.part0 Slop-Wars-T057-final-edc77d9-web.zip.part1 > Slop-Wars-T057-final-edc77d9-web.zip
+  (Windows: copy /b part0 + part1 Slop-Wars-T057-final-edc77d9-web.zip)
+  sha256sum Slop-Wars-T057-final-edc77d9-web.zip   -> must be 0d30d152...39e3, 118576732 bytes
+
+What changed since 5e43bab (Reynard's #13 re-check; Duff: "Fix the two small ones")
+1. A fixed or proven light now says so on every fox's menu ("Fixed: needs a re-run", "Proven"),
+   not "Not red". An untouched light still says "Not red".
+2. A fox's job menu draws every option title at one size (the size the longest needs).
+Everything else as in 5e43bab: four foxes on approved rigs, stable menu slots, early routing tip
+(Duff 16:14 UTC: keep it), sync label.
+
+Builder checks (not acceptance)
+EPISODE RULES PASS (incl. fix 1b), EPISODE CHECKS PASS (rules, bad save, 13 touch runs at 844x390 and
+390x844, now checking one title size per fox menu). Exported index.pck boots to the title in desktop
+Godot 4.8 with no script error. No browser run of this ZIP by the builder, no phone.
+
+Web files, SHA-256 and byte counts
+9563a71ccf01e408b2ca37f5a0c9945a49f03c24971c3c7b88bc0c8f047a74a9       2968  index.audio.position.worklet.js
+5b476a9c9ce642c0ee4256436d1bc31d9c38f868aca0f9a8e2a57c18d2dec2a3       7298  index.audio.worklet.js
+b8da932755194e4f1535847cd190488a1e755f68c7607fbb1f8ce0299036505a       5317  index.html
+c430d0e8fbfdbb756b1809ef7b5bb5a3131325ed100bd23c8ff9f353129bbd16     282807  index.js
+5679e37c5976b32fedfb8024d9869720c7d8ef43955554afba9a88206807c4af  109514436  index.pck
+3cb4495c0b98dfbe4b663cbf2b6836473572339beb66d902367893162a70be0e      21443  index.png
+ff9a6dd128625680e56144c68144397c3ae8118f7b4af23ade85e5adee4446e0   32012415  index.wasm
