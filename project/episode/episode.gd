@@ -553,6 +553,10 @@ const NUDGES := {
 		"Three have to ship. The rest, nobody asked for. A full tray spills."],
 }
 
+## Who fixes a red light in False Green. Shown as soon as a light is red, at every coach step (Reynard's
+## Dec 13 play: before, it came only after the wrong fox had been picked; Duff: "Fix those three").
+const ROUTING := "A red light is honest. Its bug report says what it needs: wiring is Claude, a reference is Vig."
+
 ## After one wrong call in an incident: where to look. Still no fox and no job by name.
 const POINTERS := {
 	"green": ["Guessing at green lights is how this started. Looking is free.", "Fixed and proven are different lights.",
@@ -576,7 +580,9 @@ func pointer() -> String:
 				return lines[0]
 			if rules.checks_in("fixed") > 0 and rules.checks_in("red") == 0:
 				return lines[1]
-			return lines[2 if rules.checks_in("red") > 0 else 3]
+			if rules.checks_in("red") > 0:
+				return ROUTING
+			return lines[3]
 		"drift":
 			if rules.offline():
 				return lines[0]
@@ -608,6 +614,8 @@ func nudge() -> String:
 	var lines: Array = NUDGES[rules.enc]
 	match rules.enc:
 		"green":
+			if rules.checks_in("red") > 0:
+				return ROUTING     # before the first fix is picked, not after a wrong one
 			return lines[1 if rules.scanned else 0]
 		"drift":
 			return lines[0] if rules.offline() else lines[2 if rules.scanned else 1]
@@ -643,7 +651,7 @@ func coach() -> String:
 			if rules.checks_in("fixed") > 0 and rules.checks_in("red") == 0:
 				return "Fixed isn’t proven. Torque re-runs it with evidence."
 			if rules.checks_in("red") > 0:
-				return "A red light is honest. Its bug report says what it needs: wiring is Claude, a reference is Vig."
+				return ROUTING
 			return "Read what each pass actually did. Blitzo can break one that tested nothing."
 		"backlog":
 			if rules.mobs.is_empty():

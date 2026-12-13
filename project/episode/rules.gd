@@ -356,6 +356,19 @@ func actions(fox: int) -> Array:
 			a.note = "Need %d Context" % a.cost
 	return out
 
+const STATE_WORD := {"red": "Red: needs a fix", "fixed": "Fixed: needs a re-run", "proven": "Proven"}
+
+## What the HUD shows beside CHAOS about the next sync, from the real rules: the scheduled sync in the
+## Patty incident counts down in turns and says when it is done; the mess sync is set off by chaos (every
+## SYNC_EVERY points), not by turns, so it counts chaos.
+func sync_label() -> String:
+	if enc == "patty" and turns < 2:
+		return "sync in\n%d turn%s" % [2 - turns, "" if 2 - turns == 1 else "s"]
+	if enc == "patty" and turns == 2:
+		return "sync\ndone"
+	var left: int = SYNC_EVERY - chaos % SYNC_EVERY
+	return "mess sync\nat +%d chaos" % left
+
 func _a(id: String, target: int, label: String, cost: int, turn: bool, enabled := true, note := "") -> Dictionary:
 	return {"id": id, "target": target, "label": label, "cost": cost, "turn": turn, "enabled": enabled,
 		"note": "" if enabled else note}
@@ -381,22 +394,21 @@ func _green_actions(fox: int, out: Array) -> void:
 	for c in checks.size():
 		if checks[c] == "red":
 			red.append(c)
+	# One button per light, always in the same slot: a light that isn't this job's right now stays on
+	# the menu, switched off and saying why, so the other lights never move under the player's thumb.
+	var not_red := "Nothing’s red yet" if red.is_empty() else "Not red"
 	match fox:
 		VIG:
-			for c in red:
-				out.append(_a("pin", c, "Pin a reference on " + CHECKS[c].name, 1, true))
-			if red.is_empty():
-				out.append(_a("pin", -1, "Pin a reference", 1, true, false, "Nothing’s red yet"))
+			for c in checks.size():
+				out.append(_a("pin", c, "Pin a reference on " + CHECKS[c].name, 1, true, checks[c] == "red", not_red))
 		BLITZO:
 			for c in checks.size():
-				if checks[c] == "green":
-					out.append(_a("break", c, "Try to break " + CHECKS[c].name, 1, true))
+				out.append(_a("break", c, "Try to break " + CHECKS[c].name, 1, true, checks[c] == "green",
+					STATE_WORD.get(checks[c], "")))
 			out.append(_a("stamp", -1, "Stamp it PASSED", 0, true))
 		CLAUDE:
-			for c in red:
-				out.append(_a("wire", c, "Wire up the %s test" % CHECKS[c].name, 1, true))
-			if red.is_empty():
-				out.append(_a("wire", -1, "Wire up a test", 1, true, false, "Nothing’s red yet"))
+			for c in checks.size():
+				out.append(_a("wire", c, "Wire up the %s test" % CHECKS[c].name, 1, true, checks[c] == "red", not_red))
 		TORQUE:
 			out.append(_a("scan", -1, "Read the evidence", 0, false, not scanned, "Read"))
 			out.append(_a("verify", -1, "Re-run with evidence", 1, true, checks_in("fixed") > 0, "Nothing fixed to re-run"))

@@ -40,6 +40,7 @@ func _initialize() -> void:
 	scope()
 	costs_are_true()
 	saves()
+	reynard_fixes()
 	print("EPISODE RULES PASS" if failed == 0 else "EPISODE RULES FAIL (%d)" % failed)
 	quit(1 if failed else 0)
 
@@ -332,7 +333,7 @@ func green() -> void:
 		"green: reading the evidence is free (no Context, no turn) and covers all four lights")
 	check(r.cue(B, "break", 1)[0] == "0 checks ran" and r.cue(B, "break", 1)[1] == null and r.cue(B, "break", 0)[1] == null,
 		"green: the buttons show evidence, not the answer (%s)" % str(r.cue(B, "break", 1)))
-	check(not r.find_action(V, "pin").enabled and r.find_action(V, "pin").note == "Nothing’s red yet" and not r.find_action(T, "verify").enabled,
+	check(not r.find_action(V, "pin", 0).enabled and r.find_action(V, "pin", 0).note == "Nothing’s red yet" and not r.find_action(T, "verify").enabled,
 		"green: nothing to fix or re-run until a pass has been shown to fail")
 	# The tempting one: it is free, and it is wrong.
 	var stamp := r.find_action(B, "stamp")
@@ -346,7 +347,7 @@ func green() -> void:
 	ev = r.act(B, "break", 1)
 	check(r.checks[1] == "red" and r.mistakes == 2 and has(ev, "work") and "Found the bug" in r.message,
 		"green: breaking a pass that ran no checks turns it an honest red")
-	check(r.find_action(B, "break", 1).is_empty() and r.find_action(V, "pin", 1).enabled and r.find_action(C, "wire", 1).enabled,
+	check(not r.find_action(B, "break", 1).enabled and r.find_action(V, "pin", 1).enabled and r.find_action(C, "wire", 1).enabled,
 		"green: a red light is off the break menu and on the fix menus")
 	check(r.cue(C, "wire", 1)[0] == "Bug: never wired up", "green: the bug report says what the red one needs (%s)" % str(r.cue(C, "wire", 1)))
 	r.act(K, "coffee")
@@ -483,3 +484,56 @@ func lose_by(enc: String, prefer: Array) -> int:
 		if not did:
 			return -1
 	return r.turns if r.outcome == "lost" else -1
+
+
+## Reynard's #12 play (Dec 13): three UI fixes, none of which changes a rule.
+func reynard_fixes() -> void:
+	# 1. Menu slots stay put: using one option never moves another into its place.
+	var r := fresh("green")
+	r.act(T, "scan")
+	var slots := func(fox: int) -> Array:
+		return r.actions(fox).map(func(a): return [a.id, a.target, a.label])
+	var before := {V: slots.call(V), B: slots.call(B), C: slots.call(C)}
+	r.act(B, "break", 1)       # a fake pass turns red
+	r.act(K, "coffee")
+	r.act(B, "break", 2)       # the other fake (Studio logo) turns red
+	r.act(K, "coffee")
+	r.act(C, "wire", 1)        # Save button fixed
+	var after := {V: slots.call(V), B: slots.call(B), C: slots.call(C)}
+	check(before == after, "fix 1: every fox's options keep their slots as lights change (Vig, Blitzo, Claude)")
+	check(not r.find_action(B, "break", 1).enabled and r.find_action(B, "break", 1).note == "Fixed: needs a re-run"
+		and r.find_action(V, "pin", 2).enabled and not r.find_action(C, "wire", 1).enabled and not r.find_action(V, "pin", 3).enabled,
+		"fix 1: a spent option stays in its slot, switched off and saying why (%s)" % r.find_action(B, "break", 1).note)
+	check(r.mistakes == 0, "fix 1: the same right moves as before, no rule changed (%d wrong calls)" % r.mistakes)
+	# 2. Who fixes a red light is shown as soon as a light is red, before any wrong pick.
+	var Episode = load("res://episode/episode.gd")
+	var ep = Episode.new()
+	ep.rules = fresh("green")
+	ep.rules.act(T, "scan")
+	var plain: String = ep.coach()
+	ep.rules.act(B, "break", 1)
+	var hint: String = ep.coach()
+	check(ep.rules.mistakes == 0 and "wiring is Claude, a reference is Vig" in hint and not ("wiring is Claude" in plain),
+		"fix 2: with no wrong pick yet, a red light brings the routing tip (%s)" % hint)
+	ep.rules.act(V, "pin", 1)  # the wrong fox: one wrong call
+	check(ep.rules.mistakes == 1 and "wiring is Claude, a reference is Vig" in ep.coach(), "fix 2: the tip stays after one wrong call")
+	ep.free()
+	# 3. The sync label counts what really sets the sync off.
+	r = fresh("patty")
+	r.act(T, "scan")
+	var labels: Array = [r.sync_label()]
+	r.act(V, "brief")
+	labels.append(r.sync_label())
+	r.act(B, "glint", 0)       # the scheduled sync fires at the end of turn 2
+	labels.append(r.sync_label())
+	r.act(C, "sear", 1)
+	labels.append(r.sync_label())
+	check(labels == ["sync in\n2 turns", "sync in\n1 turn", "sync\ndone", "mess sync\nat +3 chaos"],
+		"fix 3: the scheduled sync counts down by turn and shows done when it fires: %s" % str(labels))
+	r = fresh("green")
+	var chaos_labels: Array = []
+	for k in 4:
+		chaos_labels.append(r.sync_label())
+		r.act(B, "stamp")      # a wrong call: one chaos, one turn
+	check(chaos_labels == ["mess sync\nat +3 chaos", "mess sync\nat +2 chaos", "mess sync\nat +1 chaos", "mess sync\nat +3 chaos"],
+		"fix 3: the mess sync counts chaos, not turns, and starts over when it fires: %s" % str(chaos_labels))

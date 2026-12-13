@@ -330,8 +330,7 @@ func _meters(r: Rect2) -> void:
 	var x2 := third * 2 + 2 * k
 	_text("CHAOS", Rect2(r.position + Vector2(x2, 5 * k), Vector2(third, 14 * k)), 10, DIM, Kit.MONO_FONT)
 	_text(str(rules.chaos), Rect2(r.position + Vector2(x2, 17 * k), Vector2(40 * k, 30 * k)), 24, GOLD if rules.chaos > 0 else CREAM, Kit.TITLE_FONT)
-	var to_sync: int = Rules.SYNC_EVERY - rules.chaos % Rules.SYNC_EVERY
-	_text("mess sync\nin %d" % to_sync, Rect2(r.position + Vector2(x2 + 44 * k, 19 * k), Vector2(third - 46 * k, 30 * k)), 9, DIM, Kit.MONO_FONT)
+	_text(rules.sync_label(), Rect2(r.position + Vector2(x2 + 44 * k, 19 * k), Vector2(third - 46 * k, 30 * k)), 9, DIM, Kit.MONO_FONT)
 
 ## The objective until the first move, then just what the screen can't show, and the coach's hint.
 ## (What a scan finds is written on the patties and the heads themselves.) Returns its height.

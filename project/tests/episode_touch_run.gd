@@ -300,6 +300,9 @@ func _process(delta: float) -> bool:
 			if r.enc != "patty" and r.context > 0:
 				# No wrong call: how things stand. One: a pointer that still names no move. Two: the answer.
 				var tier: int = 0 if hud.hint in Episode.NUDGES[r.enc] else (1 if hud.hint in Episode.POINTERS[r.enc] else 2)
+				# Since Dec 13 (Reynard's play, Duff's call) a red light's routing shows at every step.
+				if r.enc == "green" and hud.hint == Episode.ROUTING and r.checks_in("red") > 0:
+					tier = mini(r.mistakes, 2)
 				check(tier == mini(r.mistakes, 2), "with %d wrong calls in %s the coach said: %s" % [r.mistakes, r.enc, hud.hint])
 				if tier == 0:
 					nudged[r.enc] = true
