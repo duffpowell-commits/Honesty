@@ -1,3 +1,17 @@
+# Torque · REVIEWED
+
+[Full-speed portrait clip](ink/stamp.mp4) · [Blank, contact and lift](ink/contact.jpg) · [Godot replay](ink/contact.log) · [Checks](ink/verification.txt) · [Clearance estimates](ink/fit.log)
+
+A 0.2 mm matte sheet rests on the tabletop. There is no pad. The stamp has no die art in the source. The paper shader samples a single bold REVIEWED mask in graphite, centered on the first measured strike. The mask fits inside the decagonal base. It stays in paper coordinates after the tool moves away. The stamp hides the print during contact.
+
+The approved parent is d9322acb651f6403963ca22f2f5044404c40659a. Removing the 25 mm pad lowered contact by 24.8 mm. During transfer, the arm solver turns the hand and stamp together by up to 5.5° for thumb clearance. Finger controls, horizontal path, stroke timing, camera transforms, stamp geometry, stamp colors and rig are unchanged. The authored wrist bend at contact is 9.58°. Contact runs from frame 63 through 69. The fit checks estimate skin clearance from sampled triangles. Glove-like stitching remains unresolved.
+
+Godot 4.8 rendered simultaneous views of the same 133 samples at 30 fps. To reproduce, import the scene as below. Render side and top to the same empty output directory with resolution 1280x1120. Run `python tools/ink_proof.py /absolute/output` to assemble the fixed portrait crops with Pillow and FFmpeg. The 324 × 576 check uses the decoded clip on a computer.
+
+For the pose rebuild, put the parent version of scene/held.json in original.json in a scratch copy, copy scene/torque.glb to mini/base.glb, and run tools/export.py followed by tools/sheet_fit.py. Compare mini/held.json with scene/held.json. Earlier proof files and notes below describe previous versions.
+
+---
+
 # Torque · White paper and graphite stamp
 
 [Portrait comparison](finish/stamp.mp4) · [Contact at frame 66](finish/press.jpg) · [Material](scene/finish.gdshader) · [Godot contact replay](finish/contact.log)

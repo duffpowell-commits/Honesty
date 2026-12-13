@@ -1,4 +1,7 @@
 shader_type spatial;
+uniform sampler2D impression : filter_linear_mipmap, repeat_disable;
+uniform bool inked = false;
+uniform vec2 strike;
 uniform bool paper = false;
 uniform vec3 base : source_color;
 uniform vec3 slate : source_color = vec3(0.31, 0.415, 0.51);
@@ -14,12 +17,12 @@ void fragment() {
 	ALBEDO = base;
 	ROUGHNESS = 0.78;
 	if (paper) {
-		// Preserve the blue side wall and a 5 mm lip around the sheet.
-		float edge = max(abs(local_pos.x), abs(local_pos.z));
-		if (local_normal.y > 0.99 && edge < 0.103) {
-			ALBEDO = sheet;
-			ROUGHNESS = 1.0;
-			SPECULAR = 0.0;
+		ALBEDO = sheet;
+		ROUGHNESS = 1.0;
+		SPECULAR = 0.0;
+		if (inked && local_normal.y > 0.99) {
+			vec2 uv = (local_pos.xz - strike) / vec2(0.128, 0.032) + 0.5;
+			ALBEDO = mix(sheet, vec3(0.165), texture(impression, uv).r);
 		}
 	} else {
 		float y = local_pos.y;

@@ -21,14 +21,16 @@ def pose(n,before=False):
  # Draw back 2 mm before reaching. Keep the paw still until release is complete.
  reach=ease((n-2)/16,.25)-.032*np.sin(np.pi*np.clip(n/5,0,1))**2
  reach*=1-ease((n-113)/19)
- # Start the transfer during lift, leaving the downstroke and pad dwell intact.
+ # Start the transfer during lift, leaving the downstroke and sheet dwell intact.
  travel=ease((n-37)/18,.35)*(1-ease((n-76)/17,.35))
  lift=ease((n-31)/13,.65)*(1-smooth((t-1.87)/.23))
  lift+=ease((n-69.6)/9.4)*(1-ease((n-88)/12,.8))
  pad=np.array([.19,-.035,.395])
  dock=np.array([.40,-.035,.361])
- center=dock+(pad-dock)*travel+np.array([0,.025*travel+.031*lift,0])
- target=center+[0,.233,0]
+ center=dock+(pad-dock)*travel+np.array([0,.0002*travel+.031*lift,0])
+ # Solve the original wrist orientation before lowering the IK target.
+ lower=np.array([0,.0248*travel,0])
+ target=center+[0,.233,0]+lower
  contact=np.array([.391,-.128,.149])
  # point hand along forearm with modest pronation
  def hinge(c):
@@ -45,9 +47,14 @@ def pose(n,before=False):
   fwd=unit(c-b);fwd=unit(np.array([fwd[0],.145*np.hypot(fwd[0],fwd[2]),fwd[2]]))
   xx=unit(np.cross(up,fwd));zz=np.cross(fwd,xx)
   q=np.stack([xx,-fwd,zz],axis=1)@turn(np.array([0,0,1.]),-23.)@turn(np.array([1.,0,0]),8.)
+ if travel>0:
+  # Turn the hand and die together to clear the thumb at the lower target.
+  q=turn(np.array([0.,1.,0.]),5.5*travel)@q
+  c=target-lower+q@(C-contact)
+  b=hinge(c)
  if before:
   q=turn(np.array([1.,0,0]),-90.)
-  c=target+q@(C-contact);b=hinge(c)
+  c=target-lower+q@(C-contact);b=hinge(c)
  qa=align(B-A,b-A)
  qb=align(C-B,c-b)
  twist=R.from_matrix(q@qb.T).as_quat();axis=unit(c-b)

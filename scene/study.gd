@@ -3,6 +3,10 @@ var camera=Camera3D.new()
 var actor
 var bones
 var mesh
+const PAPER_CENTER=Vector3(.19,-.0349,.395)
+const PAPER_TOP=-.0348
+var paper: ShaderMaterial
+var strike_frame=-1
 var stamp=Node3D.new()
 var out=OS.get_cmdline_user_args()[0]
 func _initialize():run.call_deferred()
@@ -17,11 +21,15 @@ func part(parent,geo,pos,color):
 	var mat=StandardMaterial3D.new()
 	mat.albedo_color=Color(color)
 	mat.roughness=.78
-	if color in ["30343c","236cac"]:
+	if color in ["30343c","ffffff"]:
 		var finish=ShaderMaterial.new()
 		finish.shader=preload("res://finish.gdshader")
-		finish.set_shader_parameter("paper",color=="236cac")
+		finish.set_shader_parameter("paper",color=="ffffff")
 		finish.set_shader_parameter("base",Color(color))
+		if color=="ffffff":
+			paper=finish
+			paper.set_shader_parameter("inked",false)
+			paper.set_shader_parameter("impression",preload("res://reviewed.png"))
 		ob.material_override=finish
 	else:
 		ob.material_override=mat
@@ -45,7 +53,7 @@ func setup():
 	disc(.07,.16,.08,10,"30343c")
 	disc(.035,.14,.22,8,"454d59")
 	box(Vector3(1.5,.05,.61),Vector3(.1,-.06,.565),"b68255")
-	box(Vector3(.216,.025,.216),Vector3(.19,-.0225,.395),"236cac")
+	box(Vector3(.216,.0002,.216),PAPER_CENTER,"ffffff")
 	var env=Environment.new()
 	env.background_mode=Environment.BG_COLOR
 	env.background_color=Color("364452")
@@ -80,6 +88,12 @@ func pose(frame,n):
 			var desired=stamp.transform
 			stamp.transform=wrist*socket
 			if stamp.position.distance_to(desired.origin)>.0002:print("DRIFT ",n," ",stamp.position.distance_to(desired.origin))
+		var offset=stamp.position-PAPER_CENTER
+		if strike_frame<0 and absf(stamp.position.y-PAPER_TOP)<.000005 and Vector2(offset.x,offset.z).length()<.038:
+			strike_frame=n
+			paper.set_shader_parameter("strike",Vector2(offset.x,offset.z))
+			paper.set_shader_parameter("inked",true)
+			print("IMPRESSION ",n," ",stamp.position)
 		print("frame ",n," ",stamp.position," ",mesh.get_blend_shape_value(7)," ",mesh.get_blend_shape_value(8)," ",mesh.get_blend_shape_value(9))
 
 func view(v):

@@ -1,0 +1,5 @@
+side 133 frames, one impression on 63, matches headless replay
+top 133 frames, one impression on 63, matches headless replay
+Same 133 grip samples and horizontal path. Contact pose unchanged across 63-69.
+Overhead paper RGB [238 238 238] darkest ink RGB [51 51 51] identical printed region 95-132
+Mask corner radius mm 65.96969000988257 die inradius mm 66.57395614066074
