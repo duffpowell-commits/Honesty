@@ -17,7 +17,7 @@ Use those beats over the existing plate shot, where the player can see what they
 | Beat | Framing | What has to read on a phone |
 | --- | --- | --- |
 | Arrival | Establishing wide, then let Vig settle | Office and staff geography; no crop on the arrival |
-| “Quiet morning.” → sip → “Nobody touch anything.” | Eye-level medium with Vig and mug; pause on the sip | Natural hand/mug contact; don't show a mouth close-up the current rig cannot animate |
+| “Quiet morning.” → sip → “Nobody touch anything.” | Eye-level medium with Vig and mug; pause on the sip | Hold the desk mug in frame for now; the sip is gated on a natural grip |
 | Blitzo's reply | Cut to Blitzo or recenter the two-shot before his line | Face, held stamp and reaction legible; no clipped speaking fox |
 | Cabinet exchange | Hold on Claude when an off-screen line puts him on the spot | His reaction tells us what he knows before his reply |
 | WRR burger setup | Plate insert, then framed reaction | Both patties and the speaker visible across cuts, no subtitle overlap |
@@ -33,3 +33,7 @@ Start in existing Godot 4.8 with Camera3D shots and AnimationPlayer to stage mov
 - [Godot AnimationPlayer](https://docs.godotengine.org/en/4.8/classes/class_animationplayer.html)
 - [Godot Movie Maker](https://docs.godotengine.org/en/stable/tutorials/animation/creating_movies.html)
 - [Phantom Camera documentation](https://phantom-camera.dev/overview/what-is-this)
+
+## Grip prerequisite, 8:06 a.m. Central
+
+Torque verified single-bone paws in the reviewed cast rigs. A jaw control alone does not make a grasp. Until approved Vig can convincingly take weight on a bare furry thumb/digit grip, keep the mug on the desk and play the silence between the two lines. Test a weighted thumb/paw grip (or a clean posed grip if the existing mesh can support it) on a derivative first: no floating cup, clipping handle, sliding contact, extra digits or gloves; test pickup → lips → set-down at portrait framing and normal speed. Don't redesign or rerig all four foxes to solve one opening beat. Jaw work is isolated; when integrated, drive jaw from known rest with one acting owner, prove lips closed through the sip, intact blink, and tap/Skip parity. No change to the frozen preview or either contest brief.
