@@ -1,0 +1,8 @@
+bones 25 shapes ['Basis', 'JawOpen', 'EyeLidLeftClosed', 'EyeLidRightClosed', 'ThirdEyeClosed', 'PawCurlLeft', 'PawCurlRight', 'ThumbSpreadL', 'ThumbOpposeL', 'IndexFoldL', 'OuterCurlL']
+Packed Image_0
+Packed Image_1
+Packed Image_2
+Blender 4.3.2
+Read blend: "/tmp/torquepaw/Torque-paw.blend"
+
+Blender quit

@@ -1,0 +1,7 @@
+[STREAM]
+width=786
+height=694
+r_frame_rate=30/1
+duration=4.433333
+nb_frames=133
+[/STREAM]

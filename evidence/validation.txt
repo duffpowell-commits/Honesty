@@ -1,0 +1,20 @@
+SHA-256
+master.glb 13795080 c18d92b13ca65fff8d7729afeba64892538c5912ebccc3d663dbab0b7bbe7564
+mini/base.glb 15845164 071f6f9e93ff7dbcd7e2c336380587070a143601f9b8c8a4aa6c1bf9bcc3d98b
+mini/torque.glb 17801916 7e878f16cd2f3aacb3221f772ee8c366f7f2e245f95b62ec9dc305803a3892a7
+Torque-paw.blend 15365831 2272064b8d795981ab6f139cfe44f0d6697873d36d0e26e56ac55871852504d9
+PASS original glTF descriptors for skins, bone nodes, original clip, all original mesh attributes, six shapes and proof values. Entire derivative binary retained as prefix.
+ThumbSpreadL 57 range [ 0.38668478 -0.10685014  0.15880574] [ 0.42338347 -0.03577375  0.21220584]
+ThumbOpposeL 57 range [ 0.38668478 -0.10685014  0.15880574] [ 0.42338347 -0.03577375  0.21220584]
+IndexFoldL 68 range [ 0.427662   -0.17568488  0.1830214 ] [ 0.4783223  -0.09358415  0.21553132]
+OuterCurlL 174 range [ 0.4367603  -0.18767746  0.09759147] [ 0.5060947  -0.08514897  0.20685522]
+PASS stamp dock through 31 and from 100. Contact frames 63–69. Held only after controls seated at frame 29.
+Wrist bend at press fixed / aligned 44.86176343607377 2.4494066890021213 peak over path 11.768674018532868
+Min elbow plane normal inner product with initial plane 0.8312213316607782
+Peak elbow direction change per frame 2.4224925234633816
+Peak elbow displacement per frame 0.01073890844154172
+Upper length range 1.6653345369377348e-16
+Forearm length range 1.6653345369377348e-16
+top frames 133 no wrist socket residual over 0.2 mm
+front frames 133 no wrist socket residual over 0.2 mm
+side frames 133 no wrist socket residual over 0.2 mm
