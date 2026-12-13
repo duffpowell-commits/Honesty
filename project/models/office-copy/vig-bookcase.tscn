@@ -1,0 +1,10 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://models/office-copy/hero/walnut-bookcase.glb" id="1_case"]
+[ext_resource type="PackedScene" path="res://models/office-copy/hero/vig-ledgers.glb" id="2_insert"]
+
+[node name="VigBookcase" type="Node3D"]
+
+[node name="Walnut" parent="." instance=ExtResource("1_case")]
+
+[node name="Ledgers" parent="." instance=ExtResource("2_insert")]

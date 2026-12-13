@@ -1,10 +1,13 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=9 format=3]
 
 [ext_resource type="PackedScene" path="res://models/brief-desk.glb" id="1_brief"]
 [ext_resource type="PackedScene" path="res://models/review-board.glb" id="2_board"]
 [ext_resource type="PackedScene" path="res://models/build-terminal.glb" id="3_terminal"]
 [ext_resource type="PackedScene" path="res://models/office-copy/hero/blitzo-writing-desk.glb" id="4_desk"]
 [ext_resource type="PackedScene" path="res://models/office-copy/hero/vig-recliner.glb" id="5_seat"]
+[ext_resource type="PackedScene" path="res://models/office-copy/vig-bookcase.tscn" id="6_library"]
+[ext_resource type="PackedScene" path="res://models/office-copy/hero/torque-oak-closet.glb" id="7_closet"]
+[ext_resource type="PackedScene" path="res://models/office-copy/office-chair-cushioned.gltf" id="8_chair"]
 
 [node name="OfficeFurniture" type="Node3D"]
 
@@ -13,10 +16,12 @@ position = Vector3(-2.045, 0, -2.1)
 scale = Vector3(0.72, 1, 1)
 
 [node name="ProofBoard" parent="." instance=ExtResource("2_board")]
-position = Vector3(0.25, 0, -2.1)
+position = Vector3(-0.455, 0, -2.1)
+scale = Vector3(0.69, 1, 1)
 
 [node name="Terminal" parent="." instance=ExtResource("3_terminal")]
-position = Vector3(2.5, 0, -2.1)
+position = Vector3(2.48, 0, -2.1)
+scale = Vector3(0.66, 1, 1)
 
 [node name="Writer" type="Node3D" parent="."]
 position = Vector3(-3.25, 0, 0.75)
@@ -27,6 +32,18 @@ position = Vector3(0, 0.053, 0)
 scale = Vector3(1.35, 1.3513158, 1.35)
 
 [node name="StudySeat" parent="." instance=ExtResource("5_seat")]
-position = Vector3(-3.36, 0.053, -1.95)
-rotation = Vector3(0, 0.07, 0)
-scale = Vector3(0.96, 0.96, 0.96)
+position = Vector3(-3.36, 0.053, -1.89)
+rotation = Vector3(0, 0.04, 0)
+scale = Vector3(0.92, 0.92, 0.92)
+
+[node name="StudyLibrary" parent="." instance=ExtResource("6_library")]
+position = Vector3(-3.36, 0.053, -2.536)
+scale = Vector3(0.89, 0.89, 0.89)
+
+[node name="Wardrobe" parent="." instance=ExtResource("7_closet")]
+position = Vector3(1.036, 0.053, -2.419)
+scale = Vector3(0.91, 0.91, 0.91)
+
+[node name="ReviewChair" parent="." instance=ExtResource("8_chair")]
+position = Vector3(-0.63, 0.053, -1.53)
+rotation = Vector3(0, 3.14159265, 0)

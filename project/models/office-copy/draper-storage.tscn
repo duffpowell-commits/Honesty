@@ -1,0 +1,12 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://models/office-copy/draper-bookcase.tscn" id="1_library"]
+[ext_resource type="PackedScene" path="res://models/office-copy/hero/draper-filing-cabinet.glb" id="2_cabinet"]
+
+[node name="DraperStorage" type="Node3D"]
+
+[node name="Library" parent="." instance=ExtResource("1_library")]
+position = Vector3(-0.31, 0, 0)
+
+[node name="Files" parent="." instance=ExtResource("2_cabinet")]
+position = Vector3(0.56, 0, 0.13)
