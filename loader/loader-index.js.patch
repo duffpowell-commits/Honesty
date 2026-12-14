@@ -1,0 +1,214 @@
+--- stock/index.js	2026-12-13 18:37:50.000000000 -0600
++++ g2/index.js	2026-12-13 20:35:32.000000000 -0600
+@@ -110,7 +110,46 @@
+ };
+ 
+ const Preloader = /** @constructor */ function () { // eslint-disable-line no-unused-vars
+-	function getTrackedResponse(response, load_status) {
++	const downloads = new AbortController();
++	const idleMs = 20000;
++	let startupTimer;
++	this.cancel = function () {
++		clearTimeout(startupTimer);
++		downloads.abort();
++	};
++	this.checkActive = function () {
++		if (downloads.signal.aborted) throw new Error('Startup cancelled');
++	};
++	function watch(file, state) {
++		const timer = setInterval(function () {
++			if (performance.now() - state.lastByte >= idleMs) {
++				failDownload(file, new Error('No download progress'), true);
++			}
++		}, 1000);
++		state.stop = () => clearInterval(timer);
++		downloads.signal.addEventListener('abort', state.stop, { once: true });
++	}
++	function finished(file, state) {
++		state.stop();
++		state.done = true;
++		performance.mark(file + ':received');
++		const files = Object.values(loadingFiles);
++		if (files.length === 2 && files.every(item => item.done) && !downloads.signal.aborted) {
++			window.dispatchEvent(new Event('game-received'));
++			startupTimer = setTimeout(function () {
++				downloads.abort();
++				window.dispatchEvent(new Event('game-engine-error'));
++			}, 60000);
++		}
++	}
++	function failDownload(file, error, stalled = false) {
++		if (downloads.signal.aborted) return;
++		downloads.abort();
++		console.error(file, error);
++		window.dispatchEvent(new CustomEvent('game-download-error', { detail: { file, stalled } }));
++	}
++
++	function getTrackedResponse(response, load_status, file) {
+ 		function onloadprogress(reader, controller) {
+ 			return reader.read().then(function (result) {
+ 				if (load_status.done) {
+@@ -119,11 +158,15 @@
+ 				if (result.value) {
+ 					controller.enqueue(result.value);
+ 					load_status.loaded += result.value.length;
++					if (result.value.length) load_status.lastByte = performance.now();
+ 				}
+ 				if (!result.done) {
+ 					return onloadprogress(reader, controller);
+ 				}
+-				load_status.done = true;
++				if (load_status.total && load_status.loaded !== load_status.total) {
++					throw new Error('Incomplete download');
++				}
++				finished(file, load_status);
+ 				return Promise.resolve();
+ 			});
+ 		}
+@@ -132,6 +175,9 @@
+ 			start: function (controller) {
+ 				onloadprogress(reader, controller).then(function () {
+ 					controller.close();
++				}).catch(function (error) {
++					failDownload(file, error);
++					controller.error(error);
+ 				});
+ 			},
+ 		}), { headers: response.headers });
+@@ -143,11 +189,18 @@
+ 			loaded: 0,
+ 			done: false,
+ 		};
+-		return fetch(file).then(function (response) {
++		performance.mark(file + ':request');
++		tracker[file].lastByte = performance.now();
++		watch(file, tracker[file]);
++		return fetch(file, {
++			signal: downloads.signal,
++			cache: history.state?.slopRetry ? 'reload' : 'default',
++		}).then(function (response) {
+ 			if (!response.ok) {
+ 				return Promise.reject(new Error(`Failed loading file '${file}'`));
+ 			}
+-			const tr = getTrackedResponse(response, tracker[file]);
++			performance.mark(file + ':headers');
++			const tr = getTrackedResponse(response, tracker[file], file);
+ 			if (raw) {
+ 				return Promise.resolve(tr);
+ 			}
+@@ -155,21 +208,6 @@
+ 		});
+ 	}
+ 
+-	function retry(func, attempts = 1) {
+-		function onerror(err) {
+-			if (attempts <= 1) {
+-				return Promise.reject(err);
+-			}
+-			return new Promise(function (resolve, reject) {
+-				setTimeout(function () {
+-					retry(func, attempts - 1).then(resolve).catch(reject);
+-				}, 1000);
+-			});
+-		}
+-		return func().catch(onerror);
+-	}
+-
+-	const DOWNLOAD_ATTEMPTS_MAX = 4;
+ 	const loadingFiles = {};
+ 	const lastProgress = { loaded: 0, total: 0 };
+ 	let progressFunc = null;
+@@ -200,7 +238,7 @@
+ 				progressFunc(loaded, total);
+ 			}
+ 		}
+-		if (!progressIsFinal) {
++		if (!progressIsFinal && !downloads.signal.aborted) {
+ 			requestAnimationFrame(animateProgress);
+ 		}
+ 	};
+@@ -212,7 +250,10 @@
+ 	};
+ 
+ 	this.loadPromise = function (file, fileSize, raw = false) {
+-		return retry(loadFetch.bind(null, file, loadingFiles, fileSize, raw), DOWNLOAD_ATTEMPTS_MAX);
++		return loadFetch(file, loadingFiles, fileSize, raw).catch(function (error) {
++			failDownload(file, error);
++			throw error;
++		});
+ 	};
+ 
+ 	this.preloadedFiles = [];
+@@ -561,15 +602,19 @@
+ 			'dynamicLibraries': [`${loadPath}.side.wasm`].concat(this.gdextensionLibs),
+ 			'emscriptenPoolSize': this.emscriptenPoolSize,
+ 			'instantiateWasm': function (imports, onSuccess) {
++				function reportFailure(error) {
++					console.error(error);
++					window.dispatchEvent(new Event('game-engine-error'));
++				}
+ 				function done(result) {
+ 					onSuccess(result['instance'], result['module']);
+ 				}
+ 				if (typeof (WebAssembly.instantiateStreaming) !== 'undefined') {
+-					WebAssembly.instantiateStreaming(Promise.resolve(r), imports).then(done);
++					WebAssembly.instantiateStreaming(Promise.resolve(r), imports).then(done).catch(reportFailure);
+ 				} else {
+ 					r.arrayBuffer().then(function (buffer) {
+-						WebAssembly.instantiate(buffer, imports).then(done);
+-					});
++						return WebAssembly.instantiate(buffer, imports).then(done);
++					}).catch(reportFailure);
+ 				}
+ 				r = null;
+ 				return {};
+@@ -661,6 +706,7 @@
+  */
+ const Engine = (function () {
+ 	const preloader = new Preloader();
++	window.addEventListener('game-engine-error', () => preloader.cancel(), { once: true });
+ 
+ 	let loadPromise = null;
+ 	let loadPath = '';
+@@ -747,17 +793,19 @@
+ 					return new Promise(function (resolve, reject) {
+ 						promise.then(function (response) {
+ 							const cloned = new Response(response.clone().body, { 'headers': [['content-type', 'application/wasm']] });
++							performance.mark('engine:init');
+ 							Godot(me.config.getModuleConfig(loadPath, cloned)).then(function (module) {
+ 								const paths = me.config.persistentPaths;
+ 								module['initFS'](paths).then(function (err) {
++									performance.mark('engine:fs-ready');
+ 									me.rtenv = module;
+ 									if (me.config.unloadAfterInit) {
+ 										Engine.unload();
+ 									}
+ 									resolve();
+ 								});
+-							});
+-						});
++							}, reject);
++						}, reject);
+ 					});
+ 				}
+ 				preloader.setProgressFunc(this.config.onProgress);
+@@ -828,6 +876,8 @@
+ 							me.rtenv['copyToFS'](file.path, file.buffer);
+ 						}
+ 						preloader.preloadedFiles.length = 0; // Clear memory
++						preloader.checkActive();
++						performance.mark('engine:main');
+ 						me.rtenv['callMain'](me.config.args);
+ 						initPromise = null;
+ 						me.installServiceWorker();
+@@ -862,7 +912,10 @@
+ 					this.init(exe),
+ 					this.preloadFile(pack, pack),
+ 				]).then(function () {
++					preloader.checkActive();
+ 					return me.start.apply(me);
++				}).finally(function () {
++					preloader.cancel();
+ 				});
+ 			},
+ 

@@ -1,0 +1,77 @@
+--- stock/index.html	2026-12-13 18:37:50.000000000 -0600
++++ g2/index.html	2026-12-13 20:35:32.000000000 -0600
+@@ -103,6 +103,7 @@
+ 
+ 		<div id="status">
+ 			<img id="status-splash" class="show-image--true fullsize--true use-filter--true" src="index.png" alt="">
++			<span id="phase" role="status" style="position:absolute;bottom:3%;font:14px sans-serif;background:#242424;color:white;padding:2px 8px">Downloading game data and engine…</span>
+ 			<progress id="status-progress"></progress>
+ 			<div id="status-notice"></div>
+ 		</div>
+@@ -148,6 +149,7 @@
+ 	}
+ 
+ 	function displayFailureNotice(err) {
++		if (!initializing) return;
+ 		console.error(err);
+ 		if (err instanceof Error) {
+ 			setStatusNotice(err.message);
+@@ -156,6 +158,7 @@
+ 		} else {
+ 			setStatusNotice('An unknown error occurred.');
+ 		}
++		document.getElementById('phase').hidden = true;
+ 		setStatusMode('notice');
+ 		initializing = false;
+ 	}
+@@ -196,6 +199,34 @@
+ 			displayFailureNotice(missingMsg + missing.join('\n'));
+ 		}
+ 	} else {
++		window.addEventListener('game-received', function () {
++			document.getElementById('phase').textContent = 'Starting game…';
++		}, { once: true });
++		window.addEventListener('game-engine-error', function () {
++			recovery('Could not start the game engine.');
++		}, { once: true });
++		window.addEventListener('game-download-error', function ({ detail }) {
++			const part = detail.file.endsWith('.pck') ? 'game data' : 'game engine';
++			recovery(detail.stalled ? 'No progress for 20 seconds downloading the ' + part + '.' :
++				'Could not download the ' + part + '.');
++		}, { once: true });
++		function recovery(message) {
++			if (!initializing) return;
++			const retried = history.state?.slopRetry;
++			displayFailureNotice(message + (retried ? ' Retry failed. Please try again later.' :
++				' Check your connection and try again.'));
++			statusNotice.setAttribute('role', 'alert');
++			if (retried) return;
++			const button = document.createElement('button');
++			button.textContent = 'Retry';
++			button.style.cssText = 'font: inherit; margin-top: 12px; min-height: 48px; min-width: 120px';
++			button.addEventListener('click', function () {
++				button.disabled = true;
++				history.replaceState({ ...history.state, slopRetry: true }, '');
++				location.reload();
++			}, { once: true });
++			statusNotice.appendChild(button);
++		}
+ 		setStatusMode('progress');
+ 		engine.startGame({
+ 			'onProgress': function (current, total) {
+@@ -208,8 +239,14 @@
+ 				}
+ 			},
+ 		}).then(() => {
++			performance.mark('engine:started');
+ 			setStatusMode('hidden');
+-		}, displayFailureNotice);
++			if (history.state?.slopRetry) {
++				const state = { ...history.state };
++				delete state.slopRetry;
++				history.replaceState(state, '');
++			}
++		}, () => recovery('Could not start the game engine.'));
+ 	}
+ }());
+ 		</script>
