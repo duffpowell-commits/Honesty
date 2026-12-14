@@ -511,11 +511,14 @@ func _menu_run() -> bool:
 				_go(1 if phase == 0 else 5)
 		1:      # tap through the first seven lines; the eighth thing is a timed pause
 			if hud.waiting:
+				# Read the line before tapping: the tap runs the scene on at once, and the drawers
+				# bursting clears Vig's line (round 1: it is not left up over the next shot).
+				var was: String = hud.words
 				for b in list:
 					if b.label == "continue":
 						tap(b)
 						advances += 1
-				if hud.words.begins_with("Nobody open"):
+				if was.begins_with("Nobody open"):
 					_go(2)
 		2:
 			if not hud.waiting and not find(list, "menu").is_empty():

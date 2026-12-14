@@ -893,6 +893,18 @@ func lost() -> void:
 
 # ---------------------------------------------------------------- beat 1: the cabinet opens
 
+## Waits (at most `cap` seconds, and not at all when skipping) until every fox has stopped walking.
+func settle(cap: float) -> void:
+	var end := clock + cap
+	while stage.crew.busy() and clock < end and not skipping:
+		if dead or not is_inside_tree():
+			await never
+		await get_tree().process_frame
+
+## A step for scene(): put the camera on the fox about to speak (round 1: the shot matches the speaker).
+func speaker_shot(i: int) -> Callable:
+	return func(): stage.talk_shot(i, 0.35)
+
 func opening() -> void:
 	cinema(true)
 	dress("opening")
@@ -902,9 +914,13 @@ func opening() -> void:
 	stage.play(B, ["stamp_up", 0.3, "stamp_down", 0.4, "think", 2.0])
 	stage.play(T, ["think", 3.0])
 	stage.play(C, ["type", 3.0])
+	# Round 1 (Gate 2): every fox line is said on a shot of the fox saying it (speaker_shot); the room,
+	# the cabinet and the plate get their own beats between the lines.
 	await scene([0.8,
 		"Vig: Quiet morning. Nobody touch anything.",
+		speaker_shot(B),
 		"Blitzo: No bugs since nine. I feel unwell.",
+		speaker_shot(C),
 		"Claude: Well, I fixed the printer driver. You know how it kept spitting out blank pages? That was one line.",
 		func():
 			stage.shot("cabinet", 0.9)
@@ -912,19 +928,27 @@ func opening() -> void:
 			sfx("print")
 			stage.watch(Stage.CAB + Vector3(0, 1.3, 0)),
 		0.9,
+		speaker_shot(V),
 		"Vig: Claude, tell me that noise came from the coffee machine.",
+		speaker_shot(C),
 		"Claude: I would love to tell you that.",
+		speaker_shot(T),
 		"Torque: Did you actually test the fix?",
+		speaker_shot(C),
 		"Claude: It passed. Technically, we're testing the rest of it now.",
+		func(): stage.shot("cabinet", 0.5),
 		"Printer: WE COME IN PEACE. (PROBABLY.)",
+		speaker_shot(T),
 		"Torque: They put 'probably' in writing. I'd leave it alone.",
 		func():
 			stage.shot("cabinet_low", 0.6)
 			stage.rattle_cabinet(1.0)
 			sfx("creak"),
 		0.7,
+		speaker_shot(V),
 		"Vig: Nobody open the cab—",
 		func():
+			hud.clear_line()          # cut off by the drawers: it is not said again over the next shot
 			for i in 3:
 				stage.open_drawer(i, 1.0)
 			burst(true)
@@ -941,8 +965,14 @@ func opening() -> void:
 			stage.show_table(true)
 			sfx("stamp", 0.6),
 		1.8,
+	])
+	await settle(4.0)       # the plate lines are shot on the foxes where they end up, not mid-walk
+	await scene([
 		func(): stage.shot("plate", 0.8),
+		1.2,
+		speaker_shot(B),
 		"Blitzo: I'm gonna need a bigger stamp. Which one's lunch?",
+		speaker_shot(T),
 		"Torque: I can't tell either. Give me a second to scan them.",
 	])
 	carry = 1

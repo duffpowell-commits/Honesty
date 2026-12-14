@@ -50,6 +50,7 @@ var logo: Texture2D
 var armed := false           # Restart incident has been tapped once
 var quiet := false           # no meters or objective (the finisher, the ending)
 var hold_until := 0          # the bar has just changed under the finger: its taps are ignored until then (msec)
+const BUILD_STAMP := "res://build_stamp.txt"
 const HOLD_MS := 350.0       # longer than a deliberate double tap (300 ms is the usual limit for one)
 
 func _ready() -> void:
@@ -308,7 +309,10 @@ func _corner(s: Vector2, pad: float) -> void:
 		armed = false
 		redraw(), "menu")
 	if cinema and card.is_empty():
-		_button(Rect2(s.x - pad - 96 * k, pad + (56 if wide else 50) * k, 96 * k, 44 * k), "Skip »", "", 4, true,
+		# Landscape: under Menu. Portrait (round 1, Gate 2): under the picture, at the foot of the
+		# screen, so it never covers what the scene shows (the patty cards sit at the top right).
+		var at_y := pad + 56 * k if wide else s.y - pad - 44 * k
+		_button(Rect2(s.x - pad - 96 * k, at_y, 96 * k, 44 * k), "Skip »", "", 4, true,
 			func(): chose.emit("skip"), "skip")
 
 func _meters(r: Rect2) -> void:
@@ -622,6 +626,16 @@ func _phone(s: Vector2) -> void:
 						redraw(), "restart")
 			_button(Rect2(inner.position + Vector2(inner.size.x / 2.0 + 3 * k, 3 * (bh + 5 * k)), Vector2(inner.size.x / 2.0 - 3 * k, bh)),
 				"Title screen", "", 1, true, _choose.bind("title"), "title")
+			# Which build this is, so a review can name the exact commit it played.
+			_text("Build " + build_id(), Rect2(inner.position + Vector2(0, 4 * (bh + 5 * k) + 6 * k), Vector2(inner.size.x, bh)), 11, DIM,
+				Kit.MONO_FONT).set_meta("build", build_id())
+
+## The build stamp: `res://build_stamp.txt`, written from the commit by tools/stamp_build.sh just
+## before an export (never committed). A build made without it says so.
+static func build_id() -> String:
+	if not FileAccess.file_exists(BUILD_STAMP):
+		return "unstamped (dev)"
+	return FileAccess.get_file_as_string(BUILD_STAMP).strip_edges()
 
 # ---------------------------------------------------------------- parts
 

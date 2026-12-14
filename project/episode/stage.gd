@@ -59,6 +59,8 @@ static var SHOTS := {
 	"label": [Vector3(-0.2, 1.6, -0.35), Vector3(2.9, 1.22, 0.3), 36.0],
 	"ending": [Vector3(0.6, 2.0, 5.6), Vector3(0.9, 1.15, -0.3), 36.0],
 }
+const TALK_DISTANCES := [1.5, 1.8, 2.1]     # metres from a speaker's face a talk_shot may stand
+const TALK_HALF_VIEW := 27.0   # degrees: about half a talk_shot's picture across, on a wide screen
 const BOARD := Vector3(2.05, 0, 0.1)        # the build board is wheeled in where the patty table stood
 const LIGHTS := {"green": Color("#3fd97f"), "red": Color("#ff5a4a"), "fixed": Color("#ffb432"), "proven": Color("#3fd97f")}
 ## The backlog. A model dropped at one of these paths is used as it is (scaled to MOB_HEIGHT, feet on
@@ -1355,6 +1357,43 @@ func close_up(i: int, time := 0.6, wide := false) -> void:
 	var at := mover(i).global_position
 	SHOTS["close"] = [at + Vector3(-0.7, 1.25, 3.4 if wide else 2.7), at + Vector3(0.1, 1.38, 0), 38.0 if wide else 33.0]
 	shot("close", time)
+
+## A speaking shot (round 1, Gate 2): the camera close on one fox's face, from the angle and distance
+## where no other fox stands in front of the lens or crowds the frame, leaning toward the way the
+## speaker faces so the face reads. Keeps the lens inside the room, off the back wall.
+func talk_shot(i: int, time := 0.35) -> void:
+	var face := head_point(i) - Vector3(0, 0.12, 0)
+	var forward: Vector3 = acts[i].body.global_basis.z
+	forward = Vector3(forward.x, 0, forward.z).normalized()
+	var best: Vector3
+	var best_score := -INF
+	for reach in TALK_DISTANCES:
+		for a in range(-180, 180, 10):
+			var dir := Vector3(sin(deg_to_rad(a)), 0.0, cos(deg_to_rad(a)))
+			var eye: Vector3 = face + dir * reach + Vector3(0, 0.05, 0)
+			if absf(eye.x) > 3.4 or eye.z > 4.2 or eye.z < -1.5:
+				continue
+			# Facing the lens matters most; then a mid distance; then the room side of the set.
+			var score: float = dir.dot(forward) * 0.8 - absf(reach - 1.8) * 0.3 + dir.z * 0.15
+			for j in 4:
+				if j == i:
+					continue
+				for drop in [0.0, 0.45, 0.9]:      # head, chest and belly of the other fox
+					var p := head_point(j) - Vector3(0, drop, 0)
+					if eye.distance_to(p) < 0.6:
+						score -= 5.0             # the lens would be inside someone
+					if eye.distance_to(p) > reach + 0.3:
+						continue                 # behind the speaker: background, not in the way
+					# Clear of the frame by the other fox's own width as seen from the lens.
+					var off := rad_to_deg((p - eye).angle_to(face - eye))
+					var need := TALK_HALF_VIEW + rad_to_deg(atan(0.4 / maxf(eye.distance_to(p), 0.1)))
+					if off < need:
+						score -= 1.0 + (need - off) / need
+			if score > best_score:
+				best_score = score
+				best = eye
+	SHOTS["talk"] = [best, face, 30.0]
+	shot("talk", time)
 
 ## The camera in front of one fox, looking back at its face and whatever hangs over its head.
 func face_up(i: int, time := 0.6) -> void:

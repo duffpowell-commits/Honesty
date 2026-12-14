@@ -2,7 +2,7 @@
 # Every check the episode has, in one go. Run from project/:  tools/episode_checks.sh
 # A run passes only if it prints its PASS line AND the engine logged no script error on the way
 # (a scene that keeps running after it was replaced shows up there, not in the game).
-# Needs godot 4.7.2 on PATH and xvfb-run. Last line: EPISODE CHECKS PASS or EPISODE CHECKS FAIL.
+# Needs godot 4.8 on PATH and xvfb-run. Last line: EPISODE CHECKS PASS or EPISODE CHECKS FAIL.
 #   EPISODE_JOBS=3   touch runs side by side (each has its own save file); default 1
 #   EPISODE_RUNS     "mode:size ..." to run only some
 #   EPISODE_LOGS     where the logs go
@@ -25,6 +25,11 @@ judge "rules" "$out/rules.log" "EPISODE RULES PASS"
 timeout 300 xvfb-run -a godot --path . --rendering-driver opengl3 --resolution 844x390 \
 	--script res://tests/episode_bad_save.gd > "$out/bad_save.log" 2>&1
 judge "bad save" "$out/bad_save.log" "EPISODE BAD SAVE PASS"
+for size in 844x390 390x844; do      # round 1: speaker shots, no line twice, portrait Skip clear
+	timeout 600 xvfb-run -a godot --path . --rendering-driver opengl3 --resolution "$size" \
+		--script res://tests/opening_framing.gd > "$out/framing-$size.log" 2>&1
+	judge "opening framing $size" "$out/framing-$size.log" "OPENING FRAMING PASS"
+done
 # shellcheck disable=SC2086
 printf '%s\n' $runs | xargs -P "${EPISODE_JOBS:-1}" -I{} bash -c 'run {}'
 for spec in $runs; do
