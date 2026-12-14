@@ -1,0 +1,96 @@
+name: Slop Wars Web build
+
+on:
+  pull_request:
+    paths:
+      - 'project/**'
+      - '.github/workflows/build.yml'
+  push:
+    paths:
+      - 'project/**'
+      - '.github/workflows/build.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: project
+
+      - name: Install Godot 4.8-stable and export templates
+        working-directory: ${{ runner.temp }}
+        run: |
+          release=https://github.com/godotengine/godot-builds/releases/download/4.8-stable
+          curl -fsSL --retry 3 "$release/Godot_v4.8-stable_linux.x86_64.zip" -o godot.zip
+          curl -fsSL --retry 3 "$release/Godot_v4.8-stable_export_templates.tpz" -o templates.tpz
+          sha256sum --check <<'SUMS'
+          df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  godot.zip
+          b8469c093e25fab3b78c8e3e12474cd962550116ba363eac7bb83adc9c730c78  templates.tpz
+          SUMS
+          unzip -q godot.zip
+          install -Dm755 Godot_v4.8-stable_linux.x86_64 "$RUNNER_TEMP/bin/godot"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          unzip -q templates.tpz
+          mkdir -p "$HOME/.local/share/godot/export_templates"
+          mv templates "$HOME/.local/share/godot/export_templates/4.8.stable"
+
+      - name: Import, smoke test and export Web
+        run: |
+          # Godot can report script errors while exiting successfully.
+          run_godot() {
+            local log="$RUNNER_TEMP/godot.log"
+            godot --headless --path project "$@" 2>&1 | tee "$log"
+            if grep -E '(^|[[:space:]])ERROR:' "$log"; then
+              exit 1
+            fi
+          }
+
+          run_godot --import
+          # Run in real time, then let the engine drain after the episode exits.
+          cat > "$RUNNER_TEMP/smoke.gd" <<'GDSCRIPT'
+          extends SceneTree
+
+          func _initialize() -> void:
+              smoke.call_deferred()
+
+          func smoke() -> void:
+              if change_scene_to_file("res://episode/episode.tscn") != OK:
+                  quit(1)
+                  return
+              await scene_changed
+              print("Smoke: episode loaded")
+              for frame in range(120):
+                  await process_frame
+              var episode: WeakRef = weakref(current_scene)
+              current_scene.queue_free()
+              await current_scene.tree_exited
+              await process_frame
+              if episode.get_ref() != null:
+                  push_error("Episode was not freed")
+                  quit(1)
+                  return
+              print("Smoke: episode exited and freed")
+              await create_timer(2.0, true, false, true).timeout
+              print("Smoke: post-exit wait complete, quitting")
+              quit()
+          GDSCRIPT
+          run_godot --verbose --max-fps 30 --script "$RUNNER_TEMP/smoke.gd"
+          grep -Fq 'Smoke: post-exit wait complete, quitting' "$RUNNER_TEMP/godot.log"
+          mkdir -p "$GITHUB_WORKSPACE/web"
+          run_godot --export-release "Web" "$GITHUB_WORKSPACE/web/index.html"
+          test -s web/index.html
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: slop-wars-web
+          path: web/
+          if-no-files-found: error
