@@ -1,0 +1,60 @@
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 25.0.7-2+deb13u1 - Compatibility - Using Device: Mesa - llvmpipe (LLVM 19.1.7, 256 bits)
+
+["Animation"]
+0 (-0.24, 0.82, 0.47) 0.0
+22 (-0.24, 0.82, 0.47) 0.73333333333333
+38 (-0.24, 0.82, 0.47) 1.26666666666667
+68 (-0.243199, 0.888528, 0.515193) 2.26666666666667
+press 90 local (0.002394, 0.0015, -0.019856)
+90 (-0.04, 0.803, 0.48) 3.0
+102 (-0.045792, 0.820946, 0.487279) 3.4
+108 (-0.061478, 0.867623, 0.506292) 3.6
+132 (-0.24, 0.82, 0.47) 4.39999999999999
+175 (-0.24, 0.82, 0.47) 5.83333349227905
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 25.0.7-2+deb13u1 - Compatibility - Using Device: Mesa - llvmpipe (LLVM 19.1.7, 256 bits)
+
+["Animation"]
+0 (-0.24, 0.82, 0.47) 0.0
+22 (-0.24, 0.82, 0.47) 0.73333333333333
+38 (-0.24, 0.82, 0.47) 1.26666666666667
+68 (-0.243199, 0.888528, 0.515193) 2.26666666666667
+press 90 local (0.002394, 0.0015, -0.019856)
+90 (-0.04, 0.803, 0.48) 3.0
+102 (-0.045792, 0.820946, 0.487279) 3.4
+108 (-0.061478, 0.867623, 0.506292) 3.6
+132 (-0.24, 0.82, 0.47) 4.39999999999999
+175 (-0.24, 0.82, 0.47) 5.83333349227905
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 25.0.7-2+deb13u1 - Compatibility - Using Device: Mesa - llvmpipe (LLVM 19.1.7, 256 bits)
+
+["Animation"]
+0 (-0.24, 0.82, 0.47) 0.0
+22 (-0.24, 0.82, 0.47) 0.73333333333333
+38 (-0.24, 0.82, 0.47) 1.26666666666667
+68 (-0.243199, 0.888528, 0.515193) 2.26666666666667
+press 90 local (0.002394, 0.0015, -0.019856)
+90 (-0.04, 0.803, 0.48) 3.0
+102 (-0.045792, 0.820946, 0.487279) 3.4
+108 (-0.061478, 0.867623, 0.506292) 3.6
+132 (-0.24, 0.82, 0.47) 4.39999999999999
+175 (-0.24, 0.82, 0.47) 5.83333349227905
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 25.0.7-2+deb13u1 - Compatibility - Using Device: Mesa - llvmpipe (LLVM 19.1.7, 256 bits)
+
+["Animation"]
+68 (-0.243199, 0.888528, 0.515193) 2.26666666666667
+press 90 local (0.002394, 0.0015, -0.019856)
+90 (-0.04, 0.803, 0.48) 3.0
+102 (-0.045792, 0.820946, 0.487279) 3.4
+108 (-0.061478, 0.867623, 0.506292) 3.6
+132 (-0.24, 0.82, 0.47) 4.39999999999999

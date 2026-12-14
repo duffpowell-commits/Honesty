@@ -1,0 +1,25 @@
+PASS source images, original morph coordinates, rig matrices, jaw, paws and stamp across 176 frames
+0 {'AlertRest': 1.0, 'WryCorner': 1.0, 'QuestionBrow': 0.0, 'Caught': 0.0, 'LookLeft': 0.0, 'LookRight': 0.0, 'TongueTuck': 1.0}
+23 {'AlertRest': 1.0, 'WryCorner': 1.0, 'QuestionBrow': 0.06, 'Caught': 0.0, 'LookLeft': 0.83, 'LookRight': 0.0, 'TongueTuck': 1.0}
+38 {'AlertRest': 1.0, 'WryCorner': 1.0, 'QuestionBrow': 0.98, 'Caught': 0.0, 'LookLeft': 1.0, 'LookRight': 0.0, 'TongueTuck': 1.0}
+69 {'AlertRest': 1.0, 'WryCorner': 1.0, 'QuestionBrow': 0.0, 'Caught': 0.0, 'LookLeft': 0.0, 'LookRight': 0.0, 'TongueTuck': 1.0}
+90 {'AlertRest': 1.0, 'WryCorner': 1.0, 'QuestionBrow': 0.0, 'Caught': 0.0, 'LookLeft': 0.0, 'LookRight': 0.0, 'TongueTuck': 1.0}
+102 {'AlertRest': 1.0, 'WryCorner': 0.95, 'QuestionBrow': 0.0, 'Caught': 0.07, 'LookLeft': 0.0, 'LookRight': 0.77, 'TongueTuck': 1.0}
+108 {'AlertRest': 1.0, 'WryCorner': 0.45, 'QuestionBrow': 0.0, 'Caught': 0.85, 'LookLeft': 0.0, 'LookRight': 1.0, 'TongueTuck': 1.0}
+151 {'AlertRest': 1.0, 'WryCorner': 1.0, 'QuestionBrow': 0.0, 'Caught': 0.0, 'LookLeft': 0.0, 'LookRight': 0.0, 'TongueTuck': 1.0}
+175 {'AlertRest': 1.0, 'WryCorner': 1.0, 'QuestionBrow': 0.0, 'Caught': 0.0, 'LookLeft': 0.0, 'LookRight': 0.0, 'TongueTuck': 1.0}
+Min signed area ratio for affected face triangles 0.3736960046817325
+PASS face baseline returns at 90,151,175
+GLB image hashes match ['731745b8213826b93665151b96a2655936fcf24045833bf6916680abfe94520a', '270a102b6a9eeaacae834c353dc04a59237ba395d43718773401f1316bfe86ba', '74f9897dbcc75feebf8b6528847d3ab8c7687b30387352d72dbd6763bdaaee95']
+('blitzo_controls_Mesh_0_001', 'WryCorner') peak frame delta 0.1894 to 0.1059
+('blitzo_controls_Mesh_0_001', 'QuestionBrow') peak frame delta 0.136 to 0.095
+('blitzo_controls_Mesh_0_001', 'Caught') peak frame delta 0.296 to 0.1655
+('blitzo_controls_Mesh_0_001', 'LookLeft') peak frame delta 0.3438 to 0.1824
+('blitzo_controls_Mesh_0_001', 'LookRight') peak frame delta 0.4815 to 0.1959
+('BlitzoLids', 'EyeLidLeftClosed') peak frame delta 0.4815 to 0.4815
+('BlitzoLids', 'QuestionBrow') peak frame delta 0.136 to 0.095
+('BlitzoLids', 'Caught') peak frame delta 0.296 to 0.1655
+('BlitzoLids', 'LookLeft') peak frame delta 0.3438 to 0.1824
+('BlitzoLids', 'LookRight') peak frame delta 0.4815 to 0.1959
+91 unchanged tracks
+Closure [(('blitzo_controls_Mesh_0_001', 'TongueTuck'), 1.0, 1.0), (('LowerLip', 'LipSeal'), 1.0, 1.0)]

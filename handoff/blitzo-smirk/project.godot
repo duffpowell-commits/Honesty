@@ -1,0 +1,5 @@
+config_version=5
+[application]
+config/name="red_fox_stamp_study"
+[rendering]
+renderer/rendering_method="gl_compatibility"
