@@ -55,7 +55,8 @@ jobs:
           }
 
           run_godot --import
-          run_godot --quit-after 10 res://episode/episode.tscn
+          # Let the 2.5-second splash timer finish before quitting at the title screen.
+          run_godot --verbose --fixed-fps 30 --quit-after 120 res://episode/episode.tscn
           mkdir -p "$GITHUB_WORKSPACE/web"
           run_godot --export-release "Web" "$GITHUB_WORKSPACE/web/index.html"
           test -s web/index.html
