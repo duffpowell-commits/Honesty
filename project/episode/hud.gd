@@ -43,6 +43,7 @@ var card := {}               # {title, sub, body, buttons: [[id, label], ...], t
 var options: Array = []      # choices mode: [[id, title, sub, tint index], ...]
 var phone := false
 var tab := 0
+var _settings_tab: Button
 var history: Array[String] = []
 var prefs := {"reduce": false, "large": false, "sound": true}
 var progress := {"chapter": "", "done": [], "mistakes": 0, "turns": 0}
@@ -224,9 +225,14 @@ func _guide_above(bar: Rect2) -> float:
 	return r.position.y
 
 func redraw() -> void:
-	for c in box.get_children():
-		c.queue_free()
 	var s := size
+	# Godot delivers touch release to the button that received the press.
+	# Keep the Settings tab in the tree across dialogue redraws.
+	if not phone or s.x < 16 or s.y < 16:
+		_settings_tab = null
+	for c in box.get_children():
+		if c != _settings_tab:
+			c.queue_free()
 	if s.x < 16 or s.y < 16:
 		return
 	wide = s.x > s.y * 1.15
@@ -676,7 +682,8 @@ func _title_area(r: Rect2, sub: String, cue: Array) -> Vector2:
 	return Vector2(r.size.x - (18 if two else 12) * k, r.size.y * (0.46 if three else (0.6 if two else 1.0)) - 3 * k)
 
 func _button(r: Rect2, title: String, sub: String, tint_i: int, enabled: bool, action: Callable, key := "", cue: Array = [], max_px := 15) -> Button:
-	var b := Button.new()
+	var reuse_settings := key == "tab:Settings" and _settings_tab != null
+	var b := _settings_tab if reuse_settings else Button.new()
 	b.position = r.position
 	b.size = r.size
 	b.disabled = not enabled
@@ -700,8 +707,13 @@ func _button(r: Rect2, title: String, sub: String, tint_i: int, enabled: bool, a
 			sb.bg_color = Color("#392e21")
 		sb.set_corner_radius_all(int(9 * k))
 		b.add_theme_stylebox_override(state, sb)
-	b.pressed.connect(action)
-	box.add_child(b)
+	if reuse_settings:
+		box.move_child(b, -1) # Above the newly drawn modal shade.
+	else:
+		b.pressed.connect(action)
+		box.add_child(b)
+		if key == "tab:Settings":
+			_settings_tab = b
 	var two := sub != ""
 	var three := two and not cue.is_empty()
 	var area := _title_area(r, sub, cue)
