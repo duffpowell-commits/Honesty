@@ -4,6 +4,8 @@ extends SceneTree
 
 const Hud = preload("res://episode/hud.gd")
 var hud: Hud
+var failed := false
+var choices: Array[String] = []
 
 func _initialize() -> void:
 	_run.call_deferred()
@@ -21,35 +23,62 @@ func _touch(at: Vector2, down: bool) -> void:
 	Input.parse_input_event(event)
 	Input.flush_buffered_events()
 
+func _check(ok: bool, message: String) -> void:
+	if not ok:
+		push_error("%s at %s" % [message, root.size])
+		failed = true
+
+func _tap(key: String, refresh := true) -> void:
+	var at := _center(key)
+	_check(at.is_finite(), "Missing " + key)
+	if not at.is_finite():
+		return
+	var before := [hud.phone, hud.tab, choices.size()]
+	_touch(at, true)
+	await process_frame
+	if refresh:
+		hud.line("Vig: Test") # Dialogue refreshes the HUD while the finger is down.
+		await process_frame
+	_check(before == [hud.phone, hud.tab, choices.size()], key + " fired before release")
+	_touch(at, false)
+	await process_frame
+
 func _run() -> void:
-	var failed := false
 	for viewport in [Vector2i(390, 844), Vector2i(844, 390)]:
 		root.size = viewport
 		hud = Hud.new()
 		root.add_child(hud)
+		choices.clear()
+		hud.chose.connect(func(id: String): choices.append(id))
 		await process_frame
-		var menu := _center("menu")
-		_touch(menu, true)
+		hud.show_card({"title": "Test", "buttons": [["go", "Go"]]})
 		await process_frame
-		_touch(menu, false)
+		await _tap("card:go")
+		_check(choices == ["go"], "Expected one card action across redraw")
+		choices.clear()
+		var at := _center("card:go")
+		if at.is_finite():
+			_touch(at, true)
+			await process_frame
+			hud.show_card({"title": "Test", "buttons": [["other", "Other"]]})
+			await process_frame
+			_touch(at, false)
+			await process_frame
+			_check(choices.is_empty(), "A replaced card action received the release")
+		hud.hide_card()
 		await process_frame
-		var settings := _center("tab:Settings")
-		if not settings.is_finite():
-			push_error("Settings tab missing after Menu tap at %s" % viewport)
-			quit(1)
-			return
-		_touch(settings, true)
-		await process_frame
-		hud.line("Vig: Test") # Dialogue refreshes the HUD while the finger is down.
-		await process_frame
-		if _center("set:sound").is_finite():
-			push_error("Settings opened before release at %s" % viewport)
-			failed = true
-		_touch(settings, false)
-		await process_frame
-		if not _center("set:sound").is_finite():
-			push_error("Settings tap lost across redraw at %s" % viewport)
-			failed = true
+
+		await _tap("menu")
+		_check(hud.phone, "Menu tap lost across redraw")
+		if not hud.phone: # Still exercise the tabs and X if Menu failed.
+			await _tap("menu", false)
+		var tabs := {"Team": 1, "Progress": 2, "Messages": 0, "Settings": 3}
+		for title in tabs:
+			await _tap("tab:" + title)
+			_check(hud.phone and hud.tab == tabs[title], title + " tap lost across redraw")
+		_check(_center("set:sound").is_finite(), "Missing Settings controls")
+		await _tap("close")
+		_check(not hud.phone, "X tap lost across redraw")
 		hud.queue_free()
 		await process_frame
 	if not failed:

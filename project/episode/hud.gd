@@ -43,7 +43,7 @@ var card := {}               # {title, sub, body, buttons: [[id, label], ...], t
 var options: Array = []      # choices mode: [[id, title, sub, tint index], ...]
 var phone := false
 var tab := 0
-var _settings_tab: Button
+var _pressed: Dictionary[String, Button] = {}
 var history: Array[String] = []
 var prefs := {"reduce": false, "large": false, "sound": true}
 var progress := {"chapter": "", "done": [], "mistakes": 0, "turns": 0}
@@ -226,14 +226,15 @@ func _guide_above(bar: Rect2) -> float:
 
 func redraw() -> void:
 	var s := size
-	# Godot delivers touch release to the button that received the press.
-	# Keep the Settings tab in the tree across dialogue redraws.
-	if not phone or s.x < 16 or s.y < 16:
-		_settings_tab = null
+	# Godot routes release to the original Button. Keep pressed controls in
+	# the tree until we know which keys still exist in the new layout.
 	for c in box.get_children():
-		if c != _settings_tab:
+		if c is Button and c.button_pressed and c.has_meta("key") and not c.is_queued_for_deletion():
+			_pressed[c.get_meta("key")] = c
+		else:
 			c.queue_free()
 	if s.x < 16 or s.y < 16:
+		_discard_unmatched()
 		return
 	wide = s.x > s.y * 1.15
 	k = s.y / 390.0 if wide else s.x / 390.0
@@ -259,6 +260,12 @@ func redraw() -> void:
 	_corner(s, 8.0 * k)
 	if phone:
 		_phone(s)
+	_discard_unmatched()
+
+func _discard_unmatched() -> void:
+	for button in _pressed.values():
+		button.queue_free()
+	_pressed.clear()
 
 func _wide(s: Vector2) -> void:
 	var pad := 8.0 * k
@@ -682,8 +689,8 @@ func _title_area(r: Rect2, sub: String, cue: Array) -> Vector2:
 	return Vector2(r.size.x - (18 if two else 12) * k, r.size.y * (0.46 if three else (0.6 if two else 1.0)) - 3 * k)
 
 func _button(r: Rect2, title: String, sub: String, tint_i: int, enabled: bool, action: Callable, key := "", cue: Array = [], max_px := 15) -> Button:
-	var reuse_settings := key == "tab:Settings" and _settings_tab != null
-	var b := _settings_tab if reuse_settings else Button.new()
+	var reuse := enabled and _pressed.has(key)
+	var b := _pressed[key] if reuse else Button.new()
 	b.position = r.position
 	b.size = r.size
 	b.disabled = not enabled
@@ -707,13 +714,12 @@ func _button(r: Rect2, title: String, sub: String, tint_i: int, enabled: bool, a
 			sb.bg_color = Color("#392e21")
 		sb.set_corner_radius_all(int(9 * k))
 		b.add_theme_stylebox_override(state, sb)
-	if reuse_settings:
-		box.move_child(b, -1) # Above the newly drawn modal shade.
+	if reuse:
+		_pressed.erase(key)
+		box.move_child(b, -1) # Restore draw order above the new panels.
 	else:
 		b.pressed.connect(action)
 		box.add_child(b)
-		if key == "tab:Settings":
-			_settings_tab = b
 	var two := sub != ""
 	var three := two and not cue.is_empty()
 	var area := _title_area(r, sub, cue)
