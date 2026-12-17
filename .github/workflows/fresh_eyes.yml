@@ -1,0 +1,31 @@
+name: fresh-eyes
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  pull_request_review:
+    types: [submitted, edited, dismissed]
+permissions:
+  statuses: write
+  pull-requests: read
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fresh-eyes review on this exact commit?
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          n=$(gh api "repos/$REPO/pulls/$PR/reviews" --paginate \
+            --jq "[.[] | select(.commit_id == \"$SHA\" and (.state != \"DISMISSED\") and ((.body // \"\") | test(\"FRESH-EYES REVIEW: PASS\")))] | length" \
+            | awk '{s+=$1} END {print s+0}')
+          if [ "$n" -gt 0 ]; then
+            state=success; desc="Fresh-eyes review passed on this commit"
+          else
+            state=pending; desc="Waiting for a fresh-eyes review of this commit"
+          fi
+          gh api "repos/$REPO/statuses/$SHA" -f state="$state" -f context=fresh-eyes -f description="$desc" >/dev/null
+          echo "fresh-eyes: $state ($n passing reviews on $SHA)"
+

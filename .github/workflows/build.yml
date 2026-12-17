@@ -1,0 +1,116 @@
+name: build
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+env:
+  GODOT_VERSION: 4.8-stable
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - &engine
+        name: Install Godot and stage the frozen project
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 5 -o godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip"
+          unzip -q godot.zip
+          sudo install "Godot_v${GODOT_VERSION}_linux.x86_64" /usr/local/bin/godot
+          godot --version | grep '^4\.8\.'
+          cd "$GITHUB_WORKSPACE"
+          cp export_presets.cfg project/
+          timeout 300 godot --headless --path project --import
+      - name: Boot configured main scene
+        shell: bash
+        run: |
+          mkdir -p project/tests
+          cp tests/run_tests.gd project/tests/
+          timeout 120 godot --headless --path project --script res://tests/run_tests.gd 2>&1 | tee tests.log
+          grep '^ALL PASS' tests.log
+          if grep -E 'SCRIPT ERROR|^ERROR:' tests.log; then exit 1; fi
+
+  web:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - *engine
+      - &templates
+        name: Install matching export templates
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 5 -o tpl.tpz "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_export_templates.tpz"
+          unzip -q tpl.tpz
+          mkdir -p ~/.local/share/godot/export_templates
+          mv templates ~/.local/share/godot/export_templates/${GODOT_VERSION/-/.}
+      - name: Export Web
+        run: |
+          mkdir -p build/web
+          godot --headless --path project --export-release Web "$PWD/build/web/index.html"
+          for ext in html js wasm pck; do test -s "build/web/index.$ext"; done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: slop-wars-web
+          path: build/web
+          if-no-files-found: error
+
+  android:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - *engine
+      - name: Unlock studio signing key
+        env:
+          KEYSTONE_PASS: ${{ secrets.KEYSTONE_PASS }}
+        run: |
+          bash signing/unlock.sh
+          mkdir -p ~/.config/godot
+          MM=$(echo "$GODOT_VERSION" | cut -d- -f1 | cut -d. -f1,2)
+          cat > ~/.config/godot/editor_settings-$MM.tres <<TRES
+          [gd_resource type="EditorSettings" format=3]
+          [resource]
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          export/android/java_sdk_path = "$JAVA_HOME"
+          export/android/debug_keystore = "$PWD/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          TRES
+          cp ~/.config/godot/editor_settings-$MM.tres ~/.config/godot/editor_settings-4.tres
+      - *templates
+      - name: Export and verify Android
+        shell: bash
+        env:
+          GODOT_ANDROID_KEYSTORE_DEBUG_PATH: ${{ github.workspace }}/debug.keystore
+          GODOT_ANDROID_KEYSTORE_DEBUG_USER: androiddebugkey
+          GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
+        run: |
+          mkdir -p build/android
+          sed -i "s/^version\/code=.*/version\/code=$GITHUB_RUN_NUMBER/" project/export_presets.cfg
+          apk="$PWD/build/android/slop-wars.apk"
+          godot --headless --path project --export-debug Android "$apk"
+          tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$tools" verify --print-certs "$apk" > cert.txt
+          digest=$(tr -d ':[:space:]' < signing/keystone.sha256)
+          grep -ix "Signer #1 certificate SHA-256 digest: $digest" cert.txt
+          "$(dirname "$tools")/aapt" dump badging "$apk" | grep "^package: name='com\.duffpowell\.slopwars' versionCode='$GITHUB_RUN_NUMBER'"
+      - name: Remove signing key
+        if: always()
+        run: rm -f debug.keystore
+      - uses: actions/upload-artifact@v4
+        with:
+          name: slop-wars-android
+          path: build/android/slop-wars.apk
+          if-no-files-found: error
