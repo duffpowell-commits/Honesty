@@ -35,12 +35,14 @@ var known: Dictionary = {}     # enemy id -> {type: true}: what the player has l
 var events: Array = []
 var stats := {"weak_hits": 0, "downs": 0, "batons": 0, "all_outs": 0, "duals": 0, "scans": 0, "turns": 0, "fox_downs": 0}
 var bonds := {}                # "a|b" -> rank (for dual techs)
+var lead := ""                 # the run's lead: never passes to the Harness (they stay on the front line)
 var items := {}                # item -> count (shared with the run; the view writes it back)
 
 ## party: [{id, lv, hp, sp, role, mhp, msp, atk, def, agi, skills}] from the run (state.gd builds it),
 ## role "harness" for the bench. foes: [[enemy id, level], ...].
 func setup(party: Array, foes: Array, opts := {}) -> void:
 	diff = opts.get("difficulty", "normal")
+	lead = opts.get("lead", "")
 	rng.seed = opts.get("seed", 1)
 	hooks = opts.get("hooks", {}).duplicate()
 	base = opts.get("base", {})
@@ -69,7 +71,7 @@ func _fox_unit(p: Dictionary) -> Dictionary:
 	var f: Dictionary = D.FOX[p.id]
 	var aff := {f.weak: "weak", f.resist: "resist"}
 	return {"side": 0, "id": p.id, "name": f.name, "lv": p.lv, "hp": p.hp, "mhp": p.mhp, "sp": p.sp, "msp": p.msp,
-		"atk": p.atk, "def": p.def, "agi": p.agi, "aff": aff, "role": p.role, "skills": p.skills,
+		"atk": p.atk, "def": p.def, "agi": p.agi, "aff": aff, "role": p.role, "skills": p.skills, "kits": p.get("kits", {}),
 		"down": false, "ko": p.hp <= 0, "buff": {}, "marked": false, "guard": false, "hits": 0, "down_hits": 1}
 
 func _enemy_unit(id: String, lv: int) -> Dictionary:
@@ -116,9 +118,9 @@ func legal() -> Array:
 		out.append({"kind": "all_out"})
 	if extra:
 		for i in front:
-			if i != cur and not units[i].ko and not i in chain:
+			if can_baton(i):
 				out.append({"kind": "baton", "to": i})
-		if harness_live() and not bench in chain:
+		if can_baton(bench):
 			out.append({"kind": "baton", "to": bench})
 	for t in foes:
 		out.append({"kind": "attack", "target": t})
@@ -314,8 +316,21 @@ func act(a: Dictionary) -> Array:
 		_end_turn()
 	return events.slice(start)
 
+## Whether the fox with One More may hand it to unit `to` now. Not to a fox that is out, or down
+## (a downed fox spends its next turn getting up), or already in this chain; and never to the
+## Harness from the lead, because the swap would bench the lead.
+func can_baton(to: int) -> bool:
+	if not extra or to < 0 or to == cur or to in chain:
+		return false
+	var u: Dictionary = units[to]
+	if u.side != 0 or u.ko or u.down:
+		return false
+	if to == bench:
+		return units[cur].id != lead
+	return to in front
+
 func _baton(to: int) -> void:
-	if not extra or to in chain:
+	if not can_baton(to):
 		return
 	var from := cur
 	var swap := to == bench
@@ -325,6 +340,12 @@ func _baton(to: int) -> void:
 		var role: String = units[from].role
 		units[to].role = role
 		units[from].role = "harness"
+		# Kits follow the role at once: the incoming fox gets the role's skills, the outgoing
+		# one keeps only what it knows on the bench.
+		for i in [to, from]:
+			var kits: Dictionary = units[i].get("kits", {})
+			if kits.has(units[i].role):
+				units[i].skills = kits[units[i].role]
 		front[slot] = to
 		bench = from
 	chain.append(to)

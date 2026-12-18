@@ -163,5 +163,85 @@ func _init() -> void:
 			var own := "res://portraits/%s_%s.png" % [id, mood]
 			var want: Texture2D = load(own) if mood in UI.MOODS and ResourceLoader.exists(own) else UI.PORTRAITS[id]
 			check(tex == want, "portrait %s %s shows %s" % [id, mood if mood != "" else "neutral", "its own painting" if want != UI.PORTRAITS[id] else "the neutral painting"])
+	# Codex review of 8d7fc12, finding 1: night shift sparring costs exactly the evening it's on, and
+	# its opponents are tonight's, not tomorrow's.
+	s = State.new(State.fresh("vig"))
+	s.start_arc(0)
+	s.start_days()
+	s.do_activity("review_session", {"a": "vig", "b": "torque"})      # day 1 daytime
+	check(s.is_evening() and s.data.day == 0, "day 1 evening before sparring")
+	var tonight := s.spar_foes()
+	var res := s.do_activity("spar")
+	check(res.spar and s.data.day == 0 and s.is_evening(), "choosing to spar doesn't spend the slot before the fight")
+	check(s.spar_foes() == tonight, "the sparring opponents are tonight's")
+	s.finish_spar()                                                    # a win (a retry replays the same evening)
+	check(s.data.day == 1 and not s.is_evening(), "a won spar spends exactly one slot: day 2 daytime is next (day %d slot %d)" % [s.data.day + 1, s.data.slot])
+	while s.data.day < D.DAYS_BETWEEN - 1 or not s.is_evening():
+		s.do_activity("review_session", {"a": "vig", "b": "torque"})
+	s.do_activity("spar")
+	check(not s.days_done(), "sparring on the last evening still leaves that evening for the fight")
+	s.finish_spar()
+	check(s.days_done() and s.data.day == D.DAYS_BETWEEN, "the last evening's spar ends the days, no slot lost or gained")
+
+	# Finding 2: the lead never ends up on the Harness, by the roles screen's swap or by a Baton Pass.
+	s = State.new(State.fresh("vig"))
+	check(s.role_of("vig") == "orchestrator" and s.data.roles.harness == "draper", "Vig leads as Orchestrator, Draper on the Harness")
+	check(not s.assign("orchestrator", "draper"), "giving the lead's role to the Harness fox is refused (it would bench the lead)")
+	check(s.role_of("vig") == "orchestrator", "the lead is still on the front line after the refused swap")
+	check(not s.assign("harness", "vig"), "putting the lead on the Harness directly is refused")
+	check(s.assign("builder", "draper") and s.data.roles.harness == "claude", "other swaps with the Harness still work")
+	b = s.new_battle([["lint", 3], ["lint", 3]], 5)
+	for i in b.alive(1):
+		b.units[i].hp = 5000
+	vig = fox_index(b, "vig")
+	b.cur = vig
+	b.phase = "input"
+	b.extra = true
+	b.chain = [vig]
+	var to_bench := b.legal().filter(func(a): return a.kind == "baton" and a.to == b.bench)
+	check(to_bench.is_empty(), "the lead isn't offered a Baton Pass to the Harness")
+	b.act({"kind": "baton", "to": b.bench})
+	check(b.units[vig].role == "orchestrator" and b.cur == vig, "a Baton Pass from the lead to the Harness does nothing")
+	for i in b.alive(1):
+		b.units[i].ko = true
+		b.units[i].hp = 0
+	s.finish_battle(b)
+	s.save()
+	var again := State.new(State.load_run())
+	check(again.role_of("vig") == "orchestrator", "after the win and a reload, the lead is still on the front line")
+
+	# Finding 3: a Harness handoff rebuilds both kits at once.
+	b = fresh_battle([["lint", 3], ["lint", 3]])
+	claude = fox_index(b, "claude")
+	draper = fox_index(b, "draper")
+	check("patch" in b.units[claude].skills and not "patch" in b.units[draper].skills, "before the swap Claude (Builder) has Patch, Draper doesn't")
+	b.cur = claude
+	b.phase = "input"
+	b.act({"kind": "skill", "skill": "hotfix_jab", "target": b.alive(1)[0]})
+	b.act({"kind": "baton", "to": draper})
+	check(b.cur == draper and b.units[draper].role == "builder", "Draper swaps in as Builder")
+	check("patch" in b.units[draper].skills, "Draper has Patch straight after the swap")
+	check(b.legal().any(func(a): return a.kind == "skill" and a.skill == "patch"), "Patch is a legal action for Draper at once")
+	check(not "patch" in b.units[claude].skills, "Claude, now on the Harness, loses the Builder-only Patch")
+	check("hotfix_jab" in b.units[claude].skills, "Claude keeps his own skills")
+
+	# Finding 4: a downed fox can't take the baton until it has stood up.
+	b = fresh_battle([["lint", 3], ["lint", 3], ["lint", 3]])
+	claude = fox_index(b, "claude")
+	var blitzo := fox_index(b, "blitzo")
+	b.units[blitzo].down = true
+	b.cur = claude
+	b.chain = [claude]           # as at the start of Claude's own turn
+	b.phase = "input"
+	b.act({"kind": "skill", "skill": "hotfix_jab", "target": b.alive(1)[0]})
+	check(b.extra, "Claude has One More")
+	check(not b.legal().any(func(a): return a.kind == "baton" and a.to == blitzo), "a downed fox isn't offered the baton")
+	b.act({"kind": "baton", "to": blitzo})
+	check(b.cur == claude and b.units[blitzo].down, "a pass to a downed fox does nothing")
+	b.units[blitzo].down = false                                       # after its stand event
+	check(b.legal().any(func(a): return a.kind == "baton" and a.to == blitzo), "once up, the fox can take the baton")
+	b.act({"kind": "baton", "to": blitzo})
+	check(b.cur == blitzo, "the pass goes through once the fox is up")
+
 	print("CAMPAIGN RULES PASS" if fails == 0 else "CAMPAIGN RULES FAIL (%d)" % fails)
 	quit(0 if fails == 0 else 1)

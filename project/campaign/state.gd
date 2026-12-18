@@ -159,13 +159,25 @@ func bond_ranks() -> Dictionary:
 
 # ---------------------------------------------------------------- roles
 
-func assign(role: String, id: String) -> void:
-	# Swapping: whoever held `role` takes the slot `id` held.
+## True if giving `role` to `id` (a swap with its holder) would leave the lead on the front line.
+func can_assign(role: String, id: String) -> bool:
+	var lead: String = data.lead
+	if role == "harness":
+		return id != lead
+	# The reverse swap: the lead holds `role` and `id` comes off the Harness, so the lead would go there.
+	return not (data.roles[role] == lead and role_of(id) == "harness")
+
+## Gives `role` to `id`; whoever held it takes the slot `id` held. Refuses (returns false) any swap
+## that would put the lead on the Harness.
+func assign(role: String, id: String) -> bool:
+	if not can_assign(role, id):
+		return false
 	var old: String = data.roles[role]
 	var other := role_of(id)
 	data.roles[role] = id
 	if other != "":
 		data.roles[other] = old
+	return true
 
 ## Which fox should sit this one out against `foes` ([[id, lv], ...]): the one whose attacks the foes
 ## shrug off and whose weakness they hit. The lead never sits out. Returns the fox id.
@@ -204,6 +216,12 @@ func suggest_bench(foes: Array) -> String:
 func bench(id: String) -> void:
 	assign("harness", id)
 
+func _kits(id: String) -> Dictionary:
+	var out := {}
+	for r in D.ROLES:
+		out[r] = kit(id, r)
+	return out
+
 ## The fight's party, in role order, Harness last.
 func party() -> Array:
 	var out := []
@@ -214,14 +232,14 @@ func party() -> Array:
 		if r != "harness":
 			sp = mini(s.msp, sp + [0, 2, 4, 7][clampi(data.base.get("server", 0), 0, 3)])
 		out.append({"id": id, "lv": s.lv, "hp": hp_of(id), "sp": sp, "role": r, "mhp": s.mhp, "msp": s.msp,
-			"atk": s.atk, "def": s.def, "agi": s.agi, "skills": kit(id, r)})
+			"atk": s.atk, "def": s.def, "agi": s.agi, "skills": kit(id, r), "kits": _kits(id)})
 	return out
 
 # ---------------------------------------------------------------- battles
 
 func battle_opts(seed: int) -> Dictionary:
 	return {"difficulty": data.difficulty, "seed": seed, "hooks": data.field.get("hooks", {}), "base": data.base,
-		"known": data.known, "bonds": bond_ranks(), "items": data.items}
+		"known": data.known, "bonds": bond_ranks(), "items": data.items, "lead": data.lead}
 
 func new_battle(foes: Array, seed: int, ambush := false) -> Core:
 	var b := Core.new()
@@ -446,8 +464,9 @@ func do_activity(act: String, args := {}) -> Dictionary:
 			data.items[it] = data.items.get(it, 0) + 1
 			out.lines.append("Bought %s." % D.ITEM[it].name)
 		"spar":
+			# The fight is tonight's: the slot is charged once, by finish_spar(), after it.
 			out.spar = true
-	if out.spends:
+	if out.spends and not out.spar:
 		_advance_slot()
 	return out
 
@@ -459,6 +478,10 @@ func spar_foes() -> Array:
 	var arc: Dictionary = D.ARCS[mini(data.arc, D.ARCS.size() - 1)]
 	var lv: int = arc.lv[1]
 	return [[arc.pool[data.day % arc.pool.size()][0], lv], [arc.pool[(data.day + 2) % arc.pool.size()][0], lv]]
+
+## After a won sparring fight: the evening it took is spent (exactly one slot).
+func finish_spar() -> void:
+	_advance_slot()
 
 func _advance_slot() -> void:
 	data.slot += 1

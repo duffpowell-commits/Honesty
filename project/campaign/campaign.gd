@@ -484,10 +484,9 @@ func roles_screen(note: String) -> void:
 			return
 		var r := id.trim_prefix("role:")
 		var who := await _pick_fox("Who takes %s?" % D.ROLE[r].name, D.FOXES, state.data.roles[r])
-		if who == state.data.lead and r == "harness":
-			await card("THE LEAD FIGHTS", "%s is leading this run and stays on the front line." % D.FOX[who].name, [["ok", "OK"]])
+		if not state.assign(r, who):
+			await card("THE LEAD FIGHTS", "%s is leading this run and stays on the front line." % D.FOX[state.data.lead].name, [["ok", "OK"]])
 			continue
-		state.assign(r, who)
 		state.save()
 
 func _pick_fox(title: String, pool: Array, auto_pick: String) -> String:
@@ -870,7 +869,7 @@ func days() -> void:
 				return
 			arena.dress(Color("#1b1626"), UI.GOLD, "studio")
 			play_music("theme")
-			state._advance_slot()
+			state.finish_spar()
 		elif not res.lines.is_empty():
 			sfx("good")
 			if act in ["lunch", "arcade", "review_session"]:
