@@ -124,7 +124,11 @@ jobs:
           "$tools" verify --print-certs build/android/slop-wars.apk > cert.txt
           cat cert.txt
           digest=$(tr -d ':[:space:]' < signing/keystone.sha256)
-          grep -ix "Signer #1 certificate SHA-256 digest: $digest" cert.txt
+          # apksigner prints "Signer #1 certificate ..." or "V3.0 Signer: certificate ...", by build-tools
+          # version. Every signer's SHA-256 must be the keystone's, and there must be at least one.
+          grep -i "certificate SHA-256 digest:" cert.txt | sed 's/.*digest: //' | sort -u > digests.txt
+          test "$(wc -l < digests.txt)" = 1
+          grep -ix "$digest" digests.txt
       - name: Verify the package name
         run: |
           aapt2=$(find "$ANDROID_HOME/build-tools" -name aapt2 | sort -V | tail -1)
