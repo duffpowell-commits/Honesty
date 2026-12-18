@@ -424,7 +424,7 @@ func _say(who: String, words: String) -> void:
 	var p := UI.panel(screen, Rect2(10, H() - box_h - 14, W() - 20, box_h), Color(0.06, 0.05, 0.08, 0.94), 0.0, UI.color_of(who) if who != "" else UI.DIM)
 	var tx := 20.0
 	if who != "" and who != "crew":
-		UI.portrait(p, who, Rect2(14, -64, 110, 110))
+		UI.portrait(p, who, Rect2(14, -64, 110, 110), _mood_for(words))
 		UI.label(p, UI.name_of(who), Vector2(136, -44), 30, UI.color_of(who), UI.SLANT)
 	elif who == "crew":
 		UI.label(p, "Everyone", Vector2(20, -44), 30, UI.GOLD, UI.SLANT)

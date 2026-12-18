@@ -130,8 +130,20 @@ static func color_of(id: String) -> Color:
 		return D.GREY[D.ENEMY[id].model.trim_prefix("grey:")][1]
 	return {"duff": Color("#8fb0ff")}.get(id, GOLD)
 
+## Expression portraits (Duff, Dec 18: "Both" = painted faces now, 3D face rigging later): a fox's
+## painting for a mood lives at portraits/<id>_<mood>.png. A mood with no painting yet falls back to
+## the fox's neutral one, so faces can be added one file at a time with no code change.
+const MOODS := ["angry", "worried", "smug", "happy"]
+
+static func portrait_texture(id: String, mood := "") -> Texture2D:
+	if mood in MOODS:
+		var path := "res://portraits/%s_%s.png" % [id, mood]
+		if ResourceLoader.exists(path):
+			return load(path)
+	return PORTRAITS.get(id)
+
 ## A square portrait: the delivered painting for the four rigged foxes, a placeholder card for the rest.
-static func portrait(parent: Node, id: String, rect: Rect2) -> Control:
+static func portrait(parent: Node, id: String, rect: Rect2, mood := "") -> Control:
 	var holder := Control.new()
 	holder.position = rect.position
 	holder.size = rect.size
@@ -145,7 +157,7 @@ static func portrait(parent: Node, id: String, rect: Rect2) -> Control:
 	holder.add_child(back)
 	if PORTRAITS.has(id):
 		var t := TextureRect.new()
-		t.texture = PORTRAITS[id]
+		t.texture = portrait_texture(id, mood)
 		# Expand mode first, then size: with the default mode the rect can't shrink below the
 		# 627 px painting, so the 110 px frame showed only its top-left corner, an ear (Duff, Dec 18).
 		t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
