@@ -1,0 +1,657 @@
+extends Control
+## A fight on screen: the arena does the moving, this draws the commands, the bars, the weakness
+## chips and the cut-ins (ONE MORE, BATON PASS, SHIP IT, dual techs), and turns taps into actions
+## for battle_core. `run()` plays the fight to the end and returns true if the crew won.
+## With `auto` on, the autoplayer picks every action (the end-to-end check, and a demo mode).
+
+signal chosen(action: Dictionary)
+
+const D = preload("res://campaign/data.gd")
+const UI = preload("res://campaign/ui.gd")
+const Core = preload("res://campaign/battle_core.gd")
+const Auto = preload("res://campaign/autoplayer.gd")
+const Arena = preload("res://campaign/arena.gd")
+
+var core: Core
+var arena: Arena
+var game: Node                 # campaign.gd, for sound
+var auto := false
+var keys := {}                 # unit index -> arena key
+var top := Control.new()       # enemy chips
+var cards := Control.new()     # party cards
+var menu := Control.new()      # commands
+var over := Control.new()      # target buttons, cut-ins, banners
+var intel: Label
+var hook_row: Label
+var menu_mode := "main"
+var pending := {}              # the action being built (skill picked, waiting for a target)
+var lead := ""
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for layer in [top, cards, menu, over]:
+		layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(layer)
+
+func W() -> float:
+	return size.x
+
+func H() -> float:
+	return size.y
+
+# ---------------------------------------------------------------- set-up
+
+## Puts the fight on the arena and plays it. Returns true on a win.
+func run() -> bool:
+	arena.clear_enemies()
+	arena.hide_foxes()
+	var f := 0
+	for i in core.front:
+		var id: String = core.units[i].id
+		arena.add_fox(id, Arena.PARTY_SPOTS[f], PI)
+		keys[i] = id
+		f += 1
+	if core.bench >= 0:
+		var id: String = core.units[core.bench].id
+		arena.add_fox(id, Arena.BENCH_SPOT, PI * 1.2)
+		keys[core.bench] = id
+		arena.pose(id, "type")
+	var foes := core.alive(1)
+	var spots: Array = Arena.FOE_SPOTS[clampi(foes.size(), 1, 3) - 1]
+	for k in foes.size():
+		var i: int = foes[k]
+		keys[i] = "u%d" % i
+		arena.add_enemy(keys[i], core.units[i].id, spots[k], 0.0)
+	# An entrance: the camera swings in over the enemy line, then settles behind the crew.
+	arena.frame(Vector3(0, 1.5, -6.5), Vector3(0, 1.2, 0), 0.0, 60)
+	arena.frame(Vector3(0, 3.0, 6.5), Vector3(0, 1.1, -2.0), 1.1 if not auto else 0.3, 52)
+	_draw_top()
+	_draw_cards()
+	var boss := false
+	for i in foes:
+		boss = boss or core.units[i].boss
+	_banner("BOSS FIGHT" if boss else ("AMBUSH!" if core.round_no == 1 and core.queue.size() < core.units.size() - core.alive(1).size() else "ENCOUNTER"), UI.RED if boss else UI.GOLD)
+	await _wait(1.0)
+	await _present(core.events.duplicate())
+	var seen := core.events.size()
+	while core.phase in ["input", "enemy"]:
+		if core.phase == "enemy":
+			await _wait(0.25)
+			core.enemy_turn()
+		else:
+			var a: Dictionary
+			if auto:
+				await _wait(0.15)
+				a = Auto.choose(core)
+			else:
+				_show_menu("main")
+				a = await chosen
+				UI.clear(menu)
+				UI.clear(over)
+				arena.select("", false)
+			core.act(a)
+		var ev: Array = core.events.slice(seen)
+		seen = core.events.size()
+		await _present(ev)
+	UI.clear(menu)
+	return core.phase == "won"
+
+func _wait(t: float) -> void:
+	await get_tree().create_timer(t).timeout
+
+func _sfx(n: String, pitch := 1.0) -> void:
+	if game != null and game.has_method("sfx"):
+		game.sfx(n, pitch)
+
+# ---------------------------------------------------------------- the top: enemies, hooks, intel
+
+func _draw_top() -> void:
+	UI.clear(top)
+	var foes := core.alive(1)
+	var w: float = (W() - 24) / maxf(1, foes.size())
+	for k in foes.size():
+		var i: int = foes[k]
+		var u: Dictionary = core.units[i]
+		var x := 12 + k * w
+		UI.panel(top, Rect2(x + 4, 12, w - 8, 88), Color(0.07, 0.05, 0.09, 0.88), -0.12)
+		UI.label(top, u.name + ("  DOWN" if u.down else ""), Vector2(x + 16, 14), 20, UI.RED if u.down else UI.CREAM, UI.SLANT, w - 24)
+		UI.bar(top, Rect2(x + 16, 44, w - 36, 10), float(u.hp) / u.mhp, UI.RED)
+		if core.base.get("wall", 0) >= 1:
+			UI.label(top, "%d/%d" % [u.hp, u.mhp], Vector2(x + 16, 54), 14, UI.DIM, UI.MONO)
+		# The weakness chart for this enemy, as far as the crew knows it.
+		var cx := x + 14
+		for t in D.TYPES:
+			var known: bool = core.known.has(u.id) and core.known[u.id].has(t)
+			var aff: String = u.aff.get(t, "") if known else "?"
+			var tag: String = {"weak": "WK", "resist": "RS", "null": "NU", "absorb": "DR", "": "--", "?": "?"}[aff]
+			var c: Color = D.TYPE_COLORS[t] if aff in ["weak", "?"] else Color(D.TYPE_COLORS[t], 0.45)
+			var chip := UI.label(top, D.TYPE_ICONS[t] + tag, Vector2(cx, 70), 15, c, UI.MONO)
+			if aff == "weak":
+				chip.add_theme_color_override("font_color", Color("#ff5a4a"))
+			cx += (w - 24) / 5.0
+	var hk := []
+	for h in core.hooks:
+		hk.append(("● " if core.hooks[h] else "✕ ") + D.HOOKS[h].name.trim_suffix(" Hook"))
+	var harness: String = "Harness: " + (core.units[core.bench].name if core.bench >= 0 else "nobody")
+	hook_row = UI.label(top, harness + "   " + "   ".join(hk), Vector2(14, 104), 16, UI.CYAN, UI.BODY, W() - 28)
+	intel = UI.label(top, _intel_text(), Vector2(14, 128), 18, UI.GOLD, UI.BODY, W() - 28)
+
+func _intel_text() -> String:
+	for i in core.alive(1):
+		var u: Dictionary = core.units[i]
+		if u.charging != "":
+			return "⚠ %s is winding up %s. Guard, or knock it down first." % [u.name, D.SKILL[u.charging].name] if core.harness_live() else "Something big is coming."
+	return ""
+
+# ---------------------------------------------------------------- the bottom: the crew
+
+func _draw_cards() -> void:
+	UI.clear(cards)
+	var y := H() - 132
+	var w := (W() - 16) / 4.0
+	for k in core.front.size():
+		var i: int = core.front[k]
+		var u: Dictionary = core.units[i]
+		var x := 8 + k * w
+		var on: bool = i == core.cur and core.phase == "input"
+		UI.panel(cards, Rect2(x + 2, y, w - 4, 124), Color(0.1, 0.08, 0.12, 0.94) if not on else Color(0.32, 0.22, 0.1, 0.96), 0.0, UI.GOLD if on else Color(0, 0, 0, 0))
+		UI.portrait(cards, u.id, Rect2(x + 8, y + 6, 46, 46))
+		UI.label(cards, u.name, Vector2(x + 58, y + 4), 18, UI.CREAM, UI.SLANT, w - 60)
+		UI.label(cards, D.ROLE[u.role].short + (" ★" if u.id == lead else ""), Vector2(x + 58, y + 28), 14, D.ROLE[u.role].color, UI.MONO)
+		UI.label(cards, "HP %d" % u.hp, Vector2(x + 8, y + 56), 15, UI.CREAM, UI.MONO)
+		UI.bar(cards, Rect2(x + 8, y + 76, w - 20, 9), float(u.hp) / u.mhp, UI.GREEN if u.hp > u.mhp * 0.3 else UI.RED)
+		UI.label(cards, "SP %d" % u.sp, Vector2(x + 8, y + 86), 15, UI.CREAM, UI.MONO)
+		UI.bar(cards, Rect2(x + 8, y + 106, w - 20, 7), float(u.sp) / maxf(1, u.msp), Color("#5fb3ff"))
+		if u.ko:
+			UI.label(cards, "OUT", Vector2(x + 10, y + 40), 34, UI.RED, UI.SLANT, w - 20, HORIZONTAL_ALIGNMENT_CENTER)
+		elif u.down:
+			UI.label(cards, "DOWN", Vector2(x + 10, y + 40), 28, UI.GOLD, UI.SLANT, w - 20, HORIZONTAL_ALIGNMENT_CENTER)
+
+# ---------------------------------------------------------------- commands
+
+func _show_menu(mode: String) -> void:
+	menu_mode = mode
+	UI.clear(menu)
+	UI.clear(over)
+	_draw_cards()
+	var u: Dictionary = core.units[core.cur]
+	arena.select(keys[core.cur], true, D.FOX[u.id].color)
+	arena.shot_turn(keys[core.cur])
+	var acts := core.legal()
+	var x := W() - 250
+	var y := H() - 150
+	match mode:
+		"main":
+			var rows := []
+			if _has(acts, "all_out"):
+				rows.append(["SHIP IT!", UI.RED, func(): chosen.emit({"kind": "all_out"})])
+			if _has(acts, "baton"):
+				rows.append(["BATON PASS", UI.CYAN, func(): _show_menu("baton")])
+			rows.append(["ATTACK", UI.CREAM, func(): _pick_target({"kind": "attack"}, "one")])
+			rows.append(["SKILL", UI.GOLD, func(): _show_menu("skill")])
+			if _has(acts, "dual"):
+				rows.append(["DUAL TECH", Color("#ff9a3a"), func(): _show_menu("dual")])
+			if _has(acts, "scan"):
+				rows.append(["SCAN (free)", Color("#c58cff"), func(): _pick_target({"kind": "scan"}, "one")])
+			if _has(acts, "item"):
+				rows.append(["ITEM", UI.GREEN, func(): _show_menu("item")])
+			rows.append(["GUARD", UI.DIM, func(): chosen.emit({"kind": "guard"})])
+			y -= rows.size() * 70
+			UI.label(menu, u.name + ("  ·  ONE MORE" if core.extra else ""), Vector2(x - 40, y - 34), 24, UI.GOLD if core.extra else UI.CREAM, UI.SLANT)
+			for k in rows.size():
+				var r: Array = rows[k]
+				var b := UI.button(menu, r[0], Rect2(x - k * 9, y + k * 70, 236, 62), r[1], 28)
+				b.pressed.connect(r[2])
+				UI.slide_in(b, Vector2(260, 0), 0.22, k * 0.035)
+		"skill", "item", "dual", "baton":
+			var rows := []
+			match mode:
+				"skill":
+					for s in u.skills:
+						var sk: Dictionary = D.SKILL[s]
+						var ok: bool = sk.sp <= u.sp
+						var c: Color = D.TYPE_COLORS.get(sk.get("type", "none"), UI.GREEN) if sk.kind == "attack" else UI.GREEN
+						var txt := "%s %s  %dSP" % [D.TYPE_ICONS.get(sk.get("type", "none"), "+"), sk.name, sk.sp]
+						rows.append([txt, c, ok, sk.get("text", ""), func(): _pick_target({"kind": "skill", "skill": s}, sk.target)])
+				"item":
+					for it in core.items:
+						if core.items[it] <= 0:
+							continue
+						var d: Dictionary = D.ITEM[it]
+						rows.append(["%s ×%d" % [d.name, core.items[it]], UI.GREEN, true, d.text, func(): _pick_target({"kind": "item", "item": it}, d.target)])
+				"dual":
+					for dr in core.duals_ready(core.cur):
+						var dt: Dictionary = D.DUAL[dr.key]
+						var partner: String = core.units[dr.partner].name
+						rows.append(["%s (+%s) %dSP" % [dt.name, partner, dt.sp], Color("#ff9a3a"), true, dt.line,
+							func(): _pick_target({"kind": "dual", "dual": dr.key, "partner": dr.partner}, dt.target)])
+				"baton":
+					for a in acts:
+						if a.kind == "baton":
+							var to: Dictionary = core.units[a.to]
+							var swap: bool = a.to == core.bench
+							rows.append(["→ " + to.name + ("  (swap in)" if swap else ""), UI.CYAN, true,
+								"Takes the One More, hits %d%% harder.%s" % [int((D.BATON_BOOST[mini(core.chain.size(), 3)] - 1.0) * 100), " Swaps into %s's role." % u.name if swap else ""],
+								func(): chosen.emit(a)])
+			var top_y := H() - 150 - rows.size() * 74 - 70
+			top_y = maxf(top_y, 170)
+			UI.panel(menu, Rect2(12, top_y - 8, W() - 24, H() - 150 - top_y + 70), Color(0.06, 0.05, 0.08, 0.9))
+			for k in rows.size():
+				var r: Array = rows[k]
+				var b := UI.button(menu, r[0], Rect2(24, top_y + k * 74, W() - 48, 50), r[1], 22, -0.1, r[2])
+				b.pressed.connect(r[4])
+				UI.label(menu, r[3], Vector2(40, top_y + k * 74 + 50), 14, UI.DIM, UI.BODY, W() - 80)
+				UI.slide_in(b, Vector2(0, 30), 0.2, k * 0.03)
+			var back := UI.button(menu, "BACK", Rect2(W() - 180, H() - 150 - 4, 160, 60), UI.DIM, 24)
+			back.pressed.connect(func(): _show_menu("main"))
+
+func _has(acts: Array, kind: String) -> bool:
+	for a in acts:
+		if a.kind == kind:
+			return true
+	return false
+
+## Waits for a target tap (an enemy marker or a crew card), or fires at once for all-target moves.
+func _pick_target(a: Dictionary, kind: String) -> void:
+	if kind in ["all", "allies", "self", "none"]:
+		a["target"] = -1
+		chosen.emit(a)
+		return
+	UI.clear(menu)
+	UI.clear(over)
+	var pool := []
+	match kind:
+		"one":
+			pool = core.alive(1)
+		"ally":
+			pool = core.front.filter(func(i): return not core.units[i].ko)
+		"fallen":
+			pool = core.front.filter(func(i): return core.units[i].ko)
+	UI.label(over, "Pick a target", Vector2(20, H() - 230), 26, UI.GOLD, UI.SLANT)
+	var back := UI.button(over, "BACK", Rect2(W() - 180, H() - 214, 160, 60), UI.DIM, 24)
+	back.pressed.connect(func(): _show_menu("main"))
+	if kind == "one":
+		arena.shot_wide(0.35)
+		await _wait(0.36)
+	for i in pool:
+		var u: Dictionary = core.units[i]
+		var r: Rect2
+		if u.side == 1:
+			var p: Vector2 = arena.cam.unproject_position(arena.chest(keys[i]))
+			p = p / get_viewport().get_visible_rect().size * size
+			r = Rect2(p - Vector2(80, 50), Vector2(160, 100))
+		else:
+			var k: int = core.front.find(i)
+			var w := (W() - 16) / 4.0
+			r = Rect2(8 + k * w, H() - 132, w, 124)
+		var hint := _hint(a, i)
+		var b := UI.button(over, hint, r, Color(1, 1, 1, 0.18) if u.side == 1 else Color(0.56, 0.89, 0.7, 0.35), 22, 0.0)
+		b.add_theme_color_override("font_color", UI.CREAM)
+		b.pressed.connect(func():
+			a["target"] = i
+			chosen.emit(a))
+		UI.pop_in(b, 0.2)
+
+## What the crew knows this move will do to target `i`: "WEAK!", "resists", "?".
+func _hint(a: Dictionary, i: int) -> String:
+	var u: Dictionary = core.units[i]
+	if u.side == 0:
+		return u.name
+	var types := []
+	match a.kind:
+		"skill":
+			types = [D.SKILL[a.skill].get("type", "")]
+		"dual":
+			types = D.DUAL[a.dual].get("types", [])
+		"scan":
+			return "SCAN\n" + u.name
+		_:
+			return u.name
+	var best := ""
+	for t in types:
+		if t == "" or t == "none":
+			continue
+		if not (core.known.has(u.id) and core.known[u.id].has(t)):
+			best = "?" if best == "" else best
+			continue
+		var aff: String = u.aff.get(t, "")
+		if aff == "weak":
+			return "WEAK!\n" + u.name
+		best = {"resist": "resists", "null": "blocks", "absorb": "DRAINS", "": "normal"}[aff] if best in ["", "?"] else best
+	return (best + "\n" if best != "" else "") + u.name
+
+# ---------------------------------------------------------------- showing what happened
+
+func _present(ev: Array) -> void:
+	var k := 0
+	while k < ev.size():
+		var e: Dictionary = ev[k]
+		match e.t:
+			"turn":
+				_draw_cards()
+				_draw_top()
+				var who: String = keys[e.who]
+				if core.units[e.who].side == 1:
+					arena.select(who, true, UI.RED)
+					arena.shot_enemy(who, 0.4)
+					await _wait(0.35)
+			"stand":
+				arena.stand_up(keys[e.who])
+				_float_text(core.units[e.who].name + " gets up", UI.DIM)
+				await _wait(0.4)
+			"act":
+				await _act(e, ev, k)
+				# _act shows the hits that belong to this move; skip them here.
+				k += 1
+				while k < ev.size() and ev[k].t in ["hit", "absorb", "heal", "buff", "sp", "mark", "guard_hook"]:
+					k += 1
+				_draw_top()
+				_draw_cards()
+				continue
+			"dual":
+				await _dual_cutin(e)
+				var start := k + 1
+				var hits := []
+				var j := start
+				while j < ev.size() and ev[j].t in ["hit", "absorb", "heal", "buff", "sp", "guard_hook"]:
+					hits.append(ev[j])
+					j += 1
+				await _land(e.who, hits, "melee")
+				k = j
+				_draw_top()
+				_draw_cards()
+				continue
+			"one_more":
+				await _one_more(e)
+			"baton":
+				await _baton(e)
+			"all_out":
+				await _all_out(e, ev, k)
+				k += 1
+				while k < ev.size() and ev[k].t == "hit":
+					k += 1
+				_draw_top()
+				_draw_cards()
+				continue
+			"scan":
+				_sfx("scan")
+				arena.ring_burst(arena.actors[keys[e.dst]].root.position, Color("#c58cff"), 1.8)
+				_banner("SCAN: " + core.units[e.dst].name, Color("#c58cff"))
+				_draw_top()
+				await _wait(0.6)
+			"charge":
+				_sfx("creak")
+				_banner(core.units[e.who].name + " is winding up " + e.name + "!", UI.RED)
+				arena.ring_burst(arena.actors[keys[e.who]].root.position, UI.RED, 2.4)
+				_draw_top()
+				await _wait(0.9)
+			"cut":
+				_sfx("bad")
+				_banner("HOOK CUT: " + D.HOOKS[e.hook].name, UI.RED)
+				_draw_top()
+				await _wait(0.8)
+			"enrage":
+				_banner(core.units[e.who].name + " stops holding back.", UI.RED)
+				await _wait(0.7)
+			"revive":
+				arena.revive(keys[e.dst])
+				_sfx("up")
+				await _wait(0.4)
+			"regen":
+				pass
+			"win":
+				_sfx("win")
+				arena.select("", false)
+				arena.shot_party(0.8)
+				for i in core.front:
+					if not core.units[i].ko:
+						arena.pose(keys[i], ["arms_up", "hero", "salute", "present"][i % 4], "happy")
+						arena.hop(keys[i])
+				_banner("CLEAR!", UI.GOLD)
+				await _wait(1.6)
+			"lose":
+				_sfx("lose")
+				_banner("THE CREW IS DOWN", UI.RED)
+				await _wait(1.4)
+			_:
+				pass
+		k += 1
+
+func _act(e: Dictionary, ev: Array, k: int) -> void:
+	var who: String = keys[e.who]
+	var u: Dictionary = core.units[e.who]
+	var hits := []
+	var j := k + 1
+	while j < ev.size() and ev[j].t in ["hit", "absorb", "heal", "buff", "sp", "mark", "guard_hook"]:
+		hits.append(ev[j])
+		j += 1
+	var type: String = e.get("type", "")
+	var color: Color = D.TYPE_COLORS.get(type, UI.GREEN) if type != "" else UI.GREEN
+	if e.kind == "guard":
+		arena.pose(who, "cross")
+		_float_text(u.name + " guards", UI.DIM)
+		await _wait(0.45)
+		return
+	if e.name != "Attack":
+		_banner(e.name, color)
+	var style := "melee"
+	if e.kind in ["heal", "buff", "item", "mark", "revive"] or (e.kind == "attack" and D.SKILL.get(e.get("skill", ""), {}).get("target", "") == "all"):
+		style = "cast"
+	if e.kind in ["debuff", "cut", "drain"] and u.side == 1:
+		style = "cast"
+	if u.side == 0 and style == "melee" and not auto:
+		arena.shot_turn(who, 0.25)
+	await _land(e.who, hits, style, color)
+
+## Plays a move's travel, then each of its results in time with the impact.
+func _land(src: int, hits: Array, style: String, color := UI.GOLD) -> void:
+	var who: String = keys[src]
+	var target := -1
+	for h in hits:
+		if h.has("dst") and core.units[h.dst].side != core.units[src].side:
+			target = h.dst
+			break
+	var impact := 0.3
+	if style == "melee" and target >= 0:
+		_sfx("whoosh")
+		impact = arena.lunge(who, keys[target])
+	else:
+		_sfx("up" if hits.size() > 0 and hits[0].t in ["heal", "buff"] else "whoosh")
+		impact = arena.cast(who, color)
+	await _wait(impact)
+	if target >= 0 and core.units[src].side == 0 and hits.size() == 1:
+		arena.shot_enemy(keys[target], 0.15)
+	for h in hits:
+		_result(h)
+		await _wait(0.12 if hits.size() > 1 else 0.05)
+	await _wait(0.5)
+
+func _result(h: Dictionary) -> void:
+	match h.t:
+		"hit":
+			var key: String = keys[h.dst]
+			var at: Vector3 = arena.head(key)
+			var c: Color = D.TYPE_COLORS.get(h.type, UI.CREAM)
+			var big: bool = h.aff == "weak" or h.crit
+			if h.aff == "null":
+				arena.number(at, "BLOCK", UI.DIM, 56)
+				_sfx("bad", 0.8)
+				return
+			arena.flinch(key, c, big)
+			arena.number(at, str(h.dmg), UI.CREAM if core.units[h.dst].side == 1 else UI.RED, 84 if big else 66)
+			if h.aff == "weak":
+				arena.number(at + Vector3(0, 0.45, 0), "WEAK!", Color("#ff5a4a"), 64)
+			elif h.aff == "resist":
+				arena.number(at + Vector3(0, 0.45, 0), "resist", UI.DIM, 44)
+			if h.crit:
+				arena.number(at + Vector3(0.3, 0.75, 0), "CRITICAL", UI.GOLD, 56)
+			_sfx("boom" if big else "stamp", 1.1 if big else 1.0)
+			if big:
+				arena.hit_stop(0.07)
+			if h.down:
+				arena.knock_down(key)
+				arena.number(at + Vector3(-0.3, 0.2, 0), "DOWN", UI.GOLD, 60)
+				_sfx("down")
+			elif h.get("stagger", false):
+				arena.number(at + Vector3(-0.3, 0.2, 0), "STAGGER", UI.GOLD, 44)
+			if h.ko:
+				arena.knock_out(key)
+		"absorb":
+			arena.number(arena.head(keys[h.dst]), "DRAIN +%d" % h.n, UI.GREEN, 56)
+			arena.heal_fx(keys[h.dst])
+			_sfx("bad")
+		"heal":
+			arena.heal_fx(keys[h.dst])
+			arena.number(arena.head(keys[h.dst]), "+%d" % h.n, UI.GREEN, 60)
+			_sfx("good")
+		"sp":
+			arena.number(arena.head(keys[h.dst]) + Vector3(0, -0.3, 0), ("+%d SP" if h.n > 0 else "%d SP") % h.n, Color("#5fb3ff"), 48)
+		"buff":
+			var up: bool = h.dir > 0
+			arena.number(arena.head(keys[h.dst]) + Vector3(0, 0.3, 0), ("ATK " if h.stat == "atk" else "DEF ") + ("▲" if up else "▼"), UI.GOLD if up else UI.RED, 46)
+		"mark":
+			arena.number(arena.head(keys[h.dst]), "REPRO'D", UI.GREEN, 50)
+		"guard_hook":
+			arena.number(arena.head(keys[h.dst]), "HELD ON", UI.CYAN, 56)
+			_banner("GUARD HOOK caught " + core.units[h.dst].name, UI.CYAN)
+
+# ---------------------------------------------------------------- cut-ins
+
+func _banner(text: String, color: Color) -> void:
+	var p := UI.panel(over, Rect2(-20, H() * 0.36, W() + 40, 64), Color(color, 0.92), -0.25)
+	var l := UI.label(p, text, Vector2(30, 6), 34, UI.INK if color.get_luminance() > 0.45 else UI.CREAM, UI.SLANT, W() - 20, HORIZONTAL_ALIGNMENT_CENTER)
+	l.add_theme_constant_override("outline_size", 0)
+	UI.slide_in(p, Vector2(-W(), 0), 0.22)
+	var t := p.create_tween()
+	t.tween_interval(0.9)
+	t.tween_property(p, "position:x", W() + 40, 0.2).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_IN)
+	t.tween_callback(p.queue_free)
+
+func _float_text(text: String, color: Color) -> void:
+	var l := UI.label(over, text, Vector2(20, H() * 0.3), 26, color, UI.SLANT, W() - 40, HORIZONTAL_ALIGNMENT_CENTER)
+	var t := l.create_tween()
+	t.tween_property(l, "position:y", H() * 0.27, 0.8)
+	t.parallel().tween_property(l, "modulate:a", 0.0, 0.8).set_delay(0.3)
+	t.tween_callback(l.queue_free)
+
+## ONE MORE: the fox's portrait slashes in from the side with the words.
+func _one_more(e: Dictionary) -> void:
+	var u: Dictionary = core.units[e.who]
+	_sfx("good", 1.2)
+	if u.side == 1:
+		_banner(u.name + ": ONE MORE", UI.RED)
+		await _wait(0.6)
+		return
+	var layer := Control.new()
+	layer.size = size
+	over.add_child(layer)
+	var stripe := UI.panel(layer, Rect2(-60, H() * 0.24, W() + 120, H() * 0.2), Color(D.FOX[u.id].color, 0.95), -0.35)
+	UI.portrait(stripe, u.id, Rect2(70, 10, H() * 0.2 - 20, H() * 0.2 - 20))
+	var words := UI.label(stripe, "ONE MORE!", Vector2(H() * 0.2 + 40, H() * 0.05), 64, UI.CREAM, UI.SLANT)
+	words.rotation = -0.08
+	UI.slide_in(stripe, Vector2(W() + 200, 0), 0.2)
+	await _wait(0.75 if not auto else 0.3)
+	var t := layer.create_tween()
+	t.tween_property(layer, "modulate:a", 0.0, 0.18)
+	t.tween_callback(layer.queue_free)
+	if e.all_down:
+		_banner("Everyone's down! SHIP IT?", UI.RED)
+		await _wait(0.5)
+
+func _baton(e: Dictionary) -> void:
+	_sfx("whoosh", 1.3)
+	var a: Dictionary = core.units[e.from]
+	var b: Dictionary = core.units[e.to]
+	var layer := Control.new()
+	layer.size = size
+	over.add_child(layer)
+	var left := UI.panel(layer, Rect2(-20, H() * 0.26, W() * 0.56, H() * 0.18), Color(D.FOX[a.id].color, 0.95), -0.3)
+	UI.portrait(left, a.id, Rect2(24, 8, H() * 0.18 - 16, H() * 0.18 - 16))
+	var right := UI.panel(layer, Rect2(W() * 0.46, H() * 0.26, W() * 0.56, H() * 0.18), Color(D.FOX[b.id].color, 0.95), -0.3)
+	UI.portrait(right, b.id, Rect2(W() * 0.56 - H() * 0.18 - 8, 8, H() * 0.18 - 16, H() * 0.18 - 16))
+	UI.slide_in(left, Vector2(-W(), 0), 0.2)
+	UI.slide_in(right, Vector2(W(), 0), 0.2)
+	var words := UI.label(layer, "BATON PASS" + ("  ·  SWAP IN" if e.swap else ""), Vector2(0, H() * 0.45), 46, UI.CREAM, UI.SLANT, W(), HORIZONTAL_ALIGNMENT_CENTER)
+	UI.pop_in(words, 0.2, 0.15)
+	if e.swap:
+		# The Harness and the passer trade places on the floor.
+		arena.swap_places(keys[e.from], keys[e.to])
+	else:
+		arena.hop(keys[e.to])
+	arena.pose(keys[e.from], "present")
+	arena.pose(keys[e.to], "hero", "smug")
+	await _wait(0.85 if not auto else 0.3)
+	var t := layer.create_tween()
+	t.tween_property(layer, "modulate:a", 0.0, 0.18)
+	t.tween_callback(layer.queue_free)
+	_draw_cards()
+	_draw_top()
+
+func _dual_cutin(e: Dictionary) -> void:
+	_sfx("boom", 0.8)
+	var a: Dictionary = core.units[e.who]
+	var b: Dictionary = core.units[e.partner]
+	var layer := Control.new()
+	layer.size = size
+	over.add_child(layer)
+	var back := ColorRect.new()
+	back.size = size
+	back.color = Color(0, 0, 0, 0.55)
+	layer.add_child(back)
+	var s1 := UI.panel(layer, Rect2(-30, H() * 0.18, W() + 60, H() * 0.17), Color(D.FOX[a.id].color, 0.95), -0.3)
+	UI.portrait(s1, a.id, Rect2(60, 8, H() * 0.17 - 16, H() * 0.17 - 16))
+	var s2 := UI.panel(layer, Rect2(-30, H() * 0.37, W() + 60, H() * 0.17), Color(D.FOX[b.id].color, 0.95), -0.3)
+	UI.portrait(s2, b.id, Rect2(W() - H() * 0.17, 8, H() * 0.17 - 16, H() * 0.17 - 16))
+	UI.slide_in(s1, Vector2(-W(), 0), 0.2)
+	UI.slide_in(s2, Vector2(W(), 0), 0.2, 0.08)
+	UI.label(layer, "DUAL TECH", Vector2(0, H() * 0.56), 30, UI.GOLD, UI.SLANT, W(), HORIZONTAL_ALIGNMENT_CENTER)
+	var n := UI.label(layer, e.name, Vector2(0, H() * 0.6), 52, UI.CREAM, UI.SLANT, W(), HORIZONTAL_ALIGNMENT_CENTER)
+	UI.pop_in(n, 0.25, 0.2)
+	UI.label(layer, e.line, Vector2(30, H() * 0.69), 20, UI.CREAM, UI.BODY, W() - 60, HORIZONTAL_ALIGNMENT_CENTER)
+	arena.pose(keys[e.who], "point", "angry")
+	arena.pose(keys[e.partner], "point_up", "angry")
+	arena.hop(keys[e.partner])
+	await _wait(1.3 if not auto else 0.35)
+	var t := layer.create_tween()
+	t.tween_property(layer, "modulate:a", 0.0, 0.2)
+	t.tween_callback(layer.queue_free)
+
+## SHIP IT: the all-out attack. A full-screen slash card with the crew, then the dust cloud.
+func _all_out(e: Dictionary, ev: Array, k: int) -> void:
+	_sfx("boom", 0.7)
+	var layer := Control.new()
+	layer.size = size
+	over.add_child(layer)
+	var red := ColorRect.new()
+	red.size = size
+	red.color = Color("#c8102e")
+	layer.add_child(red)
+	var crew: Array = e.crew
+	for c in crew.size():
+		var id: String = core.units[crew[c]].id
+		var s := UI.panel(layer, Rect2(-40, H() * (0.12 + c * 0.13), W() + 80, H() * 0.12), Color(UI.INK, 0.9), -0.4)
+		UI.portrait(s, id, Rect2(80 + c * 60, 6, H() * 0.12 - 12, H() * 0.12 - 12))
+		UI.slide_in(s, Vector2(W() * (1 if c % 2 == 0 else -1), 0), 0.18, c * 0.06)
+	var words := UI.label(layer, "SHIP IT!", Vector2(0, H() * 0.66), 110, UI.CREAM, UI.SLANT, W(), HORIZONTAL_ALIGNMENT_CENTER)
+	words.rotation = -0.1
+	UI.pop_in(words, 0.25, 0.25)
+	await _wait(1.1 if not auto else 0.3)
+	var t := layer.create_tween()
+	t.tween_property(layer, "modulate:a", 0.0, 0.2)
+	t.tween_callback(layer.queue_free)
+	var keys_crew := []
+	for i in crew:
+		keys_crew.append(keys[i])
+	arena.frame(Vector3(0, 5.5, 4.5), Vector3(0, 0.8, -2.2), 0.4, 55)
+	var dur := arena.all_out_cloud(keys_crew, Vector3(0, 0, -2.0))
+	await _wait(dur)
+	var j := k + 1
+	while j < ev.size() and ev[j].t == "hit":
+		_result(ev[j])
+		j += 1
+	arena.hit_stop(0.1)
+	arena.shake = 1.2
+	_banner("SHIPPED", UI.GOLD)
+	await _wait(0.9)

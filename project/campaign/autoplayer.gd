@@ -164,7 +164,7 @@ static func _best_attack(b: Core, acts: Array, need_down: bool) -> Dictionary:
 		if need_down:
 			var downs := false
 			if a.kind in ["skill", "dual"]:
-				var types: Array = [D.SKILL[a.skill].get("type", "none")] if a.kind == "skill" else D.DUAL[a.dual].types
+				var types: Array = [D.SKILL[a.skill].get("type", "none")] if a.kind == "skill" else D.DUAL[a.dual].get("types", [])
 				for t in (b.alive(1) if (a.kind == "skill" and D.SKILL[a.skill].target == "all") else [a.target]):
 					if t >= 0 and not b.units[t].down:
 						for ty in types:

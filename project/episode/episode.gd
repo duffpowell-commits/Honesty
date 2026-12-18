@@ -388,8 +388,14 @@ func _begin() -> void:
 		var buttons := [["new", "New game"]]
 		if has_run() and chapter != "end":
 			buttons = [["continue", "Continue"], ["new", "New game"]]
+		# The campaign follows this morning; it can be started from here at any time.
+		buttons.append(["campaign", "The campaign"])
 		var id: String = await card("SLOP WARS", "Episode 1 · We Come in Peace (Probably)",
 			"A turn-based morning at 3i’d Fox Studios.\nFour foxes. One filing cabinet. No hit points: only the deadline.", buttons, Hud.GOLD, true)
+		if id == "campaign":
+			dead = true
+			get_tree().change_scene_to_file("res://campaign/campaign.tscn")
+			await never
 		if id == "new" and has_run() and chapter != "end":
 			id = await card("START OVER?", "This erases the saved run", "", [["new", "Erase and start"], ["continue", "Keep playing"]], Hud.RED)
 		if id == "new":
@@ -1426,10 +1432,14 @@ func ending() -> void:
 	cinema(false)
 	_save(false)
 	var id: String = await card("EPISODE COMPLETE", "Slop Wars · We Come in Peace (Probably)",
-		"A 3i’d Fox Studios game, made for the Honest AI Jam.\nBuilt by a small studio with AI collaborators; the game page says who did what.\nThe cabinet will return.",
-		[["again", "Play again"], ["to_title", "Title screen"]], Hud.GOLD, true)
+		"A 3i’d Fox Studios game.\nBuilt by a small studio with AI collaborators; the game page says who did what.\nThe cabinet will return. Tomorrow, in fact.",
+		[["campaign", "Begin the campaign"], ["again", "Play again"], ["to_title", "Title screen"]], Hud.GOLD, true)
 	chapter = "opening"
 	carry = 0
 	stats = fresh_stats()
 	_save(false)
+	if id == "campaign":
+		dead = true
+		get_tree().change_scene_to_file("res://campaign/campaign.tscn")
+		return
 	_reload("resume" if id == "again" else "title")
