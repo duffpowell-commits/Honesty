@@ -39,7 +39,21 @@ func fox_index(b: Core, id: String) -> int:
 			return i
 	return -1
 
+## The rules tests save and reload a run. They do it in a file of their own, never the player's
+## user://campaign_v1.cfg (Codex re-review of 1354923), and put the path back when done.
+const TEST_SAVE := "user://campaign_rules_test.cfg"
+
 func _init() -> void:
+	var real_save := State.save_path
+	State.save_path = TEST_SAVE
+	_run()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SAVE))
+	State.save_path = real_save
+	print("CAMPAIGN RULES PASS" if fails == 0 else "CAMPAIGN RULES FAIL (%d)" % fails)
+	quit(0 if fails == 0 else 1)
+
+func _run() -> void:
+	check(State.save_path == TEST_SAVE, "the rules tests save to their own file")
 	# Weakness: Lint Gremlin is weak to Build. Claude's Hotfix Jab knocks it down: One More.
 	var b := fresh_battle([["lint", 3], ["lint", 3]])
 	var claude := fox_index(b, "claude")
@@ -183,6 +197,33 @@ func _init() -> void:
 	s.finish_spar()
 	check(s.days_done() and s.data.day == D.DAYS_BETWEEN, "the last evening's spar ends the days, no slot lost or gained")
 
+	# Codex re-review: a lost spar restored and retried, then won, still costs one slot in all.
+	s = State.new(State.fresh("vig"))
+	s.start_arc(0)
+	s.start_days()
+	s.do_activity("review_session", {"a": "vig", "b": "torque"})
+	s.do_activity("spar")
+	var before := [s.data.day, s.data.slot]
+	var foes_tonight := s.spar_foes()
+	var snap := s.snapshot()                                           # what campaign.fight() keeps
+	var lost := s.new_battle(foes_tonight, 1)
+	for i in lost.front:
+		lost.units[i].hp = 0
+		lost.units[i].ko = true
+	lost._next()
+	check(lost.phase == "lost", "the first sparring attempt is lost")
+	s.data = snap.duplicate(true)                                      # a loss puts everything back
+	check([s.data.day, s.data.slot] == before and s.spar_foes() == foes_tonight, "after the loss it's still the same evening, same opponents")
+	var won := s.new_battle(s.spar_foes(), 32)
+	for i in won.alive(1):
+		won.units[i].hp = 0
+		won.units[i].ko = true
+	won._next()
+	check(won.phase == "won", "the retry is won")
+	s.finish_battle(won)
+	s.finish_spar()
+	check(s.data.day == before[0] + 1 and s.data.slot == 0, "loss, retry, win: exactly one slot charged across both attempts")
+
 	# Finding 2: the lead never ends up on the Harness, by the roles screen's swap or by a Baton Pass.
 	s = State.new(State.fresh("vig"))
 	check(s.role_of("vig") == "orchestrator" and s.data.roles.harness == "draper", "Vig leads as Orchestrator, Draper on the Harness")
@@ -209,6 +250,8 @@ func _init() -> void:
 	s.save()
 	var again := State.new(State.load_run())
 	check(again.role_of("vig") == "orchestrator", "after the win and a reload, the lead is still on the front line")
+	check(again.data.roles.builder == "draper" and again.data.roles.harness == "claude",
+		"after the reload the Builder/Harness swap holds: Draper builds, Claude is on the Harness")
 
 	# Finding 3: a Harness handoff rebuilds both kits at once.
 	b = fresh_battle([["lint", 3], ["lint", 3]])
@@ -243,5 +286,3 @@ func _init() -> void:
 	b.act({"kind": "baton", "to": blitzo})
 	check(b.cur == blitzo, "the pass goes through once the fox is up")
 
-	print("CAMPAIGN RULES PASS" if fails == 0 else "CAMPAIGN RULES FAIL (%d)" % fails)
-	quit(0 if fails == 0 else 1)
