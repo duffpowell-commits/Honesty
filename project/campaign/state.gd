@@ -1,0 +1,470 @@
+extends RefCounted
+## The campaign run: who leads, who holds which role, levels, bonds, the studio, the items, where in
+## the story and the field the crew stands. Saved whole to one file after every step. Rules only:
+## the screens (campaign.gd) and the end-to-end test (tests/campaign_sim.gd) both drive it.
+
+const D = preload("res://campaign/data.gd")
+const Core = preload("res://campaign/battle_core.gd")
+
+static var save_path := "user://campaign_v1.cfg"
+
+var data := {}
+
+static func fresh(lead: String, difficulty := "normal") -> Dictionary:
+	var foxes := {}
+	for id in D.FOXES:
+		foxes[id] = {"lv": 1, "xp": 0, "hp": -1, "sp": -1}
+	var bonds := {}
+	for a in D.FOXES:
+		for b in D.FOXES:
+			if a < b:
+				bonds[a + "|" + b] = 0
+	# The lead starts a little closer to everyone: they're who the crew looks to.
+	for k in bonds:
+		if lead in k.split("|"):
+			bonds[k] = 1
+	var roles := {"orchestrator": "vig", "builder": "claude", "reviewer": "torque", "playtester": "blitzo", "harness": "draper"}
+	# The lead always starts on the front line, in the slot their usual holder had.
+	if roles.harness == lead:
+		roles.harness = roles.orchestrator
+		roles.orchestrator = lead
+	return {"version": 1, "lead": lead, "difficulty": difficulty, "foxes": foxes, "bonds": bonds, "roles": roles,
+		"items": D.START_ITEMS.duplicate(), "cash": 60, "base": {}, "arc": 0, "step": "intro",
+		"field": {}, "day": 0, "slot": 0, "tired": false, "known": {}, "seen": [], "ranks_seen": {},
+		"stats": {"battles": 0, "losses": 0, "retries": 0, "weak_hits": 0, "all_outs": 0, "batons": 0, "duals": 0, "play": 0.0},
+		"log": []}
+
+func _init(d := {}) -> void:
+	data = d
+
+# ---------------------------------------------------------------- saving
+
+func save() -> void:
+	var cfg := ConfigFile.new()
+	cfg.set_value("run", "data", data)
+	cfg.save(save_path)
+
+static func load_run() -> Dictionary:
+	var cfg := ConfigFile.new()
+	if cfg.load(save_path) != OK:
+		return {}
+	var d = cfg.get_value("run", "data", {})
+	# A save is only a text file: anything in it may be the wrong kind of thing.
+	if not d is Dictionary or d.get("version", 0) != 1 or not d.get("lead", "") in D.FOXES:
+		return {}
+	for k in ["foxes", "bonds", "roles", "items", "base", "field", "known", "stats", "ranks_seen"]:
+		if not d.get(k) is Dictionary:
+			return {}
+	for id in D.FOXES:
+		if not d.foxes.get(id) is Dictionary:
+			return {}
+	return d
+
+static func erase() -> void:
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
+
+func snapshot() -> Dictionary:
+	return data.duplicate(true)
+
+# ---------------------------------------------------------------- foxes
+
+static func xp_to_next(lv: int) -> int:
+	return int(16 + lv * lv * 1.9 + lv * 7)
+
+func stats_of(id: String) -> Dictionary:
+	var f: Dictionary = D.FOX[id]
+	var lv: int = data.foxes[id].lv
+	var s := []
+	for k in 5:
+		s.append(f.base[k] + f.grow[k] * (lv - 1))
+	var hp_k: float = 1.0 + [0.0, 0.05, 0.10, 0.16][clampi(data.base.get("kitchen", 0), 0, 3)]
+	return {"mhp": int(s[0] * hp_k), "msp": int(s[1]), "atk": s[2], "def": s[3], "agi": s[4], "lv": lv}
+
+func hp_of(id: String) -> int:
+	var h: int = data.foxes[id].hp
+	return stats_of(id).mhp if h < 0 else mini(h, stats_of(id).mhp)
+
+func sp_of(id: String) -> int:
+	var s: int = data.foxes[id].sp
+	return stats_of(id).msp if s < 0 else mini(s, stats_of(id).msp)
+
+func role_of(id: String) -> String:
+	for r in data.roles:
+		if data.roles[r] == id:
+			return r
+	return ""
+
+func kit(id: String, role: String) -> Array:
+	var lv: int = data.foxes[id].lv
+	var out := []
+	for l in D.FOX[id].learn:
+		if lv >= l[0] and not l[1] in out:
+			out.append(l[1])
+	if D.ROLE.has(role):
+		for l in D.ROLE[role].skills:
+			if lv >= l[0] and not l[1] in out:
+				out.append(l[1])
+	return out
+
+## Gives `n` XP to one fox. Returns {"levels": gained, "learned": [skill ids]}.
+func add_xp(id: String, n: int) -> Dictionary:
+	var f: Dictionary = data.foxes[id]
+	var before := kit(id, "")
+	var gained := 0
+	f.xp += n
+	while f.xp >= xp_to_next(f.lv) and f.lv < 99:
+		f.xp -= xp_to_next(f.lv)
+		f.lv += 1
+		gained += 1
+	var learned := []
+	for s in kit(id, ""):
+		if not s in before:
+			learned.append(s)
+	if gained > 0:
+		# A level up tops a fox up, as it does in the games this borrows from.
+		f.hp = -1
+		f.sp = -1
+	return {"levels": gained, "learned": learned}
+
+func restore_all() -> void:
+	for id in D.FOXES:
+		data.foxes[id].hp = -1
+		data.foxes[id].sp = -1
+
+# ---------------------------------------------------------------- bonds
+
+static func rank_for(points: int) -> int:
+	var r := 0
+	for k in D.BOND_POINTS.size():
+		if points >= D.BOND_POINTS[k]:
+			r = k
+	return r
+
+func bond_rank(a: String, b: String) -> int:
+	return rank_for(data.bonds.get(Core.pair_key(a, b), 0))
+
+## Adds bond points to a pair. Returns the new rank if it went up, else -1.
+func add_bond(a: String, b: String, n: int) -> int:
+	var k := Core.pair_key(a, b)
+	var before := rank_for(data.bonds[k])
+	data.bonds[k] = mini(D.BOND_POINTS[-1], data.bonds[k] + n)
+	var after := rank_for(data.bonds[k])
+	return after if after > before else -1
+
+func bond_ranks() -> Dictionary:
+	var out := {}
+	for k in data.bonds:
+		out[k] = rank_for(data.bonds[k])
+	return out
+
+# ---------------------------------------------------------------- roles
+
+func assign(role: String, id: String) -> void:
+	# Swapping: whoever held `role` takes the slot `id` held.
+	var old: String = data.roles[role]
+	var other := role_of(id)
+	data.roles[role] = id
+	if other != "":
+		data.roles[other] = old
+
+## Which fox should sit this one out against `foes` ([[id, lv], ...]): the one whose attacks the foes
+## shrug off and whose weakness they hit. The lead never sits out. Returns the fox id.
+func suggest_bench(foes: Array) -> String:
+	var worst := ""
+	var worst_s := INF
+	for id in D.FOXES:
+		if id == data.lead:
+			continue
+		var sc := 0.0
+		var types := {}
+		for sk in kit(id, ""):
+			if D.SKILL[sk].kind == "attack":
+				types[D.SKILL[sk].type] = true
+			if D.SKILL[sk].kind == "heal":
+				sc += 0.6
+		for f in foes:
+			var e: Dictionary = D.ENEMY[f[0]]
+			for t in types:
+				match e.aff.get(t, ""):
+					"weak":
+						sc += 2.0
+					"absorb", "null":
+						sc -= 1.0
+			for m in e.moves:
+				if D.SKILL[m[0]].get("type", "") == D.FOX[id].weak:
+					sc -= 1.2
+			if e.get("big", "") != "" and D.SKILL[e.big].get("type", "") == D.FOX[id].weak:
+				sc -= 1.5
+		if sc < worst_s:
+			worst_s = sc
+			worst = id
+	return worst
+
+## Puts `id` on the bench (Harness); the old Harness takes their role.
+func bench(id: String) -> void:
+	assign("harness", id)
+
+## The fight's party, in role order, Harness last.
+func party() -> Array:
+	var out := []
+	for r in D.ROLES:
+		var id: String = data.roles[r]
+		var s := stats_of(id)
+		var sp := sp_of(id)
+		if r != "harness":
+			sp = mini(s.msp, sp + [0, 2, 4, 7][clampi(data.base.get("server", 0), 0, 3)])
+		out.append({"id": id, "lv": s.lv, "hp": hp_of(id), "sp": sp, "role": r, "mhp": s.mhp, "msp": s.msp,
+			"atk": s.atk, "def": s.def, "agi": s.agi, "skills": kit(id, r)})
+	return out
+
+# ---------------------------------------------------------------- battles
+
+func battle_opts(seed: int) -> Dictionary:
+	return {"difficulty": data.difficulty, "seed": seed, "hooks": data.field.get("hooks", {}), "base": data.base,
+		"known": data.known, "bonds": bond_ranks(), "items": data.items}
+
+func new_battle(foes: Array, seed: int, ambush := false) -> Core:
+	var b := Core.new()
+	var o := battle_opts(seed)
+	o["ambush"] = ambush
+	b.setup(party(), foes, o)
+	return b
+
+## After a won fight: HP/SP back to the run, XP to everyone, cash. Returns the level-up news.
+func finish_battle(b: Core) -> Dictionary:
+	var after := b.party_after()
+	for id in after:
+		data.foxes[id].hp = after[id].hp
+		data.foxes[id].sp = after[id].sp
+		# A Baton Pass to the Harness swapped roles: the swap stays.
+		data.roles[after[id].role] = id
+	var r := b.rewards()
+	data.cash += r.cash
+	var news := {}
+	for id in D.FOXES:
+		var got := add_xp(id, r.xp)
+		if got.levels > 0 or not got.learned.is_empty():
+			news[id] = got
+	for k in ["weak_hits", "all_outs", "batons", "duals"]:
+		data.stats[k] += b.stats[k]
+	data.stats.battles += 1
+	# Foxes who passed each other the baton, or pulled off a dual tech, grow a little closer.
+	var ranked := []
+	var seen := {}
+	for e in b.events:
+		var pair := ""
+		if e.t == "baton":
+			pair = Core.pair_key(b.units[e.from].id, b.units[e.to].id)
+		elif e.t == "dual":
+			pair = e.key
+		if pair != "" and not seen.has(pair):
+			seen[pair] = true
+			var p := pair.split("|")
+			var up := add_bond(p[0], p[1], 1)
+			if up > 0:
+				ranked.append([p[0], p[1], up])
+	return {"xp": r.xp, "cash": r.cash, "news": news, "rank_up": ranked}
+
+# ---------------------------------------------------------------- the field
+
+const FLOORS := [
+	[["start"], ["battle", "cache"], ["battle", "hook", "battle"], ["rest", "battle"], ["battle", "event", "battle"], ["battle", "cache"], ["stairs"]],
+	[["start"], ["battle", "battle"], ["event", "battle", "cache"], ["battle", "hook"], ["battle", "rest", "battle"], ["battle", "battle"], ["stairs"]],
+	[["start"], ["battle", "cache"], ["battle", "hook", "battle"], ["event", "battle"], ["battle", "rest"], ["battle", "battle"], ["mid"]],
+	[["start"], ["battle", "event"], ["battle", "cache", "battle"], ["battle", "battle"], ["rest"], ["boss"]],
+]
+
+static func make_floor(arc: int, floor_i: int) -> Dictionary:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7919 * (arc + 1) + 104729 * (floor_i + 1)
+	var rows: Array = FLOORS[floor_i]
+	var nodes := []
+	var row_ids := []
+	for r in rows.size():
+		var kinds: Array = rows[r].duplicate()
+		# Shuffle the row so the hook isn't always in the middle.
+		for k in range(kinds.size() - 1, 0, -1):
+			var j := rng.randi() % (k + 1)
+			var t = kinds[k]
+			kinds[k] = kinds[j]
+			kinds[j] = t
+		var ids := []
+		for c in kinds.size():
+			var x := 0.5 if kinds.size() == 1 else float(c) / (kinds.size() - 1)
+			ids.append(nodes.size())
+			nodes.append({"id": nodes.size(), "row": r, "x": x, "kind": kinds[c], "links": [], "seed": rng.randi() % 100000})
+		row_ids.append(ids)
+	for r in rows.size() - 1:
+		for a in row_ids[r]:
+			for b in row_ids[r + 1]:
+				if absf(nodes[a].x - nodes[b].x) <= 0.51:
+					nodes[a].links.append(b)
+		# Every node in the next row has a way in.
+		for b in row_ids[r + 1]:
+			var has := false
+			for a in row_ids[r]:
+				if b in nodes[a].links:
+					has = true
+			if not has:
+				nodes[row_ids[r][0]].links.append(b)
+	return {"arc": arc, "floor": floor_i, "nodes": nodes, "rows": rows.size()}
+
+func start_arc(arc: int) -> void:
+	data.arc = arc
+	var hooks := {}
+	for h in D.ARCS[arc].hooks:
+		hooks[h] = false        # the villains cut every hook on the way in
+	data.field = {"floor": 0, "at": 0, "visited": [0], "hooks": hooks, "map": make_floor(arc, 0)}
+	if data.tired:
+		for id in D.FOXES:
+			data.foxes[id].hp = int(stats_of(id).mhp * 0.8)
+		data.tired = false
+
+func node(i: int) -> Dictionary:
+	return data.field.map.nodes[i]
+
+func here() -> Dictionary:
+	return node(data.field.at)
+
+func next_nodes() -> Array:
+	return here().links
+
+func move_to(i: int) -> void:
+	data.field.at = i
+	data.field.visited.append(i)
+
+func next_floor() -> void:
+	var f: int = data.field.floor + 1
+	data.field.floor = f
+	data.field.map = make_floor(data.arc, f)
+	data.field.at = 0
+	data.field.visited = [0]
+
+func node_level(n: Dictionary) -> int:
+	var arc: Dictionary = D.ARCS[data.arc]
+	var t := float(data.field.floor * 7 + n.row) / 26.0
+	return int(round(lerpf(arc.lv[0], arc.lv[1], t)))
+
+## The enemies a node holds: [[id, lv], ...].
+func node_foes(n: Dictionary) -> Array:
+	var arc: Dictionary = D.ARCS[data.arc]
+	match n.kind:
+		"mid":
+			var out := [[arc.mid[0], arc.mid_lv]]
+			return out
+		"boss":
+			return [[arc.pair[0], arc.boss_lv], [arc.pair[1], arc.boss_lv]]
+	var group: Array = arc.pool[(n.seed + data.field.floor) % arc.pool.size()]
+	var lv := node_level(n)
+	var out := []
+	for k in group.size():
+		out.append([group[k], lv + (k % 2)])
+	return out
+
+func hook_at_floor() -> String:
+	var hooks: Array = D.ARCS[data.arc].hooks
+	return hooks[mini(data.field.floor, hooks.size() - 1)]
+
+func restore_hook(h: String) -> void:
+	data.field.hooks[h] = true
+
+func rest() -> void:
+	restore_all()
+
+func cache_reward(n: Dictionary) -> Dictionary:
+	var items := ["coffee", "energy", "snack", "duck"]
+	var it: String = items[n.seed % items.size()]
+	var cash: int = 40 + data.arc * 30
+	data.cash += cash
+	data.items[it] = data.items.get(it, 0) + 1
+	return {"cash": cash, "item": it}
+
+# ---------------------------------------------------------------- studio days
+
+func days_left() -> int:
+	return D.DAYS_BETWEEN * D.SLOTS.size() - (data.day * D.SLOTS.size() + data.slot)
+
+func start_days() -> void:
+	data.day = 0
+	data.slot = 0
+	restore_all()
+
+func is_evening() -> bool:
+	return data.slot == 1
+
+func can_do(act: String) -> bool:
+	var a: Dictionary = D.ACTIVITY[act]
+	if a.get("evening", false) and not is_evening():
+		return false
+	if data.cash < a.get("cost", 0):
+		return false
+	return true
+
+## Does an activity. args: {"a": fox, "b": fox} or {"room": id} or {"buy": item}. Returns what happened:
+## {"lines": [...], "rank_up": [[a, b, rank], ...], "spar": bool, "spends": bool}
+func do_activity(act: String, args := {}) -> Dictionary:
+	var a: Dictionary = D.ACTIVITY[act]
+	var out := {"lines": [], "rank_up": [], "spar": false, "spends": not a.get("free", false)}
+	data.cash -= a.get("cost", 0)
+	match a.pick:
+		"pair":
+			var x: String = args.a
+			var y: String = args.b
+			var r := add_bond(x, y, a.bond)
+			if r > 0:
+				out.rank_up.append([x, y, r])
+			if a.has("xp"):
+				add_xp(x, a.xp)
+				add_xp(y, a.xp)
+			out.lines.append("%s and %s: +%d bond." % [D.FOX[x].name, D.FOX[y].name, a.bond])
+		"one":
+			var got := add_xp(args.a, a.xp)
+			out.lines.append("%s trains. +%d XP%s." % [D.FOX[args.a].name, a.xp, " and a level" if got.levels > 0 else ""])
+		"none":
+			if act == "crunch":
+				data.cash += a.cash
+				data.tired = true
+				out.lines.append("+%d budget. The crew is tired." % a.cash)
+			elif act == "rest":
+				data.tired = false
+				for k in data.bonds.keys():
+					var p: PackedStringArray = k.split("|")
+					var r := add_bond(p[0], p[1], 1)
+					if r > 0:
+						out.rank_up.append([p[0], p[1], r])
+				out.lines.append("Everyone rests. Tiredness cleared, +1 bond all round.")
+		"base":
+			var room: String = args.room
+			var lvl: int = data.base.get(room, 0)
+			var cost: int = D.BASE[room].costs[lvl]
+			data.cash -= cost
+			data.base[room] = lvl + 1
+			out.lines.append("%s upgraded: %s." % [D.BASE[room].name, D.BASE[room].text[lvl]])
+		"shop":
+			var it: String = args.buy
+			data.cash -= D.ITEM[it].price
+			data.items[it] = data.items.get(it, 0) + 1
+			out.lines.append("Bought %s." % D.ITEM[it].name)
+		"spar":
+			out.spar = true
+	if out.spends:
+		_advance_slot()
+	return out
+
+func can_upgrade(room: String) -> bool:
+	var lvl: int = data.base.get(room, 0)
+	return lvl < 3 and data.cash >= D.BASE[room].costs[lvl]
+
+func spar_foes() -> Array:
+	var arc: Dictionary = D.ARCS[mini(data.arc, D.ARCS.size() - 1)]
+	var lv: int = arc.lv[1]
+	return [[arc.pool[data.day % arc.pool.size()][0], lv], [arc.pool[(data.day + 2) % arc.pool.size()][0], lv]]
+
+func _advance_slot() -> void:
+	data.slot += 1
+	if data.slot >= D.SLOTS.size():
+		data.slot = 0
+		data.day += 1
+
+func days_done() -> bool:
+	return data.day >= D.DAYS_BETWEEN
