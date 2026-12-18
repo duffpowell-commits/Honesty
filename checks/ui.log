@@ -1,0 +1,79 @@
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 25.0.7-2+deb13u1 - Compatibility - Using Device: Mesa - llvmpipe (LLVM 19.1.7, 256 bits)
+
+CLICK CONTINUE (270.0, 662.0)
+CLICK SKIP (448.0, 902.0)
+CLOCK 01-before day=1 slot=1 left=5 losses=0 retries=0 wins=0 autoplay=false
+LABELS ["STUDIO DAY 1 of 3 · EVENING", "Budget 60 · 5 slots left before The Confident Archive", "LUNCH RUN", "Two foxes grab food. +3 bond. Costs 20 budget.", "REVIEW SESSION", "Two foxes go through a PR together. +2 bond, +30 XP each.", "ARCADE NIGHT", "Evening only. +4 bond. Costs 40 budget.", "TRAINING SIM", "One fox runs drills. +90 XP.", "UPGRADE THE STUDIO", "Spend budget on the base. Upgrades last the whole campaign.", "SUPPLY RUN  (free)", "Buy items. Doesn\'t use up the time slot.", "NIGHT SHIFT SPARRING"]
+SCREEN 01-before 0
+CLICK SPAR (270.0, 692.0)
+CLOCK 02-first day=1 slot=1 left=5 losses=0 retries=0 wins=0 autoplay=false
+LABELS ["Ticket Tick", "Bu?", "Br?", "Rv?", "Ts?", "Sh?", "Auto-Approve", "Bu?", "Br?", "Rv?", "Ts?", "Sh?", "Harness: Draper   Budget CUT   Guard CUT   Lint CUT", "", "Vig"]
+SCREEN 02-first 0
+CLICK GUARD (381.0, 772.0)
+CLICK GUARD (381.0, 772.0)
+CLICK GUARD (381.0, 772.0)
+CLICK GUARD (381.0, 772.0)
+CLICK GUARD (372.0, 772.0)
+CLICK GUARD (381.0, 772.0)
+CLICK GUARD (381.0, 772.0)
+CLICK GUARD (372.0, 772.0)
+CLICK GUARD (381.0, 772.0)
+CLICK GUARD (381.0, 772.0)
+CLICK GUARD (372.0, 772.0)
+CLICK GUARD (381.0, 772.0)
+CLICK GUARD (381.0, 772.0)
+CLICK GUARD (372.0, 772.0)
+CLICK GUARD (381.0, 772.0)
+CLICK GUARD (381.0, 772.0)
+CLICK GUARD (381.0, 772.0)
+CLICK GUARD (381.0, 772.0)
+CLICK GUARD (381.0, 772.0)
+CLICK GUARD (381.0, 772.0)
+CLICK GUARD (381.0, 772.0)
+CLICK GUARD (381.0, 772.0)
+CLICK GUARD (381.0, 772.0)
+CLICK GUARD (381.0, 772.0)
+CLICK GUARD (381.0, 772.0)
+CLICK GUARD (381.0, 772.0)
+CLOCK 03-defeat day=1 slot=1 left=5 losses=1 retries=1 wins=0 autoplay=false
+LABELS ["THE CREW IS DOWN", "Torque: Read the chart. They told us what they\'re weak to.\n\nEverything is as it was before the fight."]
+SCREEN 03-defeat 0
+CLICK Retry the fight (270.0, 449.675)
+CLOCK 04-retry day=1 slot=1 left=5 losses=1 retries=1 wins=0 autoplay=false
+LABELS ["Ticket Tick", "Bu?", "Br?", "Rv?", "Ts?", "Sh?", "Auto-Approve", "Bu?", "Br?", "Rv?", "Ts?", "Sh?", "Harness: Draper   Budget CUT   Guard CUT   Lint CUT", "", "Vig"]
+SCREEN 04-retry 0
+CLICK ATTACK (408.0, 562.0)
+CLICK Ticket Tick (225.0255, 456.8019)
+CLICK ATTACK (408.0, 492.0)
+CLICK Ticket Tick (225.3139, 456.9732)
+CLICK ATTACK (408.0, 562.0)
+CLICK Ticket Tick (226.3376, 456.8742)
+CLICK ATTACK (408.0, 562.0)
+CLICK Ticket Tick (225.0255, 456.8019)
+CLICK ATTACK (408.0, 492.0)
+CLICK Ticket Tick (225.3139, 456.9732)
+CLICK ATTACK (408.0, 562.0)
+CLICK Auto-Approve (315.0624, 455.0379)
+CLICK ATTACK (408.0, 562.0)
+CLICK Auto-Approve (313.7478, 455.1095)
+CLICK ATTACK (390.0, 562.0)
+CLICK Auto-Approve (313.7478, 455.1095)
+CLICK ATTACK (408.0, 492.0)
+CLICK Auto-Approve (313.8736, 455.1255)
+CLICK ATTACK (408.0, 562.0)
+CLICK Auto-Approve (315.0624, 455.0379)
+CLICK ATTACK (408.0, 562.0)
+CLICK Auto-Approve (313.7478, 455.1095)
+CLICK ATTACK (408.0, 492.0)
+CLICK Auto-Approve (313.8736, 455.1255)
+CLOCK 05-win day=1 slot=1 left=5 losses=1 retries=1 wins=1 autoplay=false
+LABELS ["CLEAR", "+39 XP each   ·   +17 budget\nVig reaches Lv 6"]
+SCREEN 05-win 0
+CLICK Continue (270.0, 556.875)
+CLOCK 06-after day=2 slot=0 left=4 losses=1 retries=1 wins=1 autoplay=false
+LABELS ["STUDIO DAY 2 of 3 · DAYTIME", "Budget 77 · 4 slots left before The Confident Archive", "LUNCH RUN", "Two foxes grab food. +3 bond. Costs 20 budget.", "REVIEW SESSION", "Two foxes go through a PR together. +2 bond, +30 XP each.", "ARCADE NIGHT", "Evening only. +4 bond. Costs 40 budget.", "TRAINING SIM", "One fox runs drills. +90 XP.", "UPGRADE THE STUDIO", "Spend budget on the base. Upgrades last the whole campaign.", "SUPPLY RUN  (free)", "Buy items. Doesn\'t use up the time slot.", "NIGHT SHIFT SPARRING"]
+SCREEN 06-after 0
+COMPLETE 26 guards 12 attacks
