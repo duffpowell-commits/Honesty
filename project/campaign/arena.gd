@@ -458,7 +458,16 @@ func shot_face(key: String, time := 0.5) -> void:
 	var fwd := Vector3(sin(a.yaw), 0, cos(a.yaw))
 	var h := head(key)
 	var side := fwd.cross(Vector3.UP).normalized()
-	frame(h + fwd * (1.6 + a.height * 0.25) + side * 0.45 + Vector3(0, 0.05, 0), h - Vector3(0, 0.12, 0), time, 42)
+	var drop := Vector3.ZERO
+	if tall():
+		# Upright phone: the camera keeps its width, so the face sat mid-screen under a tall band of
+		# empty wall. Move camera and target down together so the face lands about a third of the
+		# way down, above the dialogue box, and the paws and gesture fill the rest (Duff, Dec 18).
+		var s := get_viewport().get_visible_rect().size
+		var dist: float = 1.6 + a.height * 0.25
+		var half: float = tan(deg_to_rad(42.0 / 2.0)) * s.y / s.x * dist
+		drop = Vector3(0, -half * 0.26, 0)
+	frame(h + fwd * (1.6 + a.height * 0.25) + side * 0.45 + Vector3(0, 0.05, 0) + drop, h - Vector3(0, 0.12, 0) + drop, time, 42)
 
 ## A low shot of an enemy, from the crew's side.
 func shot_enemy(key: String, time := 0.5) -> void:

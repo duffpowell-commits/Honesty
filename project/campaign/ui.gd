@@ -59,9 +59,16 @@ static func label(parent: Node, text: String, at: Vector2, size: int, color := C
 	l.horizontal_alignment = align
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if width > 0:
-		l.size.x = width
+		# Wrap first, then size: a Label that doesn't wrap yet won't shrink below its one-line
+		# width, so setting the size first left long lines running off the screen (Duff, Dec 18).
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.size.x = width
 	parent.add_child(l)
+	if width > 0:
+		# Once more in the tree: a deferred minimum-size update from before the wrap was switched
+		# on can still widen it to the one-line width.
+		l.size = Vector2(width, 0)
+		l.set_deferred("size", Vector2(width, 0))
 	return l
 
 static func button(parent: Node, text: String, rect: Rect2, color := GOLD, size := 26, skew := -0.18, enabled := true) -> Button:
@@ -139,9 +146,11 @@ static func portrait(parent: Node, id: String, rect: Rect2) -> Control:
 	if PORTRAITS.has(id):
 		var t := TextureRect.new()
 		t.texture = PORTRAITS[id]
-		t.size = rect.size
+		# Expand mode first, then size: with the default mode the rect can't shrink below the
+		# 627 px painting, so the 110 px frame showed only its top-left corner, an ear (Duff, Dec 18).
 		t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		t.size = rect.size
 		t.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		holder.add_child(t)
 	else:
