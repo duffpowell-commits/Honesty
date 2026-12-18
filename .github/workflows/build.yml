@@ -105,7 +105,7 @@ jobs:
           "$tools" verify --print-certs "$apk" > cert.txt
           digest=$(tr -d ':[:space:]' < signing/keystone.sha256)
           grep -ix "Signer #1 certificate SHA-256 digest: $digest" cert.txt
-          "$(dirname "$tools")/aapt" dump badging "$apk" | grep "^package: name='com\.duffpowell\.slopwars' versionCode='$GITHUB_RUN_NUMBER'"
+          "$(dirname "$tools")/aapt" dump badging "$apk" | grep "^package: name='com\.studio3idfox\.slopwars' versionCode='$GITHUB_RUN_NUMBER'"
       - name: Remove signing key
         if: always()
         run: rm -f debug.keystore
