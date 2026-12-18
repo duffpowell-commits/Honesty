@@ -364,7 +364,7 @@
     "distant": {
       "bone_names": "pelvis,spine_01,spine_02,spine_03,neck_01,Head,ear_l,ear_r,clavicle_l,upperarm_l,lowerarm_l,hand_l,clavicle_r,upperarm_r,lowerarm_r,hand_r,thigh_l,calf_l,foot_l,thigh_r,calf_r,foot_r,tail_01,tail_02,tail_03",
       "bones": 25,
-      "bytes": 1384668,
+      "bytes": 1022328,
       "clip": "KinemIQ_Idle_talking_relative",
       "max_influences": 4,
       "path": "res://cast/lod/blitzo/Blitzo-distant-3k.glb",
@@ -725,7 +725,7 @@
     "gameplay": {
       "bone_names": "pelvis,spine_01,spine_02,spine_03,neck_01,Head,ear_l,ear_r,clavicle_l,upperarm_l,lowerarm_l,hand_l,clavicle_r,upperarm_r,lowerarm_r,hand_r,thigh_l,calf_l,foot_l,thigh_r,calf_r,foot_r,tail_01,tail_02,tail_03",
       "bones": 25,
-      "bytes": 4775396,
+      "bytes": 3495880,
       "clip": "KinemIQ_Idle_talking_relative",
       "max_influences": 4,
       "path": "res://cast/lod/blitzo/Blitzo-gameplay-12k.glb",
@@ -1449,7 +1449,7 @@
     "distant": {
       "bone_names": "pelvis,spine_01,spine_02,spine_03,neck_01,Head,ear_l,ear_r,clavicle_l,upperarm_l,lowerarm_l,hand_l,clavicle_r,upperarm_r,lowerarm_r,hand_r,thigh_l,calf_l,foot_l,thigh_r,calf_r,foot_r,tail_01,tail_02,tail_03",
       "bones": 25,
-      "bytes": 1393200,
+      "bytes": 1056308,
       "clip": "KinemIQ_Idle_talking_relative",
       "max_influences": 4,
       "path": "res://cast/lod/claude/Claude-distant-3k.glb",
@@ -1810,7 +1810,7 @@
     "gameplay": {
       "bone_names": "pelvis,spine_01,spine_02,spine_03,neck_01,Head,ear_l,ear_r,clavicle_l,upperarm_l,lowerarm_l,hand_l,clavicle_r,upperarm_r,lowerarm_r,hand_r,thigh_l,calf_l,foot_l,thigh_r,calf_r,foot_r,tail_01,tail_02,tail_03",
       "bones": 25,
-      "bytes": 4837992,
+      "bytes": 3639048,
       "clip": "KinemIQ_Idle_talking_relative",
       "max_influences": 4,
       "path": "res://cast/lod/claude/Claude-gameplay-12k.glb",
@@ -2534,7 +2534,7 @@
     "distant": {
       "bone_names": "pelvis,spine_01,spine_02,spine_03,neck_01,Head,ear_l,ear_r,clavicle_l,upperarm_l,lowerarm_l,hand_l,clavicle_r,upperarm_r,lowerarm_r,hand_r,thigh_l,calf_l,foot_l,thigh_r,calf_r,foot_r,tail_01,tail_02,tail_03",
       "bones": 25,
-      "bytes": 1371472,
+      "bytes": 1056452,
       "clip": "KinemIQ_Idle_talking_relative",
       "max_influences": 4,
       "path": "res://cast/lod/torque/Torque-distant-3k.glb",
@@ -2895,7 +2895,7 @@
     "gameplay": {
       "bone_names": "pelvis,spine_01,spine_02,spine_03,neck_01,Head,ear_l,ear_r,clavicle_l,upperarm_l,lowerarm_l,hand_l,clavicle_r,upperarm_r,lowerarm_r,hand_r,thigh_l,calf_l,foot_l,thigh_r,calf_r,foot_r,tail_01,tail_02,tail_03",
       "bones": 25,
-      "bytes": 4695020,
+      "bytes": 3610464,
       "clip": "KinemIQ_Idle_talking_relative",
       "max_influences": 4,
       "path": "res://cast/lod/torque/Torque-gameplay-12k.glb",
@@ -3619,7 +3619,7 @@
     "distant": {
       "bone_names": "pelvis,spine_01,spine_02,spine_03,neck_01,Head,ear_l,ear_r,clavicle_l,upperarm_l,lowerarm_l,hand_l,clavicle_r,upperarm_r,lowerarm_r,hand_r,thigh_l,calf_l,foot_l,thigh_r,calf_r,foot_r,tail_01,tail_02,tail_03",
       "bones": 25,
-      "bytes": 1817476,
+      "bytes": 1477652,
       "clip": "KinemIQ_Idle_talking_relative_Vig_Professional_Rig_Vig_Professi",
       "max_influences": 4,
       "path": "res://cast/lod/vig/Vig-distant-3k.glb",
@@ -3980,7 +3980,7 @@
     "gameplay": {
       "bone_names": "pelvis,spine_01,spine_02,spine_03,neck_01,Head,ear_l,ear_r,clavicle_l,upperarm_l,lowerarm_l,hand_l,clavicle_r,upperarm_r,lowerarm_r,hand_r,thigh_l,calf_l,foot_l,thigh_r,calf_r,foot_r,tail_01,tail_02,tail_03",
       "bones": 25,
-      "bytes": 5155128,
+      "bytes": 3998272,
       "clip": "KinemIQ_Idle_talking_relative_Vig_Professional_Rig_Vig_Professi",
       "max_influences": 4,
       "path": "res://cast/lod/vig/Vig-gameplay-12k.glb",

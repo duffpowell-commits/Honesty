@@ -7,10 +7,10 @@ the renders first.
 
 | Fox | Cut-in tris | Cut-in GLB | Gameplay tris | Gameplay GLB | Distant tris | Distant GLB |
 |---|---|---|---|---|---|---|
-| Blitzo | 35,000 | 13.37 MB | 11,999 | 4.78 MB | 3,000 | 1.38 MB |
-| Claude | 35,000 | 14.01 MB | 11,998 | 4.84 MB | 2,997 | 1.39 MB |
-| Torque | 34,999 | 13.80 MB | 11,997 | 4.70 MB | 3,000 | 1.37 MB |
-| Vig | 35,994 | 13.96 MB | 11,999 | 5.16 MB | 2,997 | 1.82 MB |
+| Blitzo | 35,000 | 13.37 MB | 11,999 | 3.50 MB | 3,000 | 1.02 MB |
+| Claude | 35,000 | 14.01 MB | 11,998 | 3.64 MB | 2,997 | 1.06 MB |
+| Torque | 34,999 | 13.80 MB | 11,997 | 3.61 MB | 3,000 | 1.06 MB |
+| Vig | 35,994 | 13.96 MB | 11,999 | 4.00 MB | 2,997 | 1.48 MB |
 
 - Cut-in = the existing rig, untouched (`cast/rigs/*-35k-KinemIQ-talking.glb`, `cast/vig_rig/vig_rig_lidfix.glb`).
 - **Vig's cut-in is 35,994**: 35,000 body + 738 third-eye lid (blink keys) + 256 studio-logo inset, 994 over the
@@ -29,17 +29,23 @@ half is simplified on its own with the vertices on the split locked so they stil
   the battle framing, where this tier is used.
 - Seen in the renders: Blitzo's and Torque's ear rings are back at gameplay, the mouth and cheek cracks are
   mostly gone, hair reads fuller; the distant faces no longer shatter into shards up close.
-- Still there: Claude's mouth has slivers at 12k (the 35k cut-in has some too), and the distant tier is
-  still for battle distance only.
+- Crack fill (Duff picked "remaining cracks" next): `grow_borders.py` moves every vertex on an open edge
+  outward, in the surface's own plane, by 2 mm (gameplay) / 3 mm (distant), so neighbouring shells overlap
+  instead of leaving a sliver of what is behind them. Claude's mouth lines and the red seam lines on the
+  faces are gone at 12k (cleaner than the 35k cut-in); the distant faces hold together.
+- The normal/AO re-bake is off (`BAKE=1` runs it): it left a white patch by Claude's eye and dark blotches in
+  the hair. Every tier keeps the source UVs, so the source's own baked maps stay valid. Tried and dropped:
+  2048 textures and edge-padding the atlas (no visible change: the lines were geometry, not texture bleed).
+- Still there: the distant tier tears at the jackets and boots up close; it is for battle distance only.
 
 ## How the tiers were made (`tools/lod/build_fox_lods.sh`)
 1. `meshopt_lod.py --head=F`: the GLB is rewritten in place. Only the body primitive changes, in two passes (head, rest): meshoptimizer's
    attribute-aware, seam-aware collapse (UV + normal metric), so no triangle crosses a UV island and the source's
    baked maps stay valid on the source UVs. Skin weights are the source's, renormalised. Node graph, skin,
    inverse binds and animation are copied byte for byte. Textures resampled to 1024 (gameplay) / 512 (distant).
-2. `bake_lod.py` (bpy 5.3.1, Cycles CPU): tangent normal + AO baked from the 35k source onto the LOD.
-3. `patch_maps.py`: the baked normal replaces the source normal wherever the LOD's own triangles cover the atlas;
-   AO goes into the ORM red channel and is hooked up as glTF occlusion. Vig's lid keeps the source maps.
+2. `grow_borders.py`: closes hairline cracks between open shells (above).
+3. Off unless `BAKE=1`: `bake_lod.py` (bpy 5.3.1, Cycles CPU) bakes tangent normal + AO from the 35k source and
+   `patch_maps.py` puts them in the LOD (normal where the LOD covers the atlas, AO in the ORM red channel).
 
 Tried and dropped (the renders showed why): Blender decimate + fresh unwrap + full colour re-bake shattered
 the faces and hair; a voxel remesh for the distant tier fused the arms to the body. 2.2k distant opened holes
@@ -55,9 +61,9 @@ Godot 4.8, Compatibility renderer under xvfb (software GL), 390x844 portrait, Go
 Contact sheets: `renders/<fox>_lod_sheet.png`.
 
 ## What breaks (honest read of the renders)
-- Gameplay LOD (~12k): no fox breaks. Losses seen at close framing: thinner ear rings and hair strand tips,
+- Gameplay LOD (~12k): no fox breaks. Losses seen at close framing: slightly thinner hair strand tips,
   slight faceting on the snout. Flex pose deforms like the cut-in on all four.
-- Distant LOD (~3k): reads fine at the battle framing. At close framing the faces now hold together, but
-  hair tips, jackets and boots still tear. It must never be shown in a talk or close shot.
+- Distant LOD (~3k): reads fine at the battle framing. At close framing the faces hold together, but
+  jackets and boots still tear. It must never be shown in a talk or close shot.
 - Not checked: a phone GPU, frame time, Godot's import of these at the game's own import settings in an export,
   any game code switching between tiers.
