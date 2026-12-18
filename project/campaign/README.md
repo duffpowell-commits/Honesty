@@ -41,6 +41,7 @@ replaces placeholders file by file; nothing in the rules depends on a model.
 godot --headless --path project --script res://tests/campaign_rules_tests.gd    # CAMPAIGN RULES PASS
 godot --headless --path project --script res://tests/campaign_sim.gd           # CAMPAIGN SIM PASS
 godot --headless --path project --script res://tests/campaign_autoplay.gd -- vig 10   # CAMPAIGN AUTOPLAY PASS (vig)
+godot --headless --path project --script res://tests/campaign_dialogue_fit.gd     # CAMPAIGN DIALOGUE FIT PASS
 xvfb-run -a godot --path project --rendering-driver opengl3 --resolution 390x844 \
   --script res://tests/campaign_shots.gd -- /tmp/shots 60 1.0 1.0 1.2 [field|days]  # screenshots, not a test
 ```

@@ -185,6 +185,23 @@ static func portrait(parent: Node, id: String, rect: Rect2, mood := "") -> Contr
 			holder.add_child(visor)
 	return holder
 
+## The dialogue box, laid out so the words and SKIP never share space (Codex review of PR #22:
+## SKIP covered the third wrapped line). The box grows to fit the wrapped text, and SKIP sits in its
+## own footer row under it. Rects are in screen space for a w x h screen.
+const SAY_SIZE := 26
+const SAY_TOP := 54.0      # text starts under the portrait, which hangs 64 px above the box
+const SKIP_SIZE := Vector2(136, 64)
+static func say_layout(words: String, w: float, h: float) -> Dictionary:
+	var text_w := w - 60.0
+	var text_h := BODY.get_multiline_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, text_w, SAY_SIZE).y + 8.0
+	var box_h := maxf(210.0, SAY_TOP + text_h + 12.0 + SKIP_SIZE.y + 12.0)
+	var box := Rect2(10, h - box_h - 14, w - 20, box_h)
+	return {
+		"box": box,
+		"text": Rect2(box.position + Vector2(20, SAY_TOP), Vector2(text_w, text_h)),
+		"skip": Rect2(Vector2(w - 24 - SKIP_SIZE.x, box.end.y - 12 - SKIP_SIZE.y), SKIP_SIZE),
+	}
+
 static func slide_in(node: Control, from: Vector2, time := 0.28, delay := 0.0) -> Tween:
 	var to := node.position
 	node.position = to + from

@@ -420,25 +420,27 @@ func _say(who: String, words: String) -> void:
 		else:
 			arena.shot_enemy(key, 0.45)
 			arena.hop(key)
-	var box_h := 210.0
-	var p := UI.panel(screen, Rect2(10, H() - box_h - 14, W() - 20, box_h), Color(0.06, 0.05, 0.08, 0.94), 0.0, UI.color_of(who) if who != "" else UI.DIM)
-	var tx := 20.0
+	var lay: Dictionary = UI.say_layout(words, W(), H())
+	var box: Rect2 = lay.box
+	var p := UI.panel(screen, box, Color(0.06, 0.05, 0.08, 0.94), 0.0, UI.color_of(who) if who != "" else UI.DIM)
 	if who != "" and who != "crew":
 		UI.portrait(p, who, Rect2(14, -64, 110, 110), _mood_for(words))
 		UI.label(p, UI.name_of(who), Vector2(136, -44), 30, UI.color_of(who), UI.SLANT)
 	elif who == "crew":
 		UI.label(p, "Everyone", Vector2(20, -44), 30, UI.GOLD, UI.SLANT)
-	var l := UI.label(p, words, Vector2(tx, 54), 26, UI.CREAM if who != "" else UI.GOLD, UI.BODY, W() - 60)
+	var text: Rect2 = lay.text
+	var l := UI.label(p, words, text.position - box.position, UI.SAY_SIZE, UI.CREAM if who != "" else UI.GOLD, UI.BODY, text.size.x)
 	l.visible_ratio = 0.0
 	var t := l.create_tween()
 	t.tween_property(l, "visible_ratio", 1.0, minf(1.4, words.length() * 0.018))
-	var next := tap_button("", Rect2(0, 0, W(), H() - 90), "next", Color(0, 0, 0, 0.0), 10)
+	var skip_rect: Rect2 = lay.skip
+	var next := tap_button("", Rect2(0, 0, W(), skip_rect.position.y - 4), "next", Color(0, 0, 0, 0.0), 10)
 	next.add_theme_stylebox_override("pressed", StyleBoxEmpty.new())
 	next.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
 	next.add_theme_stylebox_override("hover", StyleBoxEmpty.new())
 	next.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	next.z_index = -1
-	tap_button("SKIP", Rect2(W() - 150, H() - 84, 136, 64), "skip", UI.DIM, 22)
+	tap_button("SKIP", skip_rect, "skip", UI.DIM, 22)
 	UI.slide_in(p, Vector2(0, 40), 0.18)
 	if autoplay:
 		await get_tree().create_timer(maxf(0.05, linger * Engine.time_scale)).timeout

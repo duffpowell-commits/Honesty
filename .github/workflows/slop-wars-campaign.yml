@@ -43,6 +43,11 @@ jobs:
           timeout 600 godot --headless --path project --script res://tests/campaign_sim.gd 2>&1 | tee sim.log
           grep -q '^CAMPAIGN SIM PASS' sim.log
           ! grep -E 'SCRIPT ERROR|Parse Error' sim.log
+      - name: Every dialogue line fits its box above SKIP (540x960, 540x1170)
+        run: |
+          timeout 600 godot --headless --path project --script res://tests/campaign_dialogue_fit.gd 2>&1 | tee dialogue_fit.log
+          grep -q '^CAMPAIGN DIALOGUE FIT PASS' dialogue_fit.log
+          ! grep -E 'SCRIPT ERROR|Parse Error' dialogue_fit.log
       - name: Campaign autoplay through the real screens, start to credits
         run: |
           timeout 2400 godot --headless --path project --script res://tests/campaign_autoplay.gd -- vig 10 > autoplay.log 2>&1 || true
@@ -62,6 +67,7 @@ jobs:
             sim.log
             autoplay.log
             rules.log
+            dialogue_fit.log
 
   android:
     needs: checks
