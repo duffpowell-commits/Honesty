@@ -36,7 +36,7 @@ const TYPES := ["build", "break", "review", "test", "ship"]
 const TYPE_NAMES := {"build": "Build", "break": "Break", "review": "Review", "test": "Test", "ship": "Ship", "none": "Hit"}
 const TYPE_COLORS := {"build": Color("#5fb3ff"), "break": Color("#ff6a4a"), "review": Color("#c58cff"),
 	"test": Color("#7ee07a"), "ship": Color("#ffc542"), "none": Color("#e9e4f2")}
-const TYPE_ICONS := {"build": "⚒", "break": "✸", "review": "◉", "test": "✓", "ship": "➤", "none": "•"}
+const TYPE_ICONS := {"build": "Bu", "break": "Br", "review": "Rv", "test": "Ts", "ship": "Sh", "none": ""}
 
 # ---------------------------------------------------------------- the crew
 
@@ -269,7 +269,7 @@ const ENEMY := {
 
 ## Greybox looks for enemies without delivered models: body shape, colour, eye colour, height.
 const GREY := {
-	"flaky": ["blob", Color("#7ee07a"), Color("#1c2a18"), 0.9], "lint": ["spiky", Color("#c58cff"), Color("#fff3a0"), 0.75],
+	"flaky": ["blob", Color("#7ee07a"), Color("#1c2a18"), 1.1], "lint": ["spiky", Color("#c58cff"), Color("#fff3a0"), 1.0],
 	"stamp": ["block", Color("#4fd18a"), Color("#ffffff"), 1.1], "halluc": ["orb", Color("#c58cff"), Color("#5ff0ff"), 1.2],
 	"citation": ["page", Color("#efe6c8"), Color("#ff6a5c"), 1.1], "vanity": ["bar", Color("#ffc542"), Color("#3a2410"), 1.3],
 	"darkpat": ["spiky", Color("#3a2a4a"), Color("#ff3aa0"), 1.1], "conflict": ["split", Color("#ff6a4a"), Color("#5fb3ff"), 1.2],

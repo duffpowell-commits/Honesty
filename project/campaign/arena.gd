@@ -20,7 +20,7 @@ const RIG := {"vig": "res://cast/vig_rig/vig_rig_lidfix.glb", "blitzo": "res://c
 const DRAPER_BODY := "res://cast/claude.glb"
 const DRAPER_GAIT := "res://cast/gait/claude.res"
 const ACT_INDEX := {"vig": 0, "blitzo": 1, "torque": 2, "claude": 3, "draper": 2}
-const MODEL := {"tick": ["res://episode/mobs/ticket_tick.glb", 0.7], "leech": ["res://episode/mobs/context_leech.glb", 1.25],
+const MODEL := {"tick": ["res://episode/mobs/ticket_tick.glb", 1.0], "leech": ["res://episode/mobs/context_leech.glb", 1.25],
 	"brute": ["res://episode/mobs/backlog_brute.glb", 1.9], "falsegreen": ["res://episode/bosses/False-Green.glb", 2.1],
 	"hydra": ["res://episode/bosses/Drift-Five.glb", 2.7], "creep": ["res://episode/bosses/Scope-Creep-70k-768-mobile.glb", 2.9],
 	"fable": ["res://episode/bosses/fable_rigged.glb", 2.0]}
@@ -432,13 +432,25 @@ func frame(pos: Vector3, look_at_point: Vector3, time := 0.6, fov := 50.0) -> Tw
 	return cam_tween
 
 func shot_wide(time := 0.8) -> void:
-	frame(Vector3(0, 4.2, 9.2), Vector3(0, 0.9, -0.6), time, 52)
+	if tall():
+		frame(Vector3(0, 4.6, 8.6), Vector3(0, 0.6, -0.4), time, 70)
+	else:
+		frame(Vector3(0, 4.2, 9.2), Vector3(0, 0.9, -0.6), time, 52)
 
 ## Over the shoulder of a fox, looking at the enemy line: whose turn it is.
 func shot_turn(key: String, time := 0.55) -> void:
 	var p: Vector3 = actors[key].root.position
 	var side := 1.0 if p.x <= 0.5 else -1.0
-	frame(p + Vector3(side * 1.4, 1.9, 2.6), Vector3(p.x * 0.3, 1.2, -2.2), time, 48)
+	if tall():
+		# A phone held upright sees much less across: stand further back and higher, so the
+		# fox is a shoulder in the corner and the enemy line is the picture.
+		frame(p + Vector3(side * 1.0, 2.9, 3.9), Vector3(p.x * 0.25, -0.35, -2.6), time, 64)
+	else:
+		frame(p + Vector3(side * 1.4, 1.9, 2.6), Vector3(p.x * 0.3, 1.2, -2.2), time, 48)
+
+func tall() -> bool:
+	var s := get_viewport().get_visible_rect().size
+	return s.y > s.x
 
 ## A face shot of whoever is speaking, from the front.
 func shot_face(key: String, time := 0.5) -> void:
@@ -452,7 +464,7 @@ func shot_face(key: String, time := 0.5) -> void:
 func shot_enemy(key: String, time := 0.5) -> void:
 	var a: Dictionary = actors[key]
 	var p: Vector3 = a.root.position
-	frame(Vector3(p.x * 0.6 + 0.8, 1.0 + a.height * 0.35, p.z + 3.4 + a.height * 0.6), p + Vector3(0, a.height * 0.55, 0), time, 46)
+	frame(Vector3(p.x * 0.6 + 0.8, 1.0 + a.height * 0.35, p.z + 3.4 + a.height * 0.6), p + Vector3(0, a.height * 0.55, 0), time, 58 if tall() else 46)
 
 func shot_party(time := 0.6) -> void:
 	frame(Vector3(0.0, 2.0, -1.2), Vector3(0, 1.1, 2.6), time, 55)

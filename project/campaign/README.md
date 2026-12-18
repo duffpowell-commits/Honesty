@@ -1,0 +1,62 @@
+# Slop Wars: the campaign
+
+The full game after the prologue episode (`episode/`, PR #16's round-1 build, kept as the intro). The
+prologue's title card has a "The campaign" button, and its end card has "Begin the campaign". The
+campaign's own title has "Prologue: the morning" to go back.
+
+Placeholders first: the rigs are the approved ones (Vig, Blitzo, Torque, Claude; Draper stands on the
+cast rig in a scarf until his model lands), the delivered mob and boss models are used where they exist,
+and the rival crew and newer enemies are greybox figures. Music: Vig's theme and office loop, plus two
+synthesized placeholder loops for battles and bosses (`tools/make_placeholder_music.py`). The art pass
+replaces placeholders file by file; nothing in the rules depends on a model.
+
+## Shape
+
+| Part | What happens | Where |
+| --- | --- | --- |
+| Cold open | The Full Automation's letter, Draper walks in, pick a lead, give out roles, a first fight | `story.gd` CAMP_INTRO, `campaign.gd` |
+| Arcs 1 to 5 | One villain pair each: the Approvers, the Narrators, the Optimizers, the Rewriters, the Closers. They cut the crew's hooks on the way in | `data.gd` ARCS, `story.gd` ARC |
+| A field | Four floors of a branching map: fights, a hook to win back per floor, safe rooms, caches, events. Floor 3 ends at a mid-boss (False Green, the Drift Hydra, Scope Creep, the Rebase Wyrm, Fable Unsupervised), floor 4 at the pair | `state.gd` FLOORS, `campaign.gd` field |
+| Studio days | Three days of two slots between arcs: hang out in pairs (bonds), train, upgrade the studio, shop, spar, crunch (money now, tired later) or rest | `data.gd` ACTIVITY, `campaign.gd` days |
+| Finale | The loop opens; credits | `story.gd` FINALE |
+
+## The fight
+
+- Weakness chart: Build, Break, Review, Test, Ship. A weak hit or a crit knocks a target down; knocking
+  down a standing target gives ONE MORE. Bosses take 3 weak hits to go down.
+- BATON PASS hands a One More to another front-line fox (each pass in a chain hits harder), or to the
+  Harness, who swaps in and takes the passer's role and kit. The swap stays after the fight.
+- Every enemy down plus a One More: SHIP IT, the all-out attack.
+- Roles: Orchestrator, Builder, Reviewer, Playtester on the front line, Harness on the bench. Each role
+  adds skills and boosts one type. Only the Reviewer scans (free, once a turn). The Harness feeds the
+  front line SP every round and runs the hooks (lint: weaknesses show after a hit; guard: a fox holds at
+  1 HP once; budget: more SP). Villains cut hooks in the fight too.
+- Dual techs: ten, one per pair, unlocked at bond rank 2, 40% stronger at rank 5.
+- Difficulty: Safe Mode, Normal, Crunch. After any loss: retry, change the lineup, or drop to Safe Mode.
+  Before every boss the game names who would be safest on the bench.
+
+## Checks
+
+```
+godot --headless --path project --script res://tests/campaign_rules_tests.gd    # CAMPAIGN RULES PASS
+godot --headless --path project --script res://tests/campaign_sim.gd           # CAMPAIGN SIM PASS
+godot --headless --path project --script res://tests/campaign_autoplay.gd -- vig 10   # CAMPAIGN AUTOPLAY PASS (vig)
+xvfb-run -a godot --path project --rendering-driver opengl3 --resolution 390x844 \
+  --script res://tests/campaign_shots.gd -- /tmp/shots 60 1.0 1.0 1.2 [field|days]  # screenshots, not a test
+```
+
+- `campaign_sim.gd` plays the whole campaign on the rules for every lead: a player who reads the chart
+  finishes Normal with 0 to 4 losses and never more than 3 retries on one fight; a player who only presses
+  Attack is stopped in arc 1; Safe Mode finishes without a loss.
+- `campaign_autoplay.gd` plays the real screens start to credits (about 5 minutes at 10x).
+- The CI workflow `.github/workflows/slop-wars-campaign.yml` runs all three, then exports the signed APK.
+
+## Not done yet (honest list)
+
+- Length: the autoplayer gets through 88 fights in about 55 minutes of game time at 1x. A person reading,
+  choosing and exploring will take longer, but the 15 to 20 hour target needs the deepening pass (more
+  floors and fights, more events and bond scenes). Nobody has timed a human play.
+- Art: greybox villains and enemies, Draper on a stand-in rig, no walk clips (moves are tweened), no
+  voice. Battle and boss music are synthesized placeholders.
+- Writing: draft by Claude, for Torque or Blitzo to review.
+- Landscape works but was laid out for a phone held upright first.

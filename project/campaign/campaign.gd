@@ -23,7 +23,10 @@ signal tapped(id: String)
 static var autoplay := false
 static var auto_lead := "vig"
 static var auto_speed := 8.0
-static var progress: Array = []          # what autoplay has got through (the test reads it)
+static var progress: Array = []
+static var demo_menus := false           # autoplay shows the command menu briefly (screenshots)
+static var linger := 0.0                 # autoplay holds each screen this long (screenshots)
+static var start_at := ""                # autoplay starts here: "field" (arc 1) or "days" (after arc 1)          # what autoplay has got through (the test reads it)
 
 var state: State
 var arena: Arena
@@ -100,6 +103,8 @@ func play_music(key: String) -> void:
 ## Waits for one of `ids` to be tapped. In autoplay, takes `auto_pick` (or the first) at once.
 func wait_for(ids: Array, auto_pick := "") -> String:
 	if autoplay:
+		if linger > 0.0:
+			await get_tree().create_timer(linger * Engine.time_scale).timeout
 		await get_tree().process_frame
 		return auto_pick if auto_pick != "" else ids[0]
 	while true:
@@ -108,6 +113,13 @@ func wait_for(ids: Array, auto_pick := "") -> String:
 			sfx("tap")
 			return id
 	return ""
+
+func backdrop(alpha := 0.82) -> void:
+	var dim := ColorRect.new()
+	dim.color = Color(0.05, 0.04, 0.07, alpha)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	screen.add_child(dim)
 
 func tap_button(text: String, rect: Rect2, id: String, color := UI.GOLD, size := 28, enabled := true) -> Button:
 	var b := UI.button(screen, text, rect, color, size, -0.18, enabled)
@@ -130,7 +142,11 @@ func card(title: String, body: String, buttons: Array, auto_pick := "", tone := 
 	for k in buttons.size():
 		var b: Array = buttons[k]
 		ids.append(b[0])
-		var btn := tap_button(b[1], Rect2(44, (H() - h) / 2 + h - 24 - (buttons.size() - k) * 78, W() - 88, 64), b[0], tone if k == 0 else UI.DIM, 26)
+		var two_lines: bool = "\n" in b[1] or b[1].length() > 30
+		var btn := tap_button(b[1], Rect2(44, (H() - h) / 2 + h - 24 - (buttons.size() - k) * 78, W() - 88, 64), b[0], tone if k == 0 else UI.DIM, 18 if two_lines else 26)
+		if two_lines:
+			btn.clip_text = false
+			btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		UI.slide_in(btn, Vector2(0, 40), 0.22, k * 0.05)
 	UI.pop_in(p, 0.22)
 	var id := await wait_for(ids, auto_pick)
@@ -147,6 +163,12 @@ func _main() -> void:
 		State.erase()
 		loaded = {}
 		state = State.new(State.fresh(auto_lead, "normal"))
+		if start_at in ["field", "days"]:
+			state.start_arc(0)
+			state.data.step = start_at
+			if start_at == "days":
+				state.data.cash = 400
+				state.start_days()
 	else:
 		while state == null:
 			await _title(loaded)
@@ -158,7 +180,7 @@ func _main() -> void:
 				await story(Story.CAMP_INTRO)
 				state.data.step = "roles"
 			"roles":
-				await roles_screen("Give everyone a job. The lead is marked ★. The Harness stays off the front line and runs the hooks.")
+				await roles_screen("Give everyone a job. The lead is marked (lead). The Harness stays off the front line and runs the hooks.")
 				state.data.step = "tutorial"
 			"tutorial":
 				await story(Story.TUTORIAL_PRE)
@@ -242,6 +264,7 @@ func _title(loaded: Dictionary) -> void:
 
 func lead_screen() -> String:
 	UI.clear(screen)
+	backdrop()
 	UI.label(screen, "WHO LEADS?", Vector2(24, 24), 46, UI.GOLD, UI.SLANT)
 	UI.label(screen, "Every fox can lead. The lead is always on the front line and says the lines that matter.", Vector2(24, 84), 19, UI.CREAM, UI.BODY, W() - 48)
 	var h := (H() - 170) / 5.0
@@ -374,7 +397,7 @@ func _say(who: String, words: String) -> void:
 		UI.label(p, UI.name_of(who), Vector2(136, -44), 30, UI.color_of(who), UI.SLANT)
 	elif who == "crew":
 		UI.label(p, "Everyone", Vector2(20, -44), 30, UI.GOLD, UI.SLANT)
-	var l := UI.label(p, words, Vector2(tx, 54), 23, UI.CREAM if who != "" else UI.GOLD, UI.BODY, W() - 60)
+	var l := UI.label(p, words, Vector2(tx, 54), 26, UI.CREAM if who != "" else UI.GOLD, UI.BODY, W() - 60)
 	l.visible_ratio = 0.0
 	var t := l.create_tween()
 	t.tween_property(l, "visible_ratio", 1.0, minf(1.4, words.length() * 0.018))
@@ -387,7 +410,7 @@ func _say(who: String, words: String) -> void:
 	tap_button("SKIP", Rect2(W() - 150, H() - 84, 136, 64), "skip", UI.DIM, 22)
 	UI.slide_in(p, Vector2(0, 40), 0.18)
 	if autoplay:
-		await get_tree().create_timer(0.05).timeout
+		await get_tree().create_timer(maxf(0.05, linger * Engine.time_scale)).timeout
 		return
 	var id := await wait_for(["next", "skip"])
 	if id == "next" and l.visible_ratio < 1.0:
@@ -402,6 +425,7 @@ func _say(who: String, words: String) -> void:
 func roles_screen(note: String) -> void:
 	while true:
 		UI.clear(screen)
+		backdrop()
 		UI.label(screen, "ROLES", Vector2(24, 20), 46, UI.GOLD, UI.SLANT)
 		UI.label(screen, note, Vector2(24, 80), 18, UI.CREAM, UI.BODY, W() - 48)
 		var h := (H() - 300) / 5.0
@@ -413,7 +437,7 @@ func roles_screen(note: String) -> void:
 			var y := 150 + k * h
 			var b := tap_button("", Rect2(16, y, W() - 32, h - 10), "role:" + r, Color(role.color, 0.25), 18)
 			UI.portrait(b, who, Rect2(10, 8, h - 28, h - 28))
-			UI.label(b, role.name.to_upper() + "  ·  " + D.FOX[who].name + (" ★" if who == state.data.lead else "") + "  Lv %d" % state.data.foxes[who].lv, Vector2(h, 4), 22, role.color, UI.SLANT, W() - h - 50)
+			UI.label(b, role.name.to_upper() + "  ·  " + D.FOX[who].name + (" (lead)" if who == state.data.lead else "") + "  Lv %d" % state.data.foxes[who].lv, Vector2(h, 4), 22, role.color, UI.SLANT, W() - h - 50)
 			UI.label(b, role.text, Vector2(h, 34), 14, UI.CREAM, UI.BODY, W() - h - 50)
 			var kit := []
 			for s in state.kit(who, r):
@@ -434,6 +458,7 @@ func roles_screen(note: String) -> void:
 
 func _pick_fox(title: String, pool: Array, auto_pick: String) -> String:
 	UI.clear(screen)
+	backdrop()
 	UI.label(screen, title, Vector2(24, 30), 34, UI.GOLD, UI.SLANT, W() - 48)
 	var h := minf(140.0, (H() - 200) / pool.size())
 	var ids := []
@@ -463,6 +488,7 @@ func fight(foes: Array, seed: int, ambush: bool, kind: String) -> bool:
 		view.arena = arena
 		view.game = self
 		view.auto = autoplay
+		view.show_menus = demo_menus
 		view.lead = state.data.lead
 		screen.add_child(view)
 		var won: bool = await view.run()
@@ -664,7 +690,7 @@ func map_screen() -> int:
 	UI.label(screen, "%s · FLOOR %d/4" % [arc.title.to_upper(), f.floor + 1], Vector2(16, 12), 24, arc.accent, UI.SLANT, W() - 32)
 	var hooks := []
 	for h in f.hooks:
-		hooks.append(("● " if f.hooks[h] else "✕ ") + D.HOOKS[h].name)
+		hooks.append(D.HOOKS[h].name + (" on" if f.hooks[h] else " CUT"))
 	UI.label(screen, "   ".join(hooks), Vector2(16, 48), 15, UI.CYAN, UI.BODY, W() - 32)
 	var cy := 74.0
 	for k in 4:
@@ -699,7 +725,7 @@ func map_screen() -> int:
 	var ids := ["menu"]
 	for n in map.nodes:
 		var p: Vector2 = pos[n.id]
-		var icon: String = {"start": "◆", "battle": "⚔", "hook": "⚓", "rest": "☕", "cache": "✚", "event": "✎", "stairs": "▼", "mid": "☠", "boss": "♛"}[n.kind]
+		var icon: String = {"start": "o", "battle": "VS", "hook": "H", "rest": "Zz", "cache": "$", "event": "?", "stairs": "v", "mid": "!!", "boss": "!!!"}[n.kind]
 		var col: Color = {"battle": UI.CREAM, "hook": UI.CYAN, "rest": UI.GREEN, "cache": UI.GOLD, "event": Color("#c58cff"), "stairs": UI.DIM, "mid": UI.RED, "boss": UI.RED, "start": UI.DIM}[n.kind]
 		var can: bool = n.id in nexts
 		var here: bool = n.id == f.at
@@ -828,6 +854,7 @@ func _day_menu() -> String:
 		arena.pose(D.FOXES[k], ["type", "shrug", "scan", "think", "steeple"][(k + state.data.day + state.data.slot) % 5])
 	arena.frame(Vector3(0, 2.0, 3.6), Vector3(0, 1.0, -2.6), 0.7, 55)
 	var day: int = state.data.day + 1
+	backdrop(0.5)
 	UI.panel(screen, Rect2(-10, 10, W() + 20, 120), Color(0.06, 0.05, 0.08, 0.9), -0.15)
 	UI.label(screen, "STUDIO DAY %d of %d · %s" % [day, D.DAYS_BETWEEN, D.SLOTS[state.data.slot].to_upper()], Vector2(20, 18), 28, UI.GOLD, UI.SLANT, W() - 40)
 	UI.label(screen, "Budget %d · %d slots left before %s%s" % [state.data.cash, state.days_left(), D.ARCS[state.data.arc + 1].title, "\nThe crew is TIRED (-20% HP next arc). Rest clears it." if state.data.tired else ""], Vector2(20, 60), 17, UI.CREAM, UI.BODY, W() - 40)
@@ -839,8 +866,8 @@ func _day_menu() -> String:
 		var a: Dictionary = D.ACTIVITY[act]
 		var ok := state.can_do(act)
 		var b := tap_button("", Rect2(16, y, W() - 32, h - 8), act, UI.GOLD if ok else UI.DIM, 20, ok)
-		UI.label(b, a.name.to_upper() + ("  (free)" if a.get("free", false) else ""), Vector2(16, 4), 22, UI.INK if ok else UI.DIM, UI.SLANT)
-		UI.label(b, a.text, Vector2(16, 34), 14, UI.INK if ok else UI.DIM, UI.BODY, W() - 70)
+		UI.label(b, a.name.to_upper() + ("  (free)" if a.get("free", false) else ""), Vector2(16, 2), 24, UI.INK if ok else UI.DIM, UI.SLANT)
+		UI.label(b, a.text, Vector2(16, 32), 17, UI.INK if ok else UI.DIM, UI.BODY, W() - 70)
 		if ok:
 			ids.append(act)
 		y += h

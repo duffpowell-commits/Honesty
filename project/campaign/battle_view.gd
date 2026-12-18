@@ -26,6 +26,7 @@ var hook_row: Label
 var menu_mode := "main"
 var pending := {}              # the action being built (skill picked, waiting for a target)
 var lead := ""
+var show_menus := false        # autoplay still draws the command menu for a moment (screenshots)
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -66,7 +67,10 @@ func run() -> bool:
 		arena.add_enemy(keys[i], core.units[i].id, spots[k], 0.0)
 	# An entrance: the camera swings in over the enemy line, then settles behind the crew.
 	arena.frame(Vector3(0, 1.5, -6.5), Vector3(0, 1.2, 0), 0.0, 60)
-	arena.frame(Vector3(0, 3.0, 6.5), Vector3(0, 1.1, -2.0), 1.1 if not auto else 0.3, 52)
+	if arena.tall():
+		arena.frame(Vector3(0, 3.8, 7.4), Vector3(0, -0.3, -2.0), 1.1 if not auto else 0.3, 64)
+	else:
+		arena.frame(Vector3(0, 3.0, 6.5), Vector3(0, 1.1, -2.0), 1.1 if not auto else 0.3, 52)
 	_draw_top()
 	_draw_cards()
 	var boss := false
@@ -83,6 +87,11 @@ func run() -> bool:
 		else:
 			var a: Dictionary
 			if auto:
+				if show_menus:
+					_show_menu("main")
+					await _wait(0.9)
+					UI.clear(menu)
+					arena.select("", false)
 				await _wait(0.15)
 				a = Auto.choose(core)
 			else:
@@ -125,15 +134,15 @@ func _draw_top() -> void:
 		for t in D.TYPES:
 			var known: bool = core.known.has(u.id) and core.known[u.id].has(t)
 			var aff: String = u.aff.get(t, "") if known else "?"
-			var tag: String = {"weak": "WK", "resist": "RS", "null": "NU", "absorb": "DR", "": "--", "?": "?"}[aff]
-			var c: Color = D.TYPE_COLORS[t] if aff in ["weak", "?"] else Color(D.TYPE_COLORS[t], 0.45)
-			var chip := UI.label(top, D.TYPE_ICONS[t] + tag, Vector2(cx, 70), 15, c, UI.MONO)
+			var tag: String = {"weak": "!", "resist": "-", "null": "x", "absorb": "<", "": "", "?": "?"}[aff]
+			var c: Color = D.TYPE_COLORS[t] if aff in ["weak", "?", ""] else Color(D.TYPE_COLORS[t], 0.4)
+			var chip := UI.label(top, D.TYPE_ICONS[t] + tag, Vector2(cx, 66), 17, c, UI.MONO)
 			if aff == "weak":
 				chip.add_theme_color_override("font_color", Color("#ff5a4a"))
 			cx += (w - 24) / 5.0
 	var hk := []
 	for h in core.hooks:
-		hk.append(("● " if core.hooks[h] else "✕ ") + D.HOOKS[h].name.trim_suffix(" Hook"))
+		hk.append(D.HOOKS[h].name.trim_suffix(" Hook") + (" on" if core.hooks[h] else " CUT"))
 	var harness: String = "Harness: " + (core.units[core.bench].name if core.bench >= 0 else "nobody")
 	hook_row = UI.label(top, harness + "   " + "   ".join(hk), Vector2(14, 104), 16, UI.CYAN, UI.BODY, W() - 28)
 	intel = UI.label(top, _intel_text(), Vector2(14, 128), 18, UI.GOLD, UI.BODY, W() - 28)
@@ -159,7 +168,7 @@ func _draw_cards() -> void:
 		UI.panel(cards, Rect2(x + 2, y, w - 4, 124), Color(0.1, 0.08, 0.12, 0.94) if not on else Color(0.32, 0.22, 0.1, 0.96), 0.0, UI.GOLD if on else Color(0, 0, 0, 0))
 		UI.portrait(cards, u.id, Rect2(x + 8, y + 6, 46, 46))
 		UI.label(cards, u.name, Vector2(x + 58, y + 4), 18, UI.CREAM, UI.SLANT, w - 60)
-		UI.label(cards, D.ROLE[u.role].short + (" ★" if u.id == lead else ""), Vector2(x + 58, y + 28), 14, D.ROLE[u.role].color, UI.MONO)
+		UI.label(cards, D.ROLE[u.role].short + (" LEAD" if u.id == lead else ""), Vector2(x + 58, y + 28), 14, D.ROLE[u.role].color, UI.MONO)
 		UI.label(cards, "HP %d" % u.hp, Vector2(x + 8, y + 56), 15, UI.CREAM, UI.MONO)
 		UI.bar(cards, Rect2(x + 8, y + 76, w - 20, 9), float(u.hp) / u.mhp, UI.GREEN if u.hp > u.mhp * 0.3 else UI.RED)
 		UI.label(cards, "SP %d" % u.sp, Vector2(x + 8, y + 86), 15, UI.CREAM, UI.MONO)
@@ -213,7 +222,7 @@ func _show_menu(mode: String) -> void:
 						var sk: Dictionary = D.SKILL[s]
 						var ok: bool = sk.sp <= u.sp
 						var c: Color = D.TYPE_COLORS.get(sk.get("type", "none"), UI.GREEN) if sk.kind == "attack" else UI.GREEN
-						var txt := "%s %s  %dSP" % [D.TYPE_ICONS.get(sk.get("type", "none"), "+"), sk.name, sk.sp]
+						var txt := "%s  %s  %dSP" % [D.TYPE_NAMES.get(sk.get("type", "none"), "Support") if sk.kind == "attack" else "Support", sk.name, sk.sp]
 						rows.append([txt, c, ok, sk.get("text", ""), func(): _pick_target({"kind": "skill", "skill": s}, sk.target)])
 				"item":
 					for it in core.items:
