@@ -11,10 +11,10 @@ extends SceneTree
 const SIZE := Vector2i(390, 844)
 const OUT := "res://cast/lod/renders/"
 const FOXES := {
-	"blitzo": ["res://cast/rigs/Blitzo-35k-KinemIQ-talking.glb", "res://cast/lod/blitzo/Blitzo-gameplay-10k.glb", "res://cast/lod/blitzo/Blitzo-distant-3k.glb"],
-	"claude": ["res://cast/rigs/Claude-35k-KinemIQ-talking.glb", "res://cast/lod/claude/Claude-gameplay-10k.glb", "res://cast/lod/claude/Claude-distant-3k.glb"],
-	"torque": ["res://cast/rigs/Torque-35k-KinemIQ-talking.glb", "res://cast/lod/torque/Torque-gameplay-10k.glb", "res://cast/lod/torque/Torque-distant-3k.glb"],
-	"vig": ["res://cast/vig_rig/vig_rig_lidfix.glb", "res://cast/lod/vig/Vig-gameplay-10k.glb", "res://cast/lod/vig/Vig-distant-3k.glb"],
+	"blitzo": ["res://cast/rigs/Blitzo-35k-KinemIQ-talking.glb", "res://cast/lod/blitzo/Blitzo-gameplay-12k.glb", "res://cast/lod/blitzo/Blitzo-distant-3k.glb"],
+	"claude": ["res://cast/rigs/Claude-35k-KinemIQ-talking.glb", "res://cast/lod/claude/Claude-gameplay-12k.glb", "res://cast/lod/claude/Claude-distant-3k.glb"],
+	"torque": ["res://cast/rigs/Torque-35k-KinemIQ-talking.glb", "res://cast/lod/torque/Torque-gameplay-12k.glb", "res://cast/lod/torque/Torque-distant-3k.glb"],
+	"vig": ["res://cast/vig_rig/vig_rig_lidfix.glb", "res://cast/lod/vig/Vig-gameplay-12k.glb", "res://cast/lod/vig/Vig-distant-3k.glb"],
 }
 const TIERS := ["cutin", "gameplay", "distant"]
 const FLEX := {"upperarm_l": Vector3(0, 0, 65), "upperarm_r": Vector3(0, 0, -65), "lowerarm_l": Vector3(0, -85, 0),

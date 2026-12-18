@@ -1,4 +1,4 @@
-# Slop Wars fox LOD tiers (Foxboard triangle standard, Amendment 1) — Batch 1
+# Slop Wars fox LOD tiers (Foxboard triangle standard, Amendment 1) — Batch 1, blending fix
 
 Not wired into the game. Nothing here changes `episode/stage.gd` or any rig the game loads; Duff judges
 the renders first.
@@ -7,20 +7,33 @@ the renders first.
 
 | Fox | Cut-in tris | Cut-in GLB | Gameplay tris | Gameplay GLB | Distant tris | Distant GLB |
 |---|---|---|---|---|---|---|
-| Blitzo | 35,000 | 13.37 MB | 9,999 | 4.54 MB | 2,950 | 1.34 MB |
-| Claude | 35,000 | 14.01 MB | 9,998 | 4.64 MB | 2,948 | 1.35 MB |
-| Torque | 34,999 | 13.80 MB | 9,999 | 4.54 MB | 2,950 | 1.34 MB |
-| Vig | 35,994 | 13.96 MB | 10,000 | 4.98 MB | 2,950 | 1.79 MB |
+| Blitzo | 35,000 | 13.37 MB | 11,999 | 4.78 MB | 3,000 | 1.38 MB |
+| Claude | 35,000 | 14.01 MB | 11,998 | 4.84 MB | 2,997 | 1.39 MB |
+| Torque | 34,999 | 13.80 MB | 11,997 | 4.70 MB | 3,000 | 1.37 MB |
+| Vig | 35,994 | 13.96 MB | 11,999 | 5.16 MB | 2,997 | 1.82 MB |
 
 - Cut-in = the existing rig, untouched (`cast/rigs/*-35k-KinemIQ-talking.glb`, `cast/vig_rig/vig_rig_lidfix.glb`).
 - **Vig's cut-in is 35,994**: 35,000 body + 738 third-eye lid (blink keys) + 256 studio-logo inset, 994 over the
   35k ceiling. Left as is because the brief says the cut-in is the existing rig as-is. Vig's lower tiers keep the
-  lid and logo whole and spend the rest on the body (gameplay 9,006 body, distant 1,956 body).
+  lid and logo whole and spend the rest on the body (gameplay 11,005 body, distant 2,003 body).
 - Every tier: same Skeleton3D as its cut-in (25 bones, same names, same order, bone rests identical to 0.0),
   max 4 influences per vertex, same talking-idle clip. Checked in `renders/counts.json`.
 
+## Blending fix (Dec 18, after Duff's review: "These need better blending")
+The fox meshes are mostly open shells (about 40k open edges on 35k triangles), so an even cut thins every
+shell and opens white cracks and slivers in the face and hair. The fix spends the budget where the eye is:
+the body mesh is split by dominant bone into head (Head + ears: face, hair, ears) and the rest, and each
+half is simplified on its own with the vertices on the split locked so they still meet.
+- Gameplay: 12k (top of the 8k-12k band, was 10k), head gets 55% (about 6.6k; an even cut gave it ~3.6k).
+- Distant: 3k (top of the 1.5k-3k band, was 2.95k), head gets 40%; 50% left the legs and boots broken up at
+  the battle framing, where this tier is used.
+- Seen in the renders: Blitzo's and Torque's ear rings are back at gameplay, the mouth and cheek cracks are
+  mostly gone, hair reads fuller; the distant faces no longer shatter into shards up close.
+- Still there: Claude's mouth has slivers at 12k (the 35k cut-in has some too), and the distant tier is
+  still for battle distance only.
+
 ## How the tiers were made (`tools/lod/build_fox_lods.sh`)
-1. `meshopt_lod.py`: the GLB is rewritten in place. Only the body primitive changes: meshoptimizer's
+1. `meshopt_lod.py --head=F`: the GLB is rewritten in place. Only the body primitive changes, in two passes (head, rest): meshoptimizer's
    attribute-aware, seam-aware collapse (UV + normal metric), so no triangle crosses a UV island and the source's
    baked maps stay valid on the source UVs. Skin weights are the source's, renormalised. Node graph, skin,
    inverse binds and animation are copied byte for byte. Textures resampled to 1024 (gameplay) / 512 (distant).
@@ -37,13 +50,14 @@ Godot 4.8, Compatibility renderer under xvfb (software GL), 390x844 portrait, Go
 - gameplay framing = stage.gd's "battle" shot (6.4 m, fov 38 widened for portrait like `_aim()`) + a 3x
   nearest-neighbour blow-up of those same pixels
 - close framing = head and shoulders, 1.5 m, vertical fov 60
-- flex = one fixed stress pose (shoulders, elbows, hip, knee, spine, neck, ear, tail) on every tier
+- flex = one fixed stress pose (shoulders, elbows, hip, knee, spine, neck, ear, tail) on every tier. It puts the
+  arms behind the back; Duff asked for freer arms (Dec 18) and gave the pose and skeleton work to GPT.
 Contact sheets: `renders/<fox>_lod_sheet.png`.
 
 ## What breaks (honest read of the renders)
-- Gameplay LOD (~10k): no fox breaks. Losses seen at close framing: thinner ear rings and hair strand tips,
+- Gameplay LOD (~12k): no fox breaks. Losses seen at close framing: thinner ear rings and hair strand tips,
   slight faceting on the snout. Flex pose deforms like the cut-in on all four.
-- Distant LOD (~2.95k): reads fine at the battle framing. At close framing all four show torn hair spikes,
-  open slivers in the face and boots. It must never be shown in a talk or close shot.
+- Distant LOD (~3k): reads fine at the battle framing. At close framing the faces now hold together, but
+  hair tips, jackets and boots still tear. It must never be shown in a talk or close shot.
 - Not checked: a phone GPU, frame time, Godot's import of these at the game's own import settings in an export,
   any game code switching between tiers.

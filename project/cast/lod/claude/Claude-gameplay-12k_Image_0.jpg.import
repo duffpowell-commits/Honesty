@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bhkte536i7x0i"
-path="res://.godot/imported/Vig-gameplay-10k_Image_0.jpg-480348150854c1839cc66226aabd5fda.ctex"
+uid="uid://tnt8doqrq3ns"
+path="res://.godot/imported/Claude-gameplay-12k_Image_0.jpg-93b877081ef9340f72951ab493dbd53a.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "2c5eb6f3b5ab822d61b9b6930f2e4b2f"
+"md5": "d1b3a8130bb08c3cd7b145139f8bf4f5"
 }
 
 [deps]
 
-source_file="res://cast/lod/vig/Vig-gameplay-10k_Image_0.jpg"
-dest_files=["res://.godot/imported/Vig-gameplay-10k_Image_0.jpg-480348150854c1839cc66226aabd5fda.ctex"]
+source_file="res://cast/lod/claude/Claude-gameplay-12k_Image_0.jpg"
+dest_files=["res://.godot/imported/Claude-gameplay-12k_Image_0.jpg-93b877081ef9340f72951ab493dbd53a.ctex"]
 
 [params]
 

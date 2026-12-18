@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://byhbxgisol257"
-path="res://.godot/imported/Torque-gameplay-10k.glb-f1c059786551c1ffbd2cf62cd0743695.scn"
+uid="uid://cc8ug38sm1npx"
+path="res://.godot/imported/Claude-gameplay-12k.glb-b512cddce0941453024b700005afbdf6.scn"
 
 [deps]
 
-source_file="res://cast/lod/torque/Torque-gameplay-10k.glb"
-dest_files=["res://.godot/imported/Torque-gameplay-10k.glb-f1c059786551c1ffbd2cf62cd0743695.scn"]
+source_file="res://cast/lod/claude/Claude-gameplay-12k.glb"
+dest_files=["res://.godot/imported/Claude-gameplay-12k.glb-b512cddce0941453024b700005afbdf6.scn"]
 
 [params]
 

@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://bd3uf2pomkcl"
-path="res://.godot/imported/Vig-gameplay-10k.glb-3d23ae8ddec67fef9cb1aeb7ca35a870.scn"
+uid="uid://d23qm6ky6yk61"
+path="res://.godot/imported/Blitzo-gameplay-12k.glb-22061dcd940a3758bcd9087b9d9af47c.scn"
 
 [deps]
 
-source_file="res://cast/lod/vig/Vig-gameplay-10k.glb"
-dest_files=["res://.godot/imported/Vig-gameplay-10k.glb-3d23ae8ddec67fef9cb1aeb7ca35a870.scn"]
+source_file="res://cast/lod/blitzo/Blitzo-gameplay-12k.glb"
+dest_files=["res://.godot/imported/Blitzo-gameplay-12k.glb-22061dcd940a3758bcd9087b9d9af47c.scn"]
 
 [params]
 

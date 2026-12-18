@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://r5e3jshsmc1q"
-path="res://.godot/imported/Vig-gameplay-10k_Image_1.png-ecbcabaf828765ac3b1976de8c876b24.ctex"
+uid="uid://batij2de1rbxm"
+path="res://.godot/imported/Torque-gameplay-12k_Image_1.png-aa6dd4a697d998124bed9011f276484b.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "58251f006b09fb678dc0f62a2b3a1634"
+"md5": "331602145c36ebd746e20dc0e77f2c5d"
 }
 
 [deps]
 
-source_file="res://cast/lod/vig/Vig-gameplay-10k_Image_1.png"
-dest_files=["res://.godot/imported/Vig-gameplay-10k_Image_1.png-ecbcabaf828765ac3b1976de8c876b24.ctex"]
+source_file="res://cast/lod/torque/Torque-gameplay-12k_Image_1.png"
+dest_files=["res://.godot/imported/Torque-gameplay-12k_Image_1.png-aa6dd4a697d998124bed9011f276484b.ctex"]
 
 [params]
 

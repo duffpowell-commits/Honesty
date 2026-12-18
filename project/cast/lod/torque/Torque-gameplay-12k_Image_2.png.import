@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://da2x3druicsdp"
-path="res://.godot/imported/Blitzo-gameplay-10k_Image_0.jpg-05befe4c5dc39df7492aa7df563c3c08.ctex"
+uid="uid://cwtsy4aatvc3i"
+path="res://.godot/imported/Torque-gameplay-12k_Image_2.png-890bb3929fe164f0e18c184c04442237.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "856e2e0da37b4703b50e5ebdbf6773e5"
+"md5": "d1e5926339e098cb9b5bc33fa7722d9a"
 }
 
 [deps]
 
-source_file="res://cast/lod/blitzo/Blitzo-gameplay-10k_Image_0.jpg"
-dest_files=["res://.godot/imported/Blitzo-gameplay-10k_Image_0.jpg-05befe4c5dc39df7492aa7df563c3c08.ctex"]
+source_file="res://cast/lod/torque/Torque-gameplay-12k_Image_2.png"
+dest_files=["res://.godot/imported/Torque-gameplay-12k_Image_2.png-890bb3929fe164f0e18c184c04442237.ctex"]
 
 [params]
 

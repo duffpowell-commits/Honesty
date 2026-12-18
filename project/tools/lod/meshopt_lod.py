@@ -1,12 +1,17 @@
 """LOD tier of a Slop Wars fox GLB by in-place simplification (meshoptimizer), Foxboard triangle standard.
 
-usage: meshopt_lod.py SOURCE.glb OUT.glb TARGET_TOTAL_TRIS TEX_SIZE
+usage: meshopt_lod.py SOURCE.glb OUT.glb TARGET_TOTAL_TRIS TEX_SIZE [--head=FRACTION] [--prune]
 
 - The GLB's node graph, skin, inverse binds, animations and materials are copied unchanged, so the
   skeleton is the source skeleton byte for byte.
 - Only the body mesh (largest primitive) is simplified: seam-aware collapse with a UV + normal
   attribute metric, so no triangle crosses a UV island and the source's baked maps (colour, ORM,
   normal) stay valid on the source UVs. Unused vertices are dropped.
+- --head=F (batch 2, Duff's "better blending" note, Dec 18): the body mesh is split by dominant bone into
+  head (Head + ears: face, hair, ears) and the rest; the head gets F of the budget and the rest gets the
+  remainder, in two passes with the vertices on the split locked so the two halves still meet. The foxes'
+  meshes are mostly open shells, so an even cut thins every shell and opens cracks in the face; giving the
+  head about half the budget keeps the face, ear rings and hair close to the cut-in.
 - Skin weights are the source's (<= 4 influences); they are renormalised.
 - Every embedded texture is resampled to TEX_SIZE (Lanczos), keeping its format.
 """
@@ -17,6 +22,7 @@ from PIL import Image
 
 src, out, target_total, tex = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4])
 prune = '--prune' in sys.argv
+head_frac = next((float(a.split('=')[1]) for a in sys.argv if a.startswith('--head=')), 0.0)
 
 b = open(src, 'rb').read()
 jl = struct.unpack('<I', b[12:16])[0]
@@ -47,7 +53,7 @@ uv = attrs['TEXCOORD_0'].astype(np.float32)
 va = np.ascontiguousarray(np.hstack([uv, nrm]), np.float32)
 w = np.array([1.0, 1.0, 0.35, 0.35, 0.35], np.float32)
 
-def run(tcount, err, opts):
+def run(tcount, err, opts, idx=idx, lock=None):
     dst = np.zeros(idx.size, np.uint32)
     e = np.zeros(1, np.float32)
     import ctypes as C
@@ -56,18 +62,38 @@ def run(tcount, err, opts):
     P = lambda a, t: a.ctypes.data_as(C.POINTER(t))
     n = lib.meshopt_simplifyWithAttributes(P(dst, C.c_uint), P(idx, C.c_uint), C.c_size_t(idx.size), P(pos, C.c_float),
         C.c_size_t(len(pos)), C.c_size_t(12), P(va, C.c_float), C.c_size_t(va.shape[1] * 4), P(w, C.c_float),
-        C.c_size_t(len(w)), C.POINTER(C.c_ubyte)(), C.c_size_t(tcount * 3), C.c_float(err), C.c_uint(opts), C.byref(ef))
+        C.c_size_t(len(w)), (lock.ctypes.data_as(C.POINTER(C.c_ubyte)) if lock is not None else C.POINTER(C.c_ubyte)()), C.c_size_t(tcount * 3), C.c_float(err), C.c_uint(opts), C.byref(ef))
     e[0] = ef.value
     return dst[:n], float(e[0])
 
 opts = mo.SIMPLIFY_PRUNE if prune else 0
-new, err = run(target, 1.0, opts)
-# meshopt stops short of a target when seams block it; ask a little lower until the count lands
-t = target
-for _ in range(12):
-    if new.size // 3 <= target * 1.02: break
-    t = int(t * 0.9)
-    new, err = run(t, 1.0, opts)
+def hit(target, sub, lock):
+    t = target
+    got, err = run(t, 1.0, opts, sub, lock)
+    for _ in range(14):
+        if got.size // 3 <= target * 1.02: break
+        t = int(t * 0.9)
+        got, err = run(t, 1.0, opts, sub, lock)
+    return got, err
+if head_frac > 0:
+    # spend more of the budget on the head (face, ears, hair): two passes, the seam between them locked
+    sk = J['skins'][0]; names = [J['nodes'][j]['name'] for j in sk['joints']]
+    jo = attrs['JOINTS_0']; wv = attrs['WEIGHTS_0'].astype(np.float32)
+    dom = jo[np.arange(len(jo)), wv.argmax(1)]
+    hv = np.isin(dom, [i for i, n in enumerate(names) if n == 'Head' or n.startswith('ear')])
+    tri = idx.reshape(-1, 3); th = hv[tri].all(1)
+    q = np.round(pos / 1e-5).astype(np.int64)
+    _, wid = np.unique(q, axis=0, return_inverse=True); wid = wid.ravel()
+    inh = np.zeros(wid.max() + 1, bool); inb = np.zeros(wid.max() + 1, bool)
+    inh[wid[tri[th].ravel()]] = True; inb[wid[tri[~th].ravel()]] = True
+    lock = (inh & inb)[wid].astype(np.uint8)
+    ih = np.ascontiguousarray(tri[th].ravel(), np.uint32); ib = np.ascontiguousarray(tri[~th].ravel(), np.uint32)
+    tgt_h = int(target * head_frac); tgt_b = target - tgt_h
+    nh, eh = hit(tgt_h, ih, lock); nb_, eb = hit(tgt_b, ib, lock)
+    new = np.concatenate([nh, nb_]); err = max(eh, eb)
+    print(f'head {ih.size//3} -> {nh.size//3} (target {tgt_h}, err {eh:.4f}); body {ib.size//3} -> {nb_.size//3} (target {tgt_b}, err {eb:.4f}); locked {int(lock.sum())} verts')
+else:
+    new, err = hit(target, idx, None)
 print(f'body {idx.size // 3} -> {new.size // 3} tris (target {target}), rel error {err:.4f}')
 
 new = new.reshape(-1, 3).ravel()

@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cwtuo73h1ds0s"
-path="res://.godot/imported/Blitzo-gameplay-10k_Image_2.png-53d6c85eefe6fae9cfe54d72f66e21d7.ctex"
+uid="uid://ctcyscvca6jqx"
+path="res://.godot/imported/Vig-gameplay-12k_Image_1.png-fb7514a78145224b26171e3d3b5fe09d.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "4a605728e80d5f67776d628d97181fd8"
+"md5": "b5e6d736460fc999197de27d5e77def9"
 }
 
 [deps]
 
-source_file="res://cast/lod/blitzo/Blitzo-gameplay-10k_Image_2.png"
-dest_files=["res://.godot/imported/Blitzo-gameplay-10k_Image_2.png-53d6c85eefe6fae9cfe54d72f66e21d7.ctex"]
+source_file="res://cast/lod/vig/Vig-gameplay-12k_Image_1.png"
+dest_files=["res://.godot/imported/Vig-gameplay-12k_Image_1.png-fb7514a78145224b26171e3d3b5fe09d.ctex"]
 
 [params]
 
