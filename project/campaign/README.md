@@ -41,6 +41,7 @@ replaces placeholders file by file; nothing in the rules depends on a model.
 godot --headless --path project --script res://tests/campaign_rules_tests.gd    # CAMPAIGN RULES PASS
 godot --headless --path project --script res://tests/campaign_sim.gd           # CAMPAIGN SIM PASS
 godot --headless --path project --script res://tests/campaign_autoplay.gd -- vig 10   # CAMPAIGN AUTOPLAY PASS (vig)
+godot --headless --path project --script res://tests/campaign_dialogue_fit.gd     # CAMPAIGN DIALOGUE FIT PASS
 xvfb-run -a godot --path project --rendering-driver opengl3 --resolution 390x844 \
   --script res://tests/campaign_shots.gd -- /tmp/shots 60 1.0 1.0 1.2 [field|days]  # screenshots, not a test
 ```
@@ -56,6 +57,11 @@ xvfb-run -a godot --path project --rendering-driver opengl3 --resolution 390x844
 - Length: the autoplayer gets through 88 fights in about 55 minutes of game time at 1x. A person reading,
   choosing and exploring will take longer, but the 15 to 20 hour target needs the deepening pass (more
   floors and fights, more events and bond scenes). Nobody has timed a human play.
+- Faces (Duff, Dec 18, "Both"): expression portraits now, 3D face rigging in the deepening pass. A
+  line's mood picks `portraits/<id>_<mood>.png` (angry, worried, smug, happy) and falls back to the
+  neutral painting, so the sixteen paintings can land one file at a time. The approved rigs have no face
+  bones or blend shapes (Vig: third-eye blink only), so 3D faces need rigging work on all four rigs;
+  that overlaps the fox LOD/skeleton lane (PR #20) and waits for it.
 - Art: greybox villains and enemies, Draper on a stand-in rig, no walk clips (moves are tweened), no
   voice. Battle and boss music are synthesized placeholders.
 - Writing: draft by Claude, for Torque or Blitzo to review.

@@ -59,9 +59,16 @@ static func label(parent: Node, text: String, at: Vector2, size: int, color := C
 	l.horizontal_alignment = align
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if width > 0:
-		l.size.x = width
+		# Wrap first, then size: a Label that doesn't wrap yet won't shrink below its one-line
+		# width, so setting the size first left long lines running off the screen (Duff, Dec 18).
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.size.x = width
 	parent.add_child(l)
+	if width > 0:
+		# Once more in the tree: a deferred minimum-size update from before the wrap was switched
+		# on can still widen it to the one-line width.
+		l.size = Vector2(width, 0)
+		l.set_deferred("size", Vector2(width, 0))
 	return l
 
 static func button(parent: Node, text: String, rect: Rect2, color := GOLD, size := 26, skew := -0.18, enabled := true) -> Button:
@@ -123,8 +130,20 @@ static func color_of(id: String) -> Color:
 		return D.GREY[D.ENEMY[id].model.trim_prefix("grey:")][1]
 	return {"duff": Color("#8fb0ff")}.get(id, GOLD)
 
+## Expression portraits (Duff, Dec 18: "Both" = painted faces now, 3D face rigging later): a fox's
+## painting for a mood lives at portraits/<id>_<mood>.png. A mood with no painting yet falls back to
+## the fox's neutral one, so faces can be added one file at a time with no code change.
+const MOODS := ["angry", "worried", "smug", "happy"]
+
+static func portrait_texture(id: String, mood := "") -> Texture2D:
+	if mood in MOODS:
+		var path := "res://portraits/%s_%s.png" % [id, mood]
+		if ResourceLoader.exists(path):
+			return load(path)
+	return PORTRAITS.get(id)
+
 ## A square portrait: the delivered painting for the four rigged foxes, a placeholder card for the rest.
-static func portrait(parent: Node, id: String, rect: Rect2) -> Control:
+static func portrait(parent: Node, id: String, rect: Rect2, mood := "") -> Control:
 	var holder := Control.new()
 	holder.position = rect.position
 	holder.size = rect.size
@@ -138,10 +157,12 @@ static func portrait(parent: Node, id: String, rect: Rect2) -> Control:
 	holder.add_child(back)
 	if PORTRAITS.has(id):
 		var t := TextureRect.new()
-		t.texture = PORTRAITS[id]
-		t.size = rect.size
+		t.texture = portrait_texture(id, mood)
+		# Expand mode first, then size: with the default mode the rect can't shrink below the
+		# 627 px painting, so the 110 px frame showed only its top-left corner, an ear (Duff, Dec 18).
 		t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		t.size = rect.size
 		t.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		holder.add_child(t)
 	else:
@@ -163,6 +184,23 @@ static func portrait(parent: Node, id: String, rect: Rect2) -> Control:
 			visor.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			holder.add_child(visor)
 	return holder
+
+## The dialogue box, laid out so the words and SKIP never share space (Codex review of PR #22:
+## SKIP covered the third wrapped line). The box grows to fit the wrapped text, and SKIP sits in its
+## own footer row under it. Rects are in screen space for a w x h screen.
+const SAY_SIZE := 26
+const SAY_TOP := 54.0      # text starts under the portrait, which hangs 64 px above the box
+const SKIP_SIZE := Vector2(136, 64)
+static func say_layout(words: String, w: float, h: float) -> Dictionary:
+	var text_w := w - 60.0
+	var text_h := BODY.get_multiline_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, text_w, SAY_SIZE).y + 8.0
+	var box_h := maxf(210.0, SAY_TOP + text_h + 12.0 + SKIP_SIZE.y + 12.0)
+	var box := Rect2(10, h - box_h - 14, w - 20, box_h)
+	return {
+		"box": box,
+		"text": Rect2(box.position + Vector2(20, SAY_TOP), Vector2(text_w, text_h)),
+		"skip": Rect2(Vector2(w - 24 - SKIP_SIZE.x, box.end.y - 12 - SKIP_SIZE.y), SKIP_SIZE),
+	}
 
 static func slide_in(node: Control, from: Vector2, time := 0.28, delay := 0.0) -> Tween:
 	var to := node.position

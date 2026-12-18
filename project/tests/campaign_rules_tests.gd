@@ -155,5 +155,13 @@ func _init() -> void:
 		var r := State.fresh(lead)
 		check(r.roles.harness != lead, "%s leads from the front line" % lead)
 
+	# Expression portraits fall back to the neutral painting until a mood's file exists.
+	var UI = load("res://campaign/ui.gd")
+	for id in UI.PORTRAITS:
+		for mood in ["", "calm"] + UI.MOODS:
+			var tex: Texture2D = UI.portrait_texture(id, mood)
+			var own := "res://portraits/%s_%s.png" % [id, mood]
+			var want: Texture2D = load(own) if mood in UI.MOODS and ResourceLoader.exists(own) else UI.PORTRAITS[id]
+			check(tex == want, "portrait %s %s shows %s" % [id, mood if mood != "" else "neutral", "its own painting" if want != UI.PORTRAITS[id] else "the neutral painting"])
 	print("CAMPAIGN RULES PASS" if fails == 0 else "CAMPAIGN RULES FAIL (%d)" % fails)
 	quit(0 if fails == 0 else 1)

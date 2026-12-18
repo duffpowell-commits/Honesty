@@ -114,7 +114,7 @@ func wait_for(ids: Array, auto_pick := "") -> String:
 			return id
 	return ""
 
-func backdrop(alpha := 0.82) -> void:
+func backdrop(alpha := 0.93) -> void:
 	var dim := ColorRect.new()
 	dim.color = Color(0.05, 0.04, 0.07, alpha)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -275,9 +275,14 @@ func lead_screen() -> String:
 		var b := tap_button("", Rect2(16, y, W() - 32, h - 10), id, Color(f.color, 0.85), 20, true)
 		UI.portrait(b, id, Rect2(10, 8, h - 26, h - 26))
 		UI.label(b, f.name + " · " + f.title, Vector2(h, 6), 26, UI.INK, UI.SLANT, W() - h - 60)
-		UI.label(b, "Strong: %s · Weak to: %s" % [D.TYPE_NAMES[f.native], D.TYPE_NAMES[f.weak]], Vector2(h, 40), 16, UI.INK, UI.MONO, W() - h - 60)
-		UI.label(b, f.blurb, Vector2(h, 62), 15, UI.INK, UI.BODY, W() - h - 60)
-		b.get_child(1).add_theme_color_override("font_outline_color", Color(0, 0, 0, 0))
+		# Strong and weak on their own lines: on one line the mono text wrapped under the blurb
+		# and the two overlapped on a phone (Duff, Dec 18).
+		UI.label(b, "Strong: %s\nWeak to: %s" % [D.TYPE_NAMES[f.native], D.TYPE_NAMES[f.weak]], Vector2(h, 40), 16, UI.INK, UI.MONO, W() - h - 60)
+		UI.label(b, f.blurb, Vector2(h, 86), 15, UI.INK, UI.BODY, W() - h - 60)
+		# Dark text on a light card: no dark outline on any of it, or the small lines smear (Duff, Dec 18).
+		for c in b.get_children():
+			if c is Label:
+				c.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0))
 		UI.slide_in(b, Vector2(W(), 0), 0.25, k * 0.05)
 	var id := await wait_for(D.FOXES, auto_lead)
 	return id
@@ -372,6 +377,32 @@ func _stage_cast(cast, foes) -> void:
 		for k in foes.size():
 			arena.add_enemy("s%d" % k, foes[k], Vector3(2.2 + k * 1.4, 0, -0.4 - k * 0.6), -1.0)
 
+## A gesture that fits the line instead of one picked by its length: a question shrugs or thinks,
+## a shout points, a plain line keeps the hands mostly down (the arms-out "present" read as stiff).
+func _gesture_for(words: String) -> String:
+	var w := words.strip_edges()
+	if w.ends_with("?"):
+		return ["shrug", "think"][w.length() % 2]
+	if w.ends_with("!"):
+		return ["point", "hero"][w.length() % 2]
+	if w.begins_with("\"") or "letter" in w.to_lower():
+		return "hold_out"
+	return ["", "think", "", "point", "cross"][w.length() % 5]
+
+## A mood for the line, so ears, head and (on rigs that have them) brows react. The approved fox
+## rigs have no face bones, so on them this moves the ears and head only.
+func _mood_for(words: String) -> String:
+	var w := words.to_lower()
+	if w.ends_with("?") or "panic" in w or "worse" in w or "blind" in w:
+		return "worried"
+	if w.ends_with("!") or "we go" in w or "get them" in w:
+		return "angry"
+	if "record" in w or "criminal" in w or "nobody" in w:
+		return "smug"
+	if "thank" in w or "nice" in w or "good" in w:
+		return "happy"
+	return "calm"   # not in Acting.MOODS: clears the last line's mood instead of keeping it
+
 func _say(who: String, words: String) -> void:
 	UI.clear(screen)
 	var key := ""
@@ -385,29 +416,31 @@ func _say(who: String, words: String) -> void:
 		if arena.actors[key].kind == "fox":
 			arena.shot_face(key, 0.45)
 			arena.talk(key, clampf(words.length() * 0.05, 0.8, 3.5))
-			arena.pose(key, ["point", "present", "shrug", "think", ""][words.length() % 5])
+			arena.pose(key, _gesture_for(words), _mood_for(words))
 		else:
 			arena.shot_enemy(key, 0.45)
 			arena.hop(key)
-	var box_h := 210.0
-	var p := UI.panel(screen, Rect2(10, H() - box_h - 14, W() - 20, box_h), Color(0.06, 0.05, 0.08, 0.94), 0.0, UI.color_of(who) if who != "" else UI.DIM)
-	var tx := 20.0
+	var lay: Dictionary = UI.say_layout(words, W(), H())
+	var box: Rect2 = lay.box
+	var p := UI.panel(screen, box, Color(0.06, 0.05, 0.08, 0.94), 0.0, UI.color_of(who) if who != "" else UI.DIM)
 	if who != "" and who != "crew":
-		UI.portrait(p, who, Rect2(14, -64, 110, 110))
+		UI.portrait(p, who, Rect2(14, -64, 110, 110), _mood_for(words))
 		UI.label(p, UI.name_of(who), Vector2(136, -44), 30, UI.color_of(who), UI.SLANT)
 	elif who == "crew":
 		UI.label(p, "Everyone", Vector2(20, -44), 30, UI.GOLD, UI.SLANT)
-	var l := UI.label(p, words, Vector2(tx, 54), 26, UI.CREAM if who != "" else UI.GOLD, UI.BODY, W() - 60)
+	var text: Rect2 = lay.text
+	var l := UI.label(p, words, text.position - box.position, UI.SAY_SIZE, UI.CREAM if who != "" else UI.GOLD, UI.BODY, text.size.x)
 	l.visible_ratio = 0.0
 	var t := l.create_tween()
 	t.tween_property(l, "visible_ratio", 1.0, minf(1.4, words.length() * 0.018))
-	var next := tap_button("", Rect2(0, 0, W(), H() - 90), "next", Color(0, 0, 0, 0.0), 10)
+	var skip_rect: Rect2 = lay.skip
+	var next := tap_button("", Rect2(0, 0, W(), skip_rect.position.y - 4), "next", Color(0, 0, 0, 0.0), 10)
 	next.add_theme_stylebox_override("pressed", StyleBoxEmpty.new())
 	next.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
 	next.add_theme_stylebox_override("hover", StyleBoxEmpty.new())
 	next.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	next.z_index = -1
-	tap_button("SKIP", Rect2(W() - 150, H() - 84, 136, 64), "skip", UI.DIM, 22)
+	tap_button("SKIP", skip_rect, "skip", UI.DIM, 22)
 	UI.slide_in(p, Vector2(0, 40), 0.18)
 	if autoplay:
 		await get_tree().create_timer(maxf(0.05, linger * Engine.time_scale)).timeout
@@ -437,12 +470,13 @@ func roles_screen(note: String) -> void:
 			var y := 150 + k * h
 			var b := tap_button("", Rect2(16, y, W() - 32, h - 10), "role:" + r, Color(role.color, 0.25), 18)
 			UI.portrait(b, who, Rect2(10, 8, h - 28, h - 28))
-			UI.label(b, role.name.to_upper() + "  ·  " + D.FOX[who].name + (" (lead)" if who == state.data.lead else "") + "  Lv %d" % state.data.foxes[who].lv, Vector2(h, 4), 22, role.color, UI.SLANT, W() - h - 50)
+			UI.label(b, role.name.to_upper() + " · " + D.FOX[who].name + " Lv %d" % state.data.foxes[who].lv, Vector2(h, 4), 19, role.color, UI.SLANT, W() - h - 50)
 			UI.label(b, role.text, Vector2(h, 34), 14, UI.CREAM, UI.BODY, W() - h - 50)
 			var kit := []
 			for s in state.kit(who, r):
 				kit.append(D.SKILL[s].name)
-			UI.label(b, ", ".join(kit), Vector2(h, h - 40), 13, UI.DIM, UI.BODY, W() - h - 50)
+			# "Lead" sits with the skills: in the header it pushed "Lv" onto a second line (Duff, Dec 18).
+			UI.label(b, ("LEAD · " if who == state.data.lead else "") + ", ".join(kit), Vector2(h, h - 40), 13, UI.GOLD if who == state.data.lead else UI.DIM, UI.BODY, W() - h - 50)
 			ids.append("role:" + r)
 		tap_button("DONE", Rect2(60, H() - 100, W() - 120, 70), "done", UI.GOLD, 30)
 		var id := await wait_for(ids, "done")
