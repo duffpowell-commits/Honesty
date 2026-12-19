@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Every screen-shape check the campaign and title have, upright and sideways (Duff, Dec 19: wide
 # everywhere, the APK turns too). Run from project/. Needs godot 4.8 on PATH and xvfb-run.
-#   - tests/title_layout.gd   at 390x844, 844x390, 1920x1080: key art whole sideways, buttons beside it
+#   - tests/title_layout.gd   at 390x844, 844x390, 1920x1080, 2340x1000: the painting full-bleed, foxes and lettering whole, buttons below them
 #   - tests/campaign_layout.gd at 390x844 and 844x390 from the title, 844x390 turning the phone on
 #     every screen, 844x390 through the studio days, 1920x1080 on the field
 #   - tests/campaign_shots.gd  at 390x844 and 844x390 (screenshots, not a test) when WIDE_SHOTS is set
@@ -22,7 +22,7 @@ win() {  # size, log, script, args...
 	timeout "$((secs + 240))" xvfb-run -a godot --path . --rendering-driver opengl3 --resolution "$size" \
 		--script "res://tests/$script" -- "$@" > "$log" 2>&1
 }
-for size in 390x844 844x390 1920x1080; do
+for size in 390x844 844x390 1920x1080 2340x1000; do
 	win "$size" "$out/title-$size.log" title_layout.gd "$out/title-$size.png"
 	judge "title $size" "$out/title-$size.log" "^TITLE LAYOUT PASS"
 done
