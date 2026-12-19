@@ -69,6 +69,28 @@ jobs:
             rules.log
             dialogue_fit.log
 
+  # Wide everywhere (Duff, Dec 19): the title and the campaign's screens at real window sizes, held
+  # upright and sideways, turning the phone mid-screen; plus screenshots at 390x844 and 844x390.
+  screens:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - *engine
+      - name: Screen shapes, upright and sideways (tools/wide_checks.sh)
+        run: |
+          command -v xvfb-run || (sudo apt-get update -qq && sudo apt-get install -y -qq xvfb)
+          mkdir -p wide/logs wide/shots
+          cd project && WIDE_LOGS="$GITHUB_WORKSPACE/wide/logs" WIDE_SHOTS="$GITHUB_WORKSPACE/wide/shots" bash tools/wide_checks.sh 2>&1 | tee ../wide/wide_checks.log
+          grep -q '^WIDE CHECKS PASS' ../wide/wide_checks.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: wide-screens
+          path: wide/
+
   android:
     needs: checks
     runs-on: ubuntu-latest

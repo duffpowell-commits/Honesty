@@ -47,6 +47,9 @@ var history: Array[String] = []
 var prefs := {"reduce": false, "large": false, "sound": true}
 var progress := {"chapter": "", "done": [], "mistakes": 0, "turns": 0}
 var logo: Texture2D
+var wide_art: Array = []     # the sideways title's paintings: [[texture, keep (Rect2, fractions), table top (fraction)], ...]
+var title_wide := false      # the sideways title is showing (it has its own Settings button instead of Menu)
+var title_faded := false     # the sideways title has had its entrance fade
 var armed := false           # Restart incident has been tapped once
 var quiet := false           # no meters or objective (the finisher, the ending)
 var hold_until := 0          # the bar has just changed under the finger: its taps are ignored until then (msec)
@@ -249,9 +252,11 @@ func redraw() -> void:
 		_wide(s)
 	else:
 		_tall(s)
+	title_wide = false
 	if not card.is_empty():
 		_card(s)
-	_corner(s, 8.0 * k)
+	if not (title_wide and not phone):
+		_corner(s, 8.0 * k)
 	if phone:
 		_phone(s)
 
@@ -510,6 +515,10 @@ func _advance() -> void:
 		advanced.emit()
 
 func _card(s: Vector2) -> void:
+	title_wide = wide and card.get("title_art", false) and not wide_art.is_empty()
+	if title_wide:
+		_wide_title(s)
+		return
 	var shade := _panel(Rect2(Vector2.ZERO, s), Color(INK, 0.62), INK, 0)
 	shade.mouse_filter = Control.MOUSE_FILTER_STOP
 	var w := minf(s.x - 24 * k, 470 * k)
@@ -553,6 +562,149 @@ func _card(s: Vector2) -> void:
 		var b: Array = buttons[i]
 		_button(Rect2(r.position.x + 16 * k + i * (bw + 8 * k), r.end.y - 62 * k, bw, 48 * k), b[1], "", 4, true,
 			_choose.bind(b[0]), "card:" + b[0])
+
+## The sideways title (Duff approved GPT's widescreen title art, Dec 19): the painting is the whole
+## backdrop, full-bleed and standing still, with the menu over the calm table along the bottom
+## (Drive: Slop-Wars-Option4-Landscape-Title-Treatment-844x390.png). There are two paintings of the same
+## scene, 16:9 and ultrawide; the one nearer the screen's shape is used. It covers the screen, but the
+## lettering and the five foxes (each painting's `keep` box) are never cut: if covering would cut them
+## the painting is moved, and if moving can't save them it is shrunk until they fit (espresso shows at
+## the edges). Upright, the title is the card it always was.
+const ESPRESSO := Color("#1c130e")
+func _wide_title(s: Vector2) -> void:
+	var back := _panel(Rect2(Vector2.ZERO, s), ESPRESSO, ESPRESSO, 0)
+	back.mouse_filter = Control.MOUSE_FILTER_STOP
+	# Room the buttons need under the foxes (the row and its bottom margin). The episode line may sit
+	# over the foxes' feet, as it does in the approved mockup.
+	var menu_h := 48.0 * k + 6.0 * k
+	var pick := pick_backdrop(wide_art, s, menu_h)
+	var tex: Texture2D = pick[0]
+	var keep: Rect2 = pick[1]
+	var r: Rect2 = pick[2]
+	var holder := Control.new()
+	holder.size = s
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(holder)
+	var pic := TextureRect.new()
+	pic.texture = tex
+	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pic.stretch_mode = TextureRect.STRETCH_SCALE
+	pic.position = r.position
+	pic.size = r.size
+	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pic.set_meta("title_backdrop", true)
+	pic.set_meta("keep", Rect2(r.position + keep.position * r.size, keep.size * r.size))
+	pic.set_meta("keep_frac", keep)     # the test measures the box from where the picture really is
+	holder.add_child(pic)
+	# The menu along the bottom, over the table: the episode line, then the buttons in one row.
+	var buttons: Array = card.get("buttons", []).duplicate()
+	buttons.append(["settings", "Settings"])
+	var pad := 6.0 * k
+	var bh := 48.0 * k
+	var gap := 10.0 * k
+	var bw := minf(180.0 * k, (s.x * 0.92 - (buttons.size() - 1) * gap) / buttons.size())
+	var row_w := buttons.size() * bw + (buttons.size() - 1) * gap
+	var y := s.y - pad - bh
+	var sub: String = card.get("sub", "")
+	if sub != "":
+		var sub_h := _px(13) * 1.35
+		var l := _text(sub, Rect2(0, y - sub_h - 2.0 * k, s.x, sub_h), 13, CREAM, Kit.TITLE_FONT, HORIZONTAL_ALIGNMENT_CENTER)
+		l.add_theme_color_override("font_outline_color", Color(ESPRESSO, 0.85))
+		l.add_theme_constant_override("outline_size", maxi(4, int(3 * k)))
+	var x := (s.x - row_w) / 2.0
+	var first := true
+	for b in buttons:
+		var action: Callable = _choose.bind(b[0]) if b[0] != "settings" else func():
+			phone = true
+			armed = false
+			redraw()
+		var btn := _button(Rect2(x, y, bw, bh), b[1], "", 4, true, action, "card:" + b[0] if b[0] != "settings" else "menu")
+		btn.add_theme_stylebox_override("normal", _title_style(first))
+		btn.add_theme_stylebox_override("hover", _title_style(true))
+		btn.add_theme_stylebox_override("pressed", _title_style(true, true))
+		# The approved mockup letters the buttons in the title's serif, larger than the HUD's.
+		for c in box.get_children():
+			if c is Label and c.get_meta("button_title", "") == btn.get_meta("key", "") and c.text == b[1]:
+				c.add_theme_font_override("font", Kit.TITLE_FONT)
+				c.add_theme_font_size_override("font_size", int(_px(17 if first else 16)))
+				c.add_theme_color_override("font_color", Color("#f7e6c4"))
+		if first and not prefs.get("reduce", false):
+			# The one movement on the title: a slow brass glow on the first button (opacity only).
+			var glow := Panel.new()
+			glow.add_theme_stylebox_override("panel", _title_glow())
+			glow.size = btn.size
+			glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			btn.add_child(glow)
+			var t := glow.create_tween().set_loops()
+			t.tween_property(glow, "modulate:a", 0.15, 4.0).set_trans(Tween.TRANS_SINE)
+			t.tween_property(glow, "modulate:a", 0.8, 4.0).set_trans(Tween.TRANS_SINE)
+		first = false
+		x += bw + gap
+	if not title_faded:
+		# A gentle entrance after the studio splash: the composed screen fades in; nothing moves.
+		title_faded = true
+		if not prefs.get("reduce", false):
+			for c in [holder] + box.get_children().filter(func(n): return n is Button or n is Label):
+				c.modulate.a = 0.0
+				c.create_tween().tween_property(c, "modulate:a", 1.0, 0.35).set_trans(Tween.TRANS_SINE)
+
+## Which painting to use, and where: [texture, keep, rect]. The one nearest the screen's shape goes
+## first, but a painting that can cover the whole screen with its keep box safe beats one that would
+## have to shrink (at 768x400, 1.92:1, the 16:9 painting can't cover it safely; the ultrawide can).
+static func pick_backdrop(arts: Array, s: Vector2, reserve: float) -> Array:
+	var order := arts.duplicate()
+	order.sort_custom(func(a, b):
+		var ra: float = a[0].get_size().x / a[0].get_size().y
+		var rb: float = b[0].get_size().x / b[0].get_size().y
+		return absf(log(ra / (s.x / s.y))) < absf(log(rb / (s.x / s.y))))
+	for a in order:
+		var r := backdrop_rect(a[0].get_size(), a[1], s, reserve)
+		if r.grow(0.5).encloses(Rect2(Vector2.ZERO, s)):
+			return [a[0], a[1], r]
+	return [order[0][0], order[0][1], backdrop_rect(order[0][0].get_size(), order[0][1], s, reserve)]
+
+## Where the painting goes on a `s`-sized screen: covering it, centred, unless that would cut the
+## `keep` box (fractions of the painting) or leave less than `reserve` px under it for the menu; then
+## moved, and if need be shrunk, until `keep` is whole with the menu's room below it.
+static func backdrop_rect(ts: Vector2, keep: Rect2, s: Vector2, reserve := 0.0) -> Rect2:
+	var room := Vector2(s.x, s.y - reserve)     # where the keep box has to fit
+	var sc := maxf(s.x / ts.x, s.y / ts.y)
+	var size := ts * sc
+	var pos := (s - size) / 2.0
+	for axis in 2:
+		var lo: float = pos[axis] + keep.position[axis] * size[axis]
+		var hi: float = pos[axis] + keep.end[axis] * size[axis]
+		if lo < 0.0:
+			pos[axis] = minf(0.0, pos[axis] - lo)
+		elif hi > room[axis]:
+			pos[axis] = maxf(s[axis] - size[axis], pos[axis] - (hi - room[axis]))
+	var k0 := Rect2(pos + keep.position * size, keep.size * size)
+	if k0.position.x >= -0.5 and k0.position.y >= -0.5 and k0.end.x <= room.x + 0.5 and k0.end.y <= room.y + 0.5:
+		return Rect2(pos, size)
+	# Covering can't do it: fit the keep box (with a little air) into the room above the menu, centred.
+	sc = minf(room.x / (keep.size.x * ts.x), room.y / (keep.size.y * ts.y)) * 0.98
+	size = ts * sc
+	var keep_c := (keep.position + keep.size / 2.0) * size
+	pos = room / 2.0 - keep_c
+	return Rect2(pos, size)
+
+func _title_style(lit: bool, pressed := false) -> StyleBoxFlat:
+	var st := StyleBoxFlat.new()
+	st.bg_color = Color("#2a1a12", 0.92) if not pressed else Color("#3a2416", 0.95)
+	st.border_color = Color(GOLD, 0.95 if lit else 0.55)
+	st.set_border_width_all(maxi(2, int(1.5 * k)))
+	st.set_corner_radius_all(int(6 * k))
+	return st
+
+func _title_glow() -> StyleBoxFlat:
+	var st := StyleBoxFlat.new()
+	st.bg_color = Color(GOLD, 0.0)
+	st.border_color = Color("#ffd896")
+	st.set_border_width_all(maxi(3, int(2.5 * k)))
+	st.set_corner_radius_all(int(6 * k))
+	st.shadow_color = Color("#ffbf5a", 0.35)
+	st.shadow_size = int(6 * k)
+	return st
 
 func _phone(s: Vector2) -> void:
 	var shade := _panel(Rect2(Vector2.ZERO, s), Color(INK, 0.7), INK, 0)

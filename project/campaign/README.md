@@ -46,6 +46,9 @@ xvfb-run -a godot --path project --rendering-driver opengl3 --resolution 390x844
   --script res://tests/campaign_shots.gd -- /tmp/shots 60 1.0 1.0 1.2 [field|days]  # screenshots, not a test
 ```
 
+- `tools/wide_checks.sh` (needs xvfb-run): the title and the campaign's screens at 390x844, 844x390
+  and 1920x1080, every button on screen and at least 48 px sideways, no two overlapping, and the phone
+  turned on every screen (`tests/campaign_layout.gd`, `tests/title_layout.gd`). CI job `screens`.
 - `campaign_sim.gd` plays the whole campaign on the rules for every lead: a player who reads the chart
   finishes Normal with 0 to 4 losses and never more than 3 retries on one fight; a player who only presses
   Attack is stopped in arc 1; Safe Mode finishes without a loss.
@@ -65,4 +68,8 @@ xvfb-run -a godot --path project --rendering-driver opengl3 --resolution 390x844
 - Art: greybox villains and enemies, Draper on a stand-in rig, no walk clips (moves are tweened), no
   voice. Battle and boss music are synthesized placeholders.
 - Writing: draft by Claude, for Torque or Blitzo to review.
-- Landscape works but was laid out for a phone held upright first.
+- Wide screens (Duff, Dec 19: "wide everywhere", the APK turns too): every campaign screen has an
+  upright and a sideways layout, sideways screens use a 900x500 canvas so a 64-unit button is 50 px at
+  844x390, the camera keeps a 16:9 picture's height when sideways (`arena.gd` `_fit_camera`), and
+  turning the phone redraws the screen being shown. Checked by `tools/wide_checks.sh`. Not checked on a
+  real phone yet.

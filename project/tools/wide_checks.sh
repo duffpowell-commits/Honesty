@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Every screen-shape check the campaign and title have, upright and sideways (Duff, Dec 19: wide
+# everywhere, the APK turns too). Run from project/. Needs godot 4.8 on PATH and xvfb-run.
+#   - tests/title_layout.gd   at 390x844, 844x390, 1920x1080, 2340x1000: the painting full-bleed, foxes and lettering whole, buttons below them
+#   - tests/campaign_layout.gd at 390x844 and 844x390 from the title, 844x390 turning the phone on
+#     every screen, 844x390 through the studio days, 1920x1080 on the field
+#   - tests/campaign_shots.gd  at 390x844 and 844x390 (screenshots, not a test) when WIDE_SHOTS is set
+# A run passes only if it prints its PASS line and the log has no script error.
+# Last line: WIDE CHECKS PASS or WIDE CHECKS FAIL.
+#   WIDE_LOGS   where the logs go (default: a temp dir)
+#   WIDE_SHOTS  a folder for the screenshot runs (skipped if unset)
+#   WIDE_SECS   seconds per layout run (default 180)
+set -u
+out="${WIDE_LOGS:-$(mktemp -d)}"; mkdir -p "$out"; fail=0
+secs="${WIDE_SECS:-180}"
+judge() {  # name, log, pass-line
+	if grep -q "$3" "$2" && ! grep -qE "SCRIPT ERROR|Parse Error" "$2"; then echo "ok    $1  ($(grep "$3" "$2" | tail -1))"
+	else echo "FAIL  $1  (see $2)"; grep -E "^FAIL|SCRIPT ERROR|Parse Error" "$2" | sort | uniq -c | head -8; fail=1; fi
+}
+win() {  # size, log, script, args...
+	local size="$1" log="$2" script="$3"; shift 3
+	timeout "$((secs + 240))" xvfb-run -a godot --path . --rendering-driver opengl3 --resolution "$size" \
+		--script "res://tests/$script" -- "$@" > "$log" 2>&1
+}
+for size in 390x844 844x390 768x400 1920x1080 2340x1000; do
+	win "$size" "$out/title-$size.log" title_layout.gd "$out/title-$size.png"
+	judge "title $size" "$out/title-$size.log" "^TITLE LAYOUT PASS"
+done
+win 390x844 "$out/layout-390x844.log" campaign_layout.gd "$secs" title
+judge "campaign layout 390x844" "$out/layout-390x844.log" "^CAMPAIGN LAYOUT PASS"
+win 844x390 "$out/layout-844x390.log" campaign_layout.gd "$secs" title
+judge "campaign layout 844x390" "$out/layout-844x390.log" "^CAMPAIGN LAYOUT PASS"
+win 844x390 "$out/layout-844x390-turn.log" campaign_layout.gd "$secs" title turn
+judge "campaign layout 844x390, turning" "$out/layout-844x390-turn.log" "^CAMPAIGN LAYOUT PASS"
+win 844x390 "$out/layout-844x390-days.log" campaign_layout.gd "$secs" days
+judge "campaign layout 844x390, studio days" "$out/layout-844x390-days.log" "^CAMPAIGN LAYOUT PASS"
+win 1920x1080 "$out/layout-1920x1080.log" campaign_layout.gd "$secs" field
+judge "campaign layout 1920x1080, field" "$out/layout-1920x1080.log" "^CAMPAIGN LAYOUT PASS"
+if [ -n "${WIDE_SHOTS:-}" ]; then
+	for size in 390x844 844x390; do
+		win "$size" "$out/shots-$size.log" campaign_shots.gd "$WIDE_SHOTS/$size" 120 3 1.5 1.2
+		grep "^SHOTS" "$out/shots-$size.log" || echo "no screenshots at $size"
+	done
+fi
+[ "$fail" = 0 ] && echo "WIDE CHECKS PASS" || echo "WIDE CHECKS FAIL"
+exit $fail

@@ -32,18 +32,26 @@ func _initialize() -> void:
 	root.add_child(holder)
 	var worst := 0.0
 	var checked := 0
-	for size in [Vector2(540, 960), Vector2(540, 1170)]:
+	# Upright canvases (540 wide), and the sideways ones (Duff, Dec 19: wide everywhere): 844x390 is
+	# 1082x500 on the campaign's wide canvas, 1920x1080 is 900x506, the narrowest wide shape (1.15:1)
+	# is 900x782, and 900x500 is smaller than any real one.
+	for size in [Vector2(540, 960), Vector2(540, 1170), Vector2(900, 500), Vector2(900, 506), Vector2(1082, 500), Vector2(900, 782)]:
+		var wide: bool = size.x > size.y * 1.15
 		for line in lines:
 			var words := _words(line)
 			if words.strip_edges() == "":
 				continue
-			var lay: Dictionary = UI.say_layout(words, size.x, size.y)
+			var lay: Dictionary = UI.say_layout(words, size.x, size.y, wide)
 			var l: Label = UI.label(holder, words, lay.text.position, UI.SAY_SIZE, UI.CREAM, UI.BODY, lay.text.size.x)
 			await process_frame
 			var real := Rect2(l.position, Vector2(l.size.x, l.get_combined_minimum_size().y))
 			var box: Rect2 = lay.box
 			var skip: Rect2 = lay.skip
 			var ok: bool = real.end.y <= skip.position.y and real.end.x <= box.end.x and box.encloses(skip) and box.position.y > size.y * 0.3
+			if wide:
+				# Sideways SKIP sits beside the words: the words stay in the box and clear of SKIP, and the
+				# speaker's portrait (64 above the box) stays on screen.
+				ok = box.encloses(real) and not real.intersects(skip) and box.encloses(skip) and box.position.y - 64 >= 0 and box.position.y > size.y * 0.3
 			if not ok:
 				fails += 1
 				print("FAIL  %dx%d  text ends y=%d, SKIP at y=%d, box top %d: %s" % [size.x, size.y, real.end.y, skip.position.y, box.position.y, words.left(60)])

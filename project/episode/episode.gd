@@ -93,6 +93,11 @@ func _ready() -> void:
 	add_child(flash)
 	hud = Hud.new()
 	hud.logo = Wardrobe.LOGO
+	# The sideways title's paintings (Duff approved, Dec 19): each with the box that must never be cut
+	# (the lettering and the five foxes) and where the calm table starts, as fractions of the painting.
+	for a in WIDE_ART:
+		if ResourceLoader.exists(a[0]):
+			hud.wide_art.append([load(a[0]), a[1], a[2]])
 	add_child(hud)
 	hud.chose.connect(_on_chose)
 	hud.resized.connect(_fit)
@@ -326,8 +331,13 @@ func pop(text: String, at: Vector3, color := Color("#f2bf73"), px := 56) -> void
 	if not skipping and text != "":
 		stage.pop_word(text, at, color, px)
 
-func card(title: String, sub: String, body: String, buttons: Array, tone := Hud.GOLD, logo := false) -> String:
-	hud.show_card({"title": title, "sub": sub, "body": body, "buttons": buttons, "tone": tone, "logo": logo})
+const WIDE_ART := [
+	["res://title/wide_16x9.png", Rect2(0.27, 0.015, 0.465, 0.805), 0.82],
+	["res://title/wide_ultra.png", Rect2(0.295, 0.015, 0.385, 0.81), 0.825],
+]
+
+func card(title: String, sub: String, body: String, buttons: Array, tone := Hud.GOLD, logo := false, title_art := false) -> String:
+	hud.show_card({"title": title, "sub": sub, "body": body, "buttons": buttons, "tone": tone, "logo": logo, "title_art": title_art})
 	var ids: Array = buttons.map(func(b): return b[0])
 	var id: String = await choice(ids)
 	hud.hide_card()
@@ -391,7 +401,7 @@ func _begin() -> void:
 		# The campaign follows this morning; it can be started from here at any time.
 		buttons.append(["campaign", "The campaign"])
 		var id: String = await card("SLOP WARS", "Episode 1 · We Come in Peace (Probably)",
-			"A turn-based morning at 3i’d Fox Studios.\nFour foxes. One filing cabinet. No hit points: only the deadline.", buttons, Hud.GOLD, true)
+			"A turn-based morning at 3i’d Fox Studios.\nFour foxes. One filing cabinet. No hit points: only the deadline.", buttons, Hud.GOLD, true, true)
 		if id == "campaign":
 			dead = true
 			get_tree().change_scene_to_file("res://campaign/campaign.tscn")
