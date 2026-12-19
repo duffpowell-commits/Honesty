@@ -27,6 +27,12 @@ var menu_mode := "main"
 var pending := {}              # the action being built (skill picked, waiting for a target)
 var lead := ""
 var show_menus := false        # autoplay still draws the command menu for a moment (screenshots)
+var picking := []              # [action, kind] while waiting for a target, so a turned phone redraws it
+
+## Sideways the crew cards stand in a column down the left, the enemies across the top of the rest,
+## and the commands on the right, so the middle of the screen is the fight.
+const COL_W := 236.0
+const COL_TOP := 104.0
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -35,12 +41,36 @@ func _ready() -> void:
 		layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(layer)
+	if game != null and game.has_signal("shape_changed"):
+		game.shape_changed.connect(_on_shape)
 
 func W() -> float:
 	return size.x
 
 func H() -> float:
 	return size.y
+
+func wide() -> bool:
+	return W() > H() * 1.15
+
+## Where crew card `k` sits: a row along the bottom upright, a column down the left sideways.
+func card_rect(k: int) -> Rect2:
+	if not wide():
+		var w := (W() - 16) / 4.0
+		return Rect2(8 + k * w, H() - 132, w, 124)
+	var h := (H() - COL_TOP - 8.0) / 4.0
+	return Rect2(8, COL_TOP + k * h, COL_W, h - 6)
+
+## The phone turned: draw the bars, the cards and whatever is waiting for a tap again.
+func _on_shape() -> void:
+	if not is_inside_tree():
+		return
+	_draw_top()
+	_draw_cards()
+	if not picking.is_empty():
+		_pick_target(picking[0], picking[1])
+	elif menu.get_child_count() > 0:
+		_show_menu(menu_mode)
 
 # ---------------------------------------------------------------- set-up
 
@@ -67,10 +97,7 @@ func run() -> bool:
 		arena.add_enemy(keys[i], core.units[i].id, spots[k], 0.0)
 	# An entrance: the camera swings in over the enemy line, then settles behind the crew.
 	arena.frame(Vector3(0, 1.5, -6.5), Vector3(0, 1.2, 0), 0.0, 60)
-	if arena.tall():
-		arena.frame(Vector3(0, 3.8, 7.4), Vector3(0, -0.3, -2.0), 1.1 if not auto else 0.3, 64)
-	else:
-		arena.frame(Vector3(0, 3.0, 6.5), Vector3(0, 1.1, -2.0), 1.1 if not auto else 0.3, 52)
+	arena.shot_settle(1.1 if not auto else 0.3)
 	_draw_top()
 	_draw_cards()
 	var boss := false
@@ -90,6 +117,11 @@ func run() -> bool:
 				if show_menus:
 					_show_menu("main")
 					await _wait(0.9)
+					if game != null and game.has_method("screen_ready"):
+						await game.screen_ready("battle:main")
+						_show_menu("skill")
+						await _wait(0.5)
+						await game.screen_ready("battle:skill")
 					UI.clear(menu)
 					arena.select("", false)
 				await _wait(0.15)
@@ -97,6 +129,7 @@ func run() -> bool:
 			else:
 				_show_menu("main")
 				a = await chosen
+				picking = []
 				UI.clear(menu)
 				UI.clear(over)
 				arena.select("", false)
@@ -120,10 +153,15 @@ func _draw_top() -> void:
 	UI.clear(top)
 	var foes := core.alive(1)
 	var w: float = (W() - 24) / maxf(1, foes.size())
+	var x0 := 12.0
+	if wide():
+		var avail := W() - COL_W - 28.0
+		w = minf(avail / maxf(1, foes.size()), 330.0)
+		x0 = COL_W + 20.0 + (avail - w * foes.size()) / 2.0
 	for k in foes.size():
 		var i: int = foes[k]
 		var u: Dictionary = core.units[i]
-		var x := 12 + k * w
+		var x := x0 + k * w
 		UI.panel(top, Rect2(x + 4, 12, w - 8, 88), Color(0.07, 0.05, 0.09, 0.88), -0.12)
 		UI.label(top, u.name + ("  DOWN" if u.down else ""), Vector2(x + 16, 14), 20, UI.RED if u.down else UI.CREAM, UI.SLANT, w - 24)
 		UI.bar(top, Rect2(x + 16, 44, w - 36, 10), float(u.hp) / u.mhp, UI.RED)
@@ -144,8 +182,13 @@ func _draw_top() -> void:
 	for h in core.hooks:
 		hk.append(D.HOOKS[h].name.trim_suffix(" Hook") + (" on" if core.hooks[h] else " CUT"))
 	var harness: String = "Harness: " + (core.units[core.bench].name if core.bench >= 0 else "nobody")
-	hook_row = UI.label(top, harness + "   " + "   ".join(hk), Vector2(14, 104), 16, UI.CYAN, UI.BODY, W() - 28)
-	intel = UI.label(top, _intel_text(), Vector2(14, 128), 18, UI.GOLD, UI.BODY, W() - 28)
+	if not wide():
+		hook_row = UI.label(top, harness + "   " + "   ".join(hk), Vector2(14, 104), 16, UI.CYAN, UI.BODY, W() - 28)
+		intel = UI.label(top, _intel_text(), Vector2(14, 128), 18, UI.GOLD, UI.BODY, W() - 28)
+	else:
+		# Sideways the hooks sit over the crew column, the warning under the enemy bars.
+		hook_row = UI.label(top, harness + "\n" + "   ".join(hk), Vector2(12, 10), 15, UI.CYAN, UI.BODY, COL_W)
+		intel = UI.label(top, _intel_text(), Vector2(COL_W + 24, 106), 18, UI.GOLD, UI.BODY, W() - COL_W - 290)
 
 func _intel_text() -> String:
 	for i in core.alive(1):
@@ -158,6 +201,9 @@ func _intel_text() -> String:
 
 func _draw_cards() -> void:
 	UI.clear(cards)
+	if wide():
+		_draw_cards_wide()
+		return
 	var y := H() - 132
 	var w := (W() - 16) / 4.0
 	for k in core.front.size():
@@ -177,6 +223,29 @@ func _draw_cards() -> void:
 			UI.label(cards, "OUT", Vector2(x + 10, y + 40), 34, UI.RED, UI.SLANT, w - 20, HORIZONTAL_ALIGNMENT_CENTER)
 		elif u.down:
 			UI.label(cards, "DOWN", Vector2(x + 10, y + 40), 28, UI.GOLD, UI.SLANT, w - 20, HORIZONTAL_ALIGNMENT_CENTER)
+
+func _draw_cards_wide() -> void:
+	for k in core.front.size():
+		var i: int = core.front[k]
+		var u: Dictionary = core.units[i]
+		var r := card_rect(k)
+		var on: bool = i == core.cur and core.phase == "input"
+		UI.panel(cards, r, Color(0.1, 0.08, 0.12, 0.94) if not on else Color(0.32, 0.22, 0.1, 0.96), 0.0, UI.GOLD if on else Color(0, 0, 0, 0))
+		var x := r.position.x
+		var y := r.position.y
+		var ph := minf(44.0, r.size.y - 50.0)
+		UI.portrait(cards, u.id, Rect2(x + 6, y + 6, ph, ph))
+		UI.label(cards, u.name, Vector2(x + ph + 14, y + 4), 18, UI.CREAM, UI.SLANT, r.size.x - ph - 20)
+		UI.label(cards, D.ROLE[u.role].short + (" LEAD" if u.id == lead else ""), Vector2(x + ph + 14, y + 26), 14, D.ROLE[u.role].color, UI.MONO)
+		var by := y + r.size.y - 40.0
+		UI.label(cards, "HP %d" % u.hp, Vector2(x + 8, by - 2), 14, UI.CREAM, UI.MONO)
+		UI.bar(cards, Rect2(x + 80, by + 5, r.size.x - 90, 8), float(u.hp) / u.mhp, UI.GREEN if u.hp > u.mhp * 0.3 else UI.RED)
+		UI.label(cards, "SP %d" % u.sp, Vector2(x + 8, by + 17), 14, UI.CREAM, UI.MONO)
+		UI.bar(cards, Rect2(x + 80, by + 24, r.size.x - 90, 6), float(u.sp) / maxf(1, u.msp), Color("#5fb3ff"))
+		if u.ko:
+			UI.label(cards, "OUT", Vector2(x + 110, y + 4), 30, UI.RED, UI.SLANT, r.size.x - 116, HORIZONTAL_ALIGNMENT_RIGHT)
+		elif u.down:
+			UI.label(cards, "DOWN", Vector2(x + 110, y + 6), 24, UI.GOLD, UI.SLANT, r.size.x - 116, HORIZONTAL_ALIGNMENT_RIGHT)
 
 # ---------------------------------------------------------------- commands
 
@@ -207,6 +276,21 @@ func _show_menu(mode: String) -> void:
 			if _has(acts, "item"):
 				rows.append(["ITEM", UI.GREEN, func(): _show_menu("item")])
 			rows.append(["GUARD", UI.DIM, func(): chosen.emit({"kind": "guard"})])
+			if wide():
+				# Sideways: one stack on the right, or two stacks when there are more than five.
+				var cols := 1 if rows.size() <= 5 else 2
+				var per := ceili(rows.size() / float(cols))
+				var bw := 236.0 if cols == 1 else 214.0
+				var x0 := W() - 8.0 - cols * bw - (cols - 1) * 10.0
+				var y0 := H() - 8.0 - per * 70.0 + 6.0
+				UI.label(menu, u.name + ("  ·  ONE MORE" if core.extra else ""), Vector2(x0, y0 - 36), 24, UI.GOLD if core.extra else UI.CREAM, UI.SLANT, cols * bw)
+				for k in rows.size():
+					var r: Array = rows[k]
+					var c := k / per
+					var b := UI.button(menu, r[0], Rect2(x0 + c * (bw + 10.0), y0 + (k % per) * 70, bw, 64), r[1], 26)
+					b.pressed.connect(r[2])
+					UI.slide_in(b, Vector2(260, 0), 0.22, k * 0.035)
+				return
 			y -= rows.size() * 70
 			UI.label(menu, u.name + ("  ·  ONE MORE" if core.extra else ""), Vector2(x - 40, y - 34), 24, UI.GOLD if core.extra else UI.CREAM, UI.SLANT)
 			for k in rows.size():
@@ -244,6 +328,9 @@ func _show_menu(mode: String) -> void:
 							rows.append(["→ " + to.name + ("  (swap in)" if swap else ""), UI.CYAN, true,
 								"Takes the One More, hits %d%% harder.%s" % [int((D.BATON_BOOST[mini(core.chain.size(), 3)] - 1.0) * 100), " Swaps into %s's role." % u.name if swap else ""],
 								func(): chosen.emit(a)])
+			if wide():
+				_list_wide(rows)
+				return
 			var top_y := H() - 150 - rows.size() * 74 - 70
 			top_y = maxf(top_y, 170)
 			UI.panel(menu, Rect2(12, top_y - 8, W() - 24, H() - 150 - top_y + 70), Color(0.06, 0.05, 0.08, 0.9))
@@ -255,6 +342,28 @@ func _show_menu(mode: String) -> void:
 				UI.slide_in(b, Vector2(0, 30), 0.2, k * 0.03)
 			var back := UI.button(menu, "BACK", Rect2(W() - 180, H() - 150 - 4, 160, 60), UI.DIM, 24)
 			back.pressed.connect(func(): _show_menu("main"))
+
+## Sideways: the skill (item, dual, baton) list fills the space right of the crew column, in as many
+## columns as it needs, with BACK in the bottom-right corner.
+func _list_wide(rows: Array) -> void:
+	var px := COL_W + 20.0
+	var pw := W() - px - 8.0
+	var top_y := 100.0
+	var per := maxi(1, int((H() - top_y - 8.0 - 76.0) / 74.0))
+	var cols := maxi(1, ceili(rows.size() / float(per)))
+	var per_col := ceili(rows.size() / float(cols))
+	var cw := (pw - 24.0 - (cols - 1) * 12.0) / cols
+	UI.panel(menu, Rect2(px, top_y - 8, pw, H() - top_y), Color(0.06, 0.05, 0.08, 0.9))
+	for k in rows.size():
+		var r: Array = rows[k]
+		var x := px + 12.0 + (k / per_col) * (cw + 12.0)
+		var y := top_y + (k % per_col) * 74.0
+		var b := UI.button(menu, r[0], Rect2(x, y, cw, 50), r[1], 22, -0.1, r[2])
+		b.pressed.connect(r[4])
+		UI.label(menu, r[3], Vector2(x + 16, y + 50), 14, UI.DIM, UI.BODY, cw - 32)
+		UI.slide_in(b, Vector2(0, 30), 0.2, k * 0.03)
+	var back := UI.button(menu, "BACK", Rect2(W() - 180, H() - 72, 160, 64), UI.DIM, 24)
+	back.pressed.connect(func(): _show_menu("main"))
 
 func _has(acts: Array, kind: String) -> bool:
 	for a in acts:
@@ -270,6 +379,7 @@ func _pick_target(a: Dictionary, kind: String) -> void:
 		return
 	UI.clear(menu)
 	UI.clear(over)
+	picking = [a, kind]
 	var pool := []
 	match kind:
 		"one":
@@ -278,9 +388,14 @@ func _pick_target(a: Dictionary, kind: String) -> void:
 			pool = core.front.filter(func(i): return not core.units[i].ko)
 		"fallen":
 			pool = core.front.filter(func(i): return core.units[i].ko)
-	UI.label(over, "Pick a target", Vector2(20, H() - 230), 26, UI.GOLD, UI.SLANT)
-	var back := UI.button(over, "BACK", Rect2(W() - 180, H() - 214, 160, 60), UI.DIM, 24)
-	back.pressed.connect(func(): _show_menu("main"))
+	if not wide():
+		UI.label(over, "Pick a target", Vector2(20, H() - 230), 26, UI.GOLD, UI.SLANT)
+	else:
+		UI.label(over, "Pick a target", Vector2(COL_W + 24, H() - 56), 26, UI.GOLD, UI.SLANT)
+	var back := UI.button(over, "BACK", Rect2(W() - 180, H() - 214, 160, 60) if not wide() else Rect2(W() - 180, H() - 72, 160, 64), UI.DIM, 24)
+	back.pressed.connect(func():
+		picking = []
+		_show_menu("main"))
 	if kind == "one":
 		arena.shot_wide(0.35)
 		await _wait(0.36)
@@ -292,9 +407,7 @@ func _pick_target(a: Dictionary, kind: String) -> void:
 			p = p / get_viewport().get_visible_rect().size * size
 			r = Rect2(p - Vector2(80, 50), Vector2(160, 100))
 		else:
-			var k: int = core.front.find(i)
-			var w := (W() - 16) / 4.0
-			r = Rect2(8 + k * w, H() - 132, w, 124)
+			r = card_rect(core.front.find(i))
 		var hint := _hint(a, i)
 		var b := UI.button(over, hint, r, Color(1, 1, 1, 0.18) if u.side == 1 else Color(0.56, 0.89, 0.7, 0.35), 22, 0.0)
 		b.add_theme_color_override("font_color", UI.CREAM)

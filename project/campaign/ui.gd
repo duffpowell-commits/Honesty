@@ -191,7 +191,9 @@ static func portrait(parent: Node, id: String, rect: Rect2, mood := "") -> Contr
 const SAY_SIZE := 26
 const SAY_TOP := 54.0      # text starts under the portrait, which hangs 64 px above the box
 const SKIP_SIZE := Vector2(136, 64)
-static func say_layout(words: String, w: float, h: float) -> Dictionary:
+static func say_layout(words: String, w: float, h: float, wide := false) -> Dictionary:
+	if wide:
+		return say_layout_wide(words, w, h)
 	var text_w := w - 60.0
 	var text_h := BODY.get_multiline_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, text_w, SAY_SIZE).y + 8.0
 	var box_h := maxf(210.0, SAY_TOP + text_h + 12.0 + SKIP_SIZE.y + 12.0)
@@ -200,6 +202,21 @@ static func say_layout(words: String, w: float, h: float) -> Dictionary:
 		"box": box,
 		"text": Rect2(box.position + Vector2(20, SAY_TOP), Vector2(text_w, text_h)),
 		"skip": Rect2(Vector2(w - 24 - SKIP_SIZE.x, box.end.y - 12 - SKIP_SIZE.y), SKIP_SIZE),
+	}
+
+## Sideways the box is a centred band at most 980 wide along the bottom, and SKIP sits at its right end
+## beside the words instead of in a row under them, so the box stays short and the speaker shows above it.
+const SAY_WIDE_MAX := 980.0
+static func say_layout_wide(words: String, w: float, h: float) -> Dictionary:
+	var bw := minf(w - 40.0, SAY_WIDE_MAX)
+	var text_w := bw - 40.0 - SKIP_SIZE.x - 16.0
+	var text_h := BODY.get_multiline_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, text_w, SAY_SIZE).y + 8.0
+	var box_h := maxf(124.0, SAY_TOP + text_h + 14.0)
+	var box := Rect2((w - bw) / 2.0, h - box_h - 12.0, bw, box_h)
+	return {
+		"box": box,
+		"text": Rect2(box.position + Vector2(20, SAY_TOP), Vector2(text_w, text_h)),
+		"skip": Rect2(Vector2(box.end.x - 14 - SKIP_SIZE.x, box.end.y - 14 - SKIP_SIZE.y), SKIP_SIZE),
 	}
 
 static func slide_in(node: Control, from: Vector2, time := 0.28, delay := 0.0) -> Tween:
