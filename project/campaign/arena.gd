@@ -35,6 +35,12 @@ var cam := Camera3D.new()
 var cam_pos := Vector3(0, 4.5, 9.0)
 var cam_look := Vector3(0, 1.0, 0)
 var cam_tween: Tween
+## The shot's field of view. Upright (and near-square) it is the angle across the picture, as it always
+## was. Sideways it is the angle across a 16:9 picture: the camera keeps that much height, so a wider
+## screen sees more at the sides instead of losing the top and bottom (the enemy went out of shot).
+var fov_ref := 50.0
+var last_shot := Callable()    # the last shot that depends on the screen's shape, made again if it turns
+const REF_ASPECT := 16.0 / 9.0
 var shake := 0.0
 var clock := 0.0
 var reduced := false
@@ -62,6 +68,7 @@ func _ready() -> void:
 	cam.current = true
 	cam.fov = 50
 	cam.keep_aspect = Camera3D.KEEP_WIDTH
+	fov_ref = 50.0
 	add_child(deco)
 	add_child(fx)
 	dress(Color("#1b1626"), Color("#f2bf73"))
@@ -415,20 +422,42 @@ func _process(delta: float) -> void:
 	cam.position = cam_pos + jitter
 	if cam.position.distance_to(cam_look) > 0.01:
 		cam.look_at(cam_look + jitter * 0.5, Vector3.UP)
+	_fit_camera()
+
+## Upright: the camera keeps its width at fov_ref (unchanged). Sideways, at 16:9 or wider: it keeps the
+## height a 16:9 picture at fov_ref would have. Between 1.15 and 16:9 the width is kept (more height shows).
+func _fit_camera() -> void:
+	var s := get_viewport().get_visible_rect().size
+	if s.y < 1.0:
+		return
+	if wide() and s.x / s.y >= REF_ASPECT:
+		cam.keep_aspect = Camera3D.KEEP_HEIGHT
+		cam.fov = rad_to_deg(2.0 * atan(tan(deg_to_rad(fov_ref) / 2.0) / REF_ASPECT))
+	else:
+		cam.keep_aspect = Camera3D.KEEP_WIDTH
+		cam.fov = fov_ref
+
+## The phone turned: make the last shape-dependent shot again (quickly) for the new shape.
+func reshoot() -> void:
+	if last_shot.is_valid():
+		last_shot.call()
+	_fit_camera()
 
 ## Eases the camera to a new framing. `time` 0 cuts.
 func frame(pos: Vector3, look_at_point: Vector3, time := 0.6, fov := 50.0) -> Tween:
+	last_shot = Callable()
 	if cam_tween != null and cam_tween.is_valid():
 		cam_tween.kill()
 	if time <= 0.0 or reduced:
 		cam_pos = pos
 		cam_look = look_at_point
-		cam.fov = fov
+		fov_ref = fov
+		_fit_camera()
 		return null
 	cam_tween = create_tween().set_parallel(true).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	cam_tween.tween_property(self, "cam_pos", pos, time)
 	cam_tween.tween_property(self, "cam_look", look_at_point, time)
-	cam_tween.tween_property(cam, "fov", fov, time)
+	cam_tween.tween_property(self, "fov_ref", fov, time)
 	return cam_tween
 
 func shot_wide(time := 0.8) -> void:
@@ -436,6 +465,16 @@ func shot_wide(time := 0.8) -> void:
 		frame(Vector3(0, 4.6, 8.6), Vector3(0, 0.6, -0.4), time, 70)
 	else:
 		frame(Vector3(0, 4.2, 9.2), Vector3(0, 0.9, -0.6), time, 52)
+	last_shot = shot_wide.bind(0.25)
+
+## A fight's resting shot, behind the crew looking at the enemy line.
+func shot_settle(time := 1.1) -> void:
+	if tall():
+		frame(Vector3(0, 3.8, 7.4), Vector3(0, -0.3, -2.0), time, 64)
+	else:
+		# Sideways: high enough over the crew that their backs sit low and the enemy line is clear.
+		frame(Vector3(0, 4.3, 7.6), Vector3(0, 0.3, -2.0), time, 60)
+	last_shot = shot_settle.bind(0.25)
 
 ## Over the shoulder of a fox, looking at the enemy line: whose turn it is.
 func shot_turn(key: String, time := 0.55) -> void:
@@ -446,13 +485,22 @@ func shot_turn(key: String, time := 0.55) -> void:
 		# fox is a shoulder in the corner and the enemy line is the picture.
 		frame(p + Vector3(side * 1.0, 2.9, 3.9), Vector3(p.x * 0.25, -0.35, -2.6), time, 64)
 	else:
-		frame(p + Vector3(side * 1.4, 1.9, 2.6), Vector3(p.x * 0.3, 1.2, -2.2), time, 48)
+		# Sideways: further back and higher than a TV shot, so the fox is a shoulder at the edge and the
+		# enemies sit in the middle, clear of the crew column and the commands.
+		frame(p + Vector3(side * 1.3, 2.6, 3.8), Vector3(p.x * 0.25, 0.5, -2.4), time, 56)
+	last_shot = func(): if actors.has(key): shot_turn(key, 0.25)
+
+## Sideways: wider than 1.15x the height (the episode HUD's rule). Anything else uses the upright shots.
+func wide() -> bool:
+	var s := get_viewport().get_visible_rect().size
+	return s.x > s.y * 1.15
 
 func tall() -> bool:
-	var s := get_viewport().get_visible_rect().size
-	return s.y > s.x
+	return not wide()
 
 ## A face shot of whoever is speaking, from the front.
+const WIDE_FACE_LIFT := 0.12    # sideways face shot: how far the face sits above centre (of half the picture)
+const WIDE_FACE_FOV := 50.0     # sideways face shot: a little wider, so the ears stay in
 func shot_face(key: String, time := 0.5) -> void:
 	var a: Dictionary = actors[key]
 	var fwd := Vector3(sin(a.yaw), 0, cos(a.yaw))
@@ -467,13 +515,20 @@ func shot_face(key: String, time := 0.5) -> void:
 		var dist: float = 1.6 + a.height * 0.25
 		var half: float = tan(deg_to_rad(42.0 / 2.0)) * s.y / s.x * dist
 		drop = Vector3(0, -half * 0.26, 0)
-	frame(h + fwd * (1.6 + a.height * 0.25) + side * 0.45 + Vector3(0, 0.05, 0) + drop, h - Vector3(0, 0.12, 0) + drop, time, 42)
+	else:
+		# Sideways the dialogue band covers about the bottom third: lift the face a little above centre.
+		var dist: float = 1.6 + a.height * 0.25
+		var vfov := 2.0 * atan(tan(deg_to_rad(WIDE_FACE_FOV) / 2.0) / REF_ASPECT)
+		drop = Vector3(0, -tan(vfov / 2.0) * dist * WIDE_FACE_LIFT, 0)
+	frame(h + fwd * (1.6 + a.height * 0.25) + side * 0.45 + Vector3(0, 0.05, 0) + drop, h - Vector3(0, 0.12, 0) + drop, time, 42 if tall() else WIDE_FACE_FOV)
+	last_shot = func(): if actors.has(key): shot_face(key, 0.25)
 
 ## A low shot of an enemy, from the crew's side.
 func shot_enemy(key: String, time := 0.5) -> void:
 	var a: Dictionary = actors[key]
 	var p: Vector3 = a.root.position
 	frame(Vector3(p.x * 0.6 + 0.8, 1.0 + a.height * 0.35, p.z + 3.4 + a.height * 0.6), p + Vector3(0, a.height * 0.55, 0), time, 58 if tall() else 46)
+	last_shot = func(): if actors.has(key): shot_enemy(key, 0.25)
 
 func shot_party(time := 0.6) -> void:
 	frame(Vector3(0.0, 2.0, -1.2), Vector3(0, 1.1, 2.6), time, 55)

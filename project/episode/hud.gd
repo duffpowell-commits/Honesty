@@ -47,6 +47,7 @@ var history: Array[String] = []
 var prefs := {"reduce": false, "large": false, "sound": true}
 var progress := {"chapter": "", "done": [], "mistakes": 0, "turns": 0}
 var logo: Texture2D
+var key_art: Texture2D       # the title's key art (title/key_art.png), shown whole on a sideways title
 var armed := false           # Restart incident has been tapped once
 var quiet := false           # no meters or objective (the finisher, the ending)
 var hold_until := 0          # the bar has just changed under the finger: its taps are ignored until then (msec)
@@ -510,6 +511,9 @@ func _advance() -> void:
 		advanced.emit()
 
 func _card(s: Vector2) -> void:
+	if wide and card.get("key_art", false) and key_art != null:
+		_key_art_title(s)
+		return
 	var shade := _panel(Rect2(Vector2.ZERO, s), Color(INK, 0.62), INK, 0)
 	shade.mouse_filter = Control.MOUSE_FILTER_STOP
 	var w := minf(s.x - 24 * k, 470 * k)
@@ -553,6 +557,59 @@ func _card(s: Vector2) -> void:
 		var b: Array = buttons[i]
 		_button(Rect2(r.position.x + 16 * k + i * (bw + 8 * k), r.end.y - 62 * k, bw, 48 * k), b[1], "", 4, true,
 			_choose.bind(b[0]), "card:" + b[0])
+
+## The sideways title (Duff, Dec 19: wide everywhere): the whole key art, fitted to the screen's height
+## and never cropped or stretched, with the menu beside it. The wordmark is part of the art, so it is not
+## repeated. The layout reads the art's own shape, so whichever key art is chosen drops into
+## title/key_art.png with no change here.
+const ESPRESSO := Color("#1c130e")
+func _key_art_title(s: Vector2) -> void:
+	var back := _panel(Rect2(Vector2.ZERO, s), ESPRESSO, ESPRESSO, 0)
+	back.mouse_filter = Control.MOUSE_FILTER_STOP
+	var ts := key_art.get_size()
+	var ah := s.y
+	var aw := ah * ts.x / ts.y
+	if aw > s.x * 0.6:
+		# A screen too short for the art's width leaves no room for the menu: fit it narrower, still whole.
+		aw = s.x * 0.6
+		ah = aw * ts.y / ts.x
+	var pic := TextureRect.new()
+	pic.texture = key_art
+	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	pic.position = Vector2(0, (s.y - ah) / 2.0)
+	pic.size = Vector2(aw, ah)
+	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pic.set_meta("key_art", true)
+	box.add_child(pic)
+	var edge := ColorRect.new()
+	edge.color = Color(GOLD, 0.55)
+	edge.position = Vector2(aw, 0)
+	edge.size = Vector2(maxf(2.0, 1.5 * k), s.y)
+	edge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(edge)
+	# The menu: a column centred in the space beside the art, kept clear of Menu in the top corner.
+	var pad := 8.0 * k
+	var left := aw + 20.0 * k
+	var w := minf(s.x - left - 20.0 * k, 400.0 * k)
+	var x := left + (s.x - left - 20.0 * k - w) / 2.0
+	var sub: String = card.get("sub", "")
+	var body: String = card.get("body", "")
+	var buttons: Array = card.get("buttons", [])
+	var sub_h := _lines(sub, w, 15, Kit.MONO_FONT) * _px(15) * 1.4 if sub != "" else 0.0
+	var body_h := _lines(body, w, 13) * _px(13) * 1.4 if body != "" else 0.0
+	var bh := 50.0 * k
+	var h := sub_h + 10.0 * k + body_h + 16.0 * k + buttons.size() * (bh + 8.0 * k)
+	var y := maxf(pad + 60.0 * k, (s.y - h) / 2.0)
+	if sub != "":
+		_text(sub, Rect2(x, y, w, sub_h), 15, GOLD, Kit.MONO_FONT, HORIZONTAL_ALIGNMENT_CENTER)
+		y += sub_h + 10.0 * k
+	if body != "":
+		_text(body, Rect2(x, y, w, body_h), 13, CREAM, Kit.UI_FONT, HORIZONTAL_ALIGNMENT_CENTER)
+		y += body_h + 16.0 * k
+	for b in buttons:
+		_button(Rect2(x, y, w, bh), b[1], "", 4, true, _choose.bind(b[0]), "card:" + b[0])
+		y += bh + 8.0 * k
 
 func _phone(s: Vector2) -> void:
 	var shade := _panel(Rect2(Vector2.ZERO, s), Color(INK, 0.7), INK, 0)

@@ -93,6 +93,10 @@ func _ready() -> void:
 	add_child(flash)
 	hud = Hud.new()
 	hud.logo = Wardrobe.LOGO
+	# The title's key art, shown whole beside the menu on a sideways screen. Swapping the art is
+	# replacing this one file; the layout takes the shape of whatever is there.
+	if ResourceLoader.exists(KEY_ART):
+		hud.key_art = load(KEY_ART)
 	add_child(hud)
 	hud.chose.connect(_on_chose)
 	hud.resized.connect(_fit)
@@ -326,8 +330,10 @@ func pop(text: String, at: Vector3, color := Color("#f2bf73"), px := 56) -> void
 	if not skipping and text != "":
 		stage.pop_word(text, at, color, px)
 
-func card(title: String, sub: String, body: String, buttons: Array, tone := Hud.GOLD, logo := false) -> String:
-	hud.show_card({"title": title, "sub": sub, "body": body, "buttons": buttons, "tone": tone, "logo": logo})
+const KEY_ART := "res://title/key_art.png"
+
+func card(title: String, sub: String, body: String, buttons: Array, tone := Hud.GOLD, logo := false, key_art := false) -> String:
+	hud.show_card({"title": title, "sub": sub, "body": body, "buttons": buttons, "tone": tone, "logo": logo, "key_art": key_art})
 	var ids: Array = buttons.map(func(b): return b[0])
 	var id: String = await choice(ids)
 	hud.hide_card()
@@ -391,7 +397,7 @@ func _begin() -> void:
 		# The campaign follows this morning; it can be started from here at any time.
 		buttons.append(["campaign", "The campaign"])
 		var id: String = await card("SLOP WARS", "Episode 1 · We Come in Peace (Probably)",
-			"A turn-based morning at 3i’d Fox Studios.\nFour foxes. One filing cabinet. No hit points: only the deadline.", buttons, Hud.GOLD, true)
+			"A turn-based morning at 3i’d Fox Studios.\nFour foxes. One filing cabinet. No hit points: only the deadline.", buttons, Hud.GOLD, true, true)
 		if id == "campaign":
 			dead = true
 			get_tree().change_scene_to_file("res://campaign/campaign.tscn")
