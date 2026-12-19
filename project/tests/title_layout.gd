@@ -45,8 +45,10 @@ func _process(delta: float) -> bool:
 			var r := art.get_global_rect()
 			var art_px := Rect2(r.position * scale, r.size * scale)
 			var ts := art.texture.get_size()
-			var kr: Rect2 = art.get_meta("keep")
-			keep_px = Rect2(kr.position * scale, kr.size * scale)
+			# The protected box comes from where the picture actually is on screen and the painting's
+			# keep fractions, never from the layout's own claim (which a moved picture wouldn't update).
+			var kf: Rect2 = art.get_meta("keep_frac")
+			keep_px = Rect2(art_px.position + kf.position * art_px.size, kf.size * art_px.size)
 			if absf(art_px.size.x / art_px.size.y - ts.x / ts.y) > 0.01:
 				_fail("painting is stretched: shown %.3f, painted %.3f" % [art_px.size.x / art_px.size.y, ts.x / ts.y])
 			if keep_px.position.x < -1 or keep_px.position.y < -1 or keep_px.end.x > win.x + 1 or keep_px.end.y > win.y + 1:

@@ -22,7 +22,7 @@ win() {  # size, log, script, args...
 	timeout "$((secs + 240))" xvfb-run -a godot --path . --rendering-driver opengl3 --resolution "$size" \
 		--script "res://tests/$script" -- "$@" > "$log" 2>&1
 }
-for size in 390x844 844x390 1920x1080 2340x1000; do
+for size in 390x844 844x390 768x400 1920x1080 2340x1000; do
 	win "$size" "$out/title-$size.log" title_layout.gd "$out/title-$size.png"
 	judge "title $size" "$out/title-$size.log" "^TITLE LAYOUT PASS"
 done

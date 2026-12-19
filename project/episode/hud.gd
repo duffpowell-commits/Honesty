@@ -574,18 +574,13 @@ const ESPRESSO := Color("#1c130e")
 func _wide_title(s: Vector2) -> void:
 	var back := _panel(Rect2(Vector2.ZERO, s), ESPRESSO, ESPRESSO, 0)
 	back.mouse_filter = Control.MOUSE_FILTER_STOP
-	var pick: Array = wide_art[0]
-	for a in wide_art:
-		var ts: Vector2 = a[0].get_size()
-		var best: Vector2 = pick[0].get_size()
-		if absf(log((ts.x / ts.y) / (s.x / s.y))) < absf(log((best.x / best.y) / (s.x / s.y))):
-			pick = a
-	var tex: Texture2D = pick[0]
-	var keep: Rect2 = pick[1]
 	# Room the buttons need under the foxes (the row and its bottom margin). The episode line may sit
 	# over the foxes' feet, as it does in the approved mockup.
 	var menu_h := 48.0 * k + 6.0 * k
-	var r := backdrop_rect(tex.get_size(), keep, s, menu_h)
+	var pick := pick_backdrop(wide_art, s, menu_h)
+	var tex: Texture2D = pick[0]
+	var keep: Rect2 = pick[1]
+	var r: Rect2 = pick[2]
 	var holder := Control.new()
 	holder.size = s
 	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -599,6 +594,7 @@ func _wide_title(s: Vector2) -> void:
 	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pic.set_meta("title_backdrop", true)
 	pic.set_meta("keep", Rect2(r.position + keep.position * r.size, keep.size * r.size))
+	pic.set_meta("keep_frac", keep)     # the test measures the box from where the picture really is
 	holder.add_child(pic)
 	# The menu along the bottom, over the table: the episode line, then the buttons in one row.
 	var buttons: Array = card.get("buttons", []).duplicate()
@@ -651,6 +647,21 @@ func _wide_title(s: Vector2) -> void:
 			for c in [holder] + box.get_children().filter(func(n): return n is Button or n is Label):
 				c.modulate.a = 0.0
 				c.create_tween().tween_property(c, "modulate:a", 1.0, 0.35).set_trans(Tween.TRANS_SINE)
+
+## Which painting to use, and where: [texture, keep, rect]. The one nearest the screen's shape goes
+## first, but a painting that can cover the whole screen with its keep box safe beats one that would
+## have to shrink (at 768x400, 1.92:1, the 16:9 painting can't cover it safely; the ultrawide can).
+static func pick_backdrop(arts: Array, s: Vector2, reserve: float) -> Array:
+	var order := arts.duplicate()
+	order.sort_custom(func(a, b):
+		var ra: float = a[0].get_size().x / a[0].get_size().y
+		var rb: float = b[0].get_size().x / b[0].get_size().y
+		return absf(log(ra / (s.x / s.y))) < absf(log(rb / (s.x / s.y))))
+	for a in order:
+		var r := backdrop_rect(a[0].get_size(), a[1], s, reserve)
+		if r.grow(0.5).encloses(Rect2(Vector2.ZERO, s)):
+			return [a[0], a[1], r]
+	return [order[0][0], order[0][1], backdrop_rect(order[0][0].get_size(), order[0][1], s, reserve)]
 
 ## Where the painting goes on a `s`-sized screen: covering it, centred, unless that would cut the
 ## `keep` box (fractions of the painting) or leave less than `reserve` px under it for the menu; then
