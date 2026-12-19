@@ -1,51 +1,58 @@
-# Slop Wars web export: private itch review page
+# Slop Wars web export: private itch review page (widescreen + approved wide title)
 
-Duff's call (Dec 19, 2026): this build replaces the old 4cd35cb build on the private review page.
-This branch only carries the build. No PR, no merge. Nothing here has been published or uploaded.
+Torque's green light (Dec 19, 5:35 PM CT) after Codex FRESH-EYES REVIEW: PASS at the exact head below.
+This build replaces 91ad73a's on the private review page (that one's note is `RESULT-91ad73a.md`). This
+branch only carries builds: no PR, no merge to main, nothing published by me. Torque uploads.
 
 | | |
 |---|---|
-| Source | Honesty PR #19, branch `claude/slop-wars-campaign` |
-| Source head | `91ad73a6053f4a16db13657435e41448c085062d` |
+| Source | `claude/slop-wars-campaign` (PR #19 line, draft), merged into this branch unchanged |
+| Source head | `42ef45720d87fec9a9906aeae5a27c57d83263d7` |
+| Review | Codex FRESH-EYES REVIEW: PASS at that head (PR #19 comment, 2026-12-19 23:33 UTC) |
+| CI | Run #12 on that head: `checks` (all five steps), `screens` (incl. 768x400), `android`: all success |
 | Engine | Godot `4.8.stable.official.6b1d9928d` (Linux, headless) |
-| Export preset | `Web` in `project/export_presets.cfg`, `--export-release`, `variant/thread_support=false` → template `web_nothreads_release.zip` |
-| Build stamp | `91ad73a6053f 2026-12-18` (written by `project/tools/stamp_build.sh` from the clean head; shown in Menu > Settings) |
-| Zip | `web-export/slop-wars-web-91ad73a.zip` |
-| Zip size | 90,928,593 bytes |
-| Zip sha256 | `c6c8ab71974b0e5c6e76347ed307b2e87dde15482ee34f770e4ca7ee001d6af3` (also in `SHA256SUMS`) |
+| Export preset | `Web`, `--export-release`, `variant/thread_support=false` → `web_nothreads_release.zip` (index.wasm byte-identical to that template's godot.wasm; `GODOT_THREADS_ENABLED = false`) |
+| Build stamp | `42ef45720d87 2026-12-19` (`project/tools/stamp_build.sh` on the clean head) |
+| Zip | `web-export/slop-wars-web-42ef457.zip` |
+| Zip size | 99,722,788 bytes |
+| Zip sha256 | `0a64d5aadd264efdaa9c21c2dbcfb07b11b1415291bacda5044ad2e41507fd51` (also in `SHA256SUMS`) |
 
-Zip contents (`index.html` at the root, which itch needs):
+Zip contents (`index.html` at the root):
 
 | File | Bytes |
 |---|---|
 | index.html | 5,316 |
 | index.js | 282,807 |
 | index.wasm | 32,012,415 |
-| index.pck | 81,820,296 |
+| index.pck | 90,643,736 |
 | index.png | 21,443 |
 | index.audio.worklet.js | 7,298 |
 | index.audio.position.worklet.js | 2,968 |
 
-## What I checked, and how
+The pack is about 9 MB bigger than 91ad73a's: the two approved widescreen title paintings
+(`title/wide_16x9.png`, `title/wide_ultra.png`). The old wide key art (`title/key_art.png`) is not in it.
 
-1. **Test suite at the head.** I ran the five test steps from `.github/workflows/build.yml` (`checks` job) locally after `godot --headless --path project --import`. Every one printed its PASS line, and none of the logs has a `SCRIPT ERROR` or `Parse Error`:
-   - `tests/campaign_rules_tests.gd` → `CAMPAIGN RULES PASS`
-   - `tests/campaign_sim.gd` → `CAMPAIGN SIM PASS`
-   - `tests/campaign_dialogue_fit.gd` → `CAMPAIGN DIALOGUE FIT PASS`
-   - `tests/episode_rules_tests.gd` → `EPISODE RULES PASS`
-   - `tests/campaign_autoplay.gd -- vig 10` → `battles 88, losses 1, SHIP ITs 46, baton passes 21, dual techs 153, lead Lv 30, difficulty normal` / `CAMPAIGN AUTOPLAY PASS (vig)` (325 s, start to credits)
-2. **Right template.** `index.wasm` is byte-identical to `godot.wasm` in Godot 4.8's `web_nothreads_release.zip`, and `index.html` has `GODOT_THREADS_ENABLED = false`.
-3. **Crew portraits are in.** `project/portraits/{vig,blitzo,torque,claude}.png` are painted 627×627 fox portraits at this head. `campaign/ui.gd` and `fox.gd` preload them, and their paths appear in `index.pck`. Per-mood portraits (`portraits/<id>_<mood>.png`) don't exist yet; the code falls back to the base portrait for those.
-4. **Title screen in a headless browser at phone size.** I unzipped the zip and served it from plain `python3 -m http.server`, with no COOP/COEP headers. Then I loaded it in Playwright Chromium (SwiftShader WebGL) at a 390×844 viewport, scale 2, with `isMobile` and `hasTouch` set, and took screenshots at 5, 15, 30, 45, 60 and 90 s. At 5 s the screen was black (still loading). From 15 s on, the title screen shows: the studio office scene with the foxes, the 3 Eyed Fox logo, "SLOP WARS / Episode 1 · We Come in Peace (Probably)", and the New game and The campaign buttons. Over the 90 s: 0 page errors, 0 console errors, 0 failed requests. Canvas was 780×1688 backing, 390×844 CSS.
+## What I checked
+
+1. Tests at the head: CI run #12 (above). Locally at the same head, `tests/title_layout.gd` passed at
+   390x844, 768x400, 844x390, 1920x1080, 2340x1000, 2400x1080 and 1280x800, and failed as it should when the
+   painting was moved up 200 units at 2340x1000 (scratch change, never committed).
+2. The pack holds `title/wide_16x9.png`, `title/wide_ultra.png`, the crew portraits and the stamp.
+3. Browser: the zip unzipped and served by plain `python3 -m http.server` (no COOP/COEP headers), loaded in
+   headless Chromium (SwiftShader WebGL) as a touch phone, screenshots at 15 s and 25 s:
+   - 390x844 (upright): the title is the card over the office scene, unchanged. 0 page errors, 0 console
+     errors, 0 failed requests.
+   - 844x390 (sideways): the approved painting is the whole backdrop, lettering and all five foxes whole,
+     with the episode line and New game / The campaign / Settings over the table. 0 page errors, 0 console
+     errors, 0 failed requests.
 
 ## What I did NOT check
 
-- The itch.io embed itself: iframe size, fullscreen button, itch's own headers and CDN. Nothing was uploaded.
-- Safari / iOS WebKit (Brittany is on iPhone), Firefox, and any real phone. Only headless Chromium with software WebGL.
-- Touch input and audio in the browser. I didn't tap anything, and headless Chromium had no audio output.
-- Anything past the title screen in the web build, including whether the crew portraits display correctly on the web. The full-campaign autoplay ran in headless Godot, not in the browser.
-- Load time on a real connection. The local server took about 15 s to the title screen, with about 91 MB to download.
-- Layout note, not a defect call: at 390×844 the title card sits in the upper two-thirds, with empty dark space below it.
-- CI on GitHub for this head. These results are from my local run, not a CI run number.
+- The itch.io embed (iframe size, fullscreen, itch's headers); nothing was uploaded by me.
+- Safari / iOS, Firefox, a real phone, a real rotation, touch input, audio.
+- Anything past the title screen in the browser (the campaign's wide screens are covered by CI `screens`,
+  in Godot, not in a browser).
+- The title with a save present (Continue makes four buttons in the row).
+- Load time on a real connection (about 100 MB to download).
 
 AI-Agent: claude
