@@ -58,6 +58,8 @@ func _rules() -> void:
 						if b == null:
 							continue
 						_lesson(b, poke_first)
+						if not poke_first and off != lead:
+							_followed(_begin(diff, lead, off, seed), "%s leading, %s on the Harness" % [lead, off])
 	# Any other fight: enemies in their turn order, and a weakness hit can still finish one off.
 	var first := 0
 	var gone := 0
@@ -77,6 +79,30 @@ func _rules() -> void:
 				gone += int(b.units[m.target].ko)
 				break
 	ok(first == 24 and gone > 12, "a fight that isn't the first one has changed (%d enemy starts, %d finished off)" % [first, gone])
+
+## Doing only what the tips say, and guarding when there is none, knocks both enemies over and gets to SHIP IT.
+func _followed(b, who: String) -> void:
+	var downs := 0
+	var quiet := 0
+	for turn in 14:
+		if b.phase != "input":
+			break
+		var a: Dictionary = b.teach_step()
+		quiet += int(a.is_empty())
+		var legal: bool = a.is_empty() or b.legal().any(func(l): return l.kind == a.kind and l.get("skill", "") == a.get("skill", "") \
+			and l.get("to", -1) == a.get("to", -1) and (a.kind in ["baton", "all_out"] or l.get("target", -1) == a.get("target", -1)))
+		ok(legal, "%s: the tip says something you can't do: %s" % [who, a])
+		if not legal:
+			return
+		var from: int = b.events.size()
+		b.act(a if not a.is_empty() else {"kind": "guard"})
+		downs += b.events.slice(from).filter(func(e): return e.t == "one_more").size()
+		if a.get("kind", "") == "all_out":
+			ok(downs == 2 and b.stats.all_outs == 1, "%s: SHIP IT after %d knock-downs" % [who, downs])
+			ok(b.teach_step().is_empty(), "%s: still teaching after SHIP IT" % who)
+			ok(quiet <= 2, "%s: %d turns with no tip on the way" % [who, quiet])
+			return
+	ok(false, "%s: the tips never got to SHIP IT" % who)
 
 func _lesson(b, poke_first: bool) -> void:
 	ok(b.phase == "input", "the enemies act before the crew")
@@ -172,6 +198,8 @@ func _screens() -> void:
 	Campaign.autoplay = false
 	await _play("blitzo", "", "")
 	await _play("vig", "blitzo", "b")      # the Reviewer goes first, who has more commands
+	await _play("blitzo", "torque", "c")   # the lead can't swap with the Harness, where the only Test skill is
+	await _play("torque", "blitzo", "d")   # the same the other way round
 	State.erase()
 
 func _play(lead: String, off: String, tag: String) -> void:
@@ -211,6 +239,9 @@ func _play(lead: String, off: String, tag: String) -> void:
 		await process_frame
 	await create_timer(0.8).timeout
 	await shot(tag + "4_one_more")
+	if v.core.teach_step().get("kind", "") != "baton":      # nobody the lead can pass to has it: the other way round
+		await _follow(v, tag)
+		return
 	tip_ok(v, "BATON PASS")
 	await tap("BATON PASS")
 	await create_timer(1.0).timeout
@@ -222,34 +253,52 @@ func _play(lead: String, off: String, tag: String) -> void:
 		for l in b.get_children().filter(func(c): return c is Label):
 			for other in rows:
 				ok(other == b or not l.get_global_rect().intersects(other.get_global_rect()), "'%s' runs into %s" % [l.text, other.text])
-	# Hand the go over, as the tip said, and the last idea comes up: everyone down, SHIP IT.
-	var to := -1
-	for i in v.core.front + [v.core.bench]:
-		if to < 0 and v.core.can_baton(i) and not v.core.teach_move(i).is_empty():
-			to = i
+	# Hand the go over, as the tip said, and follow the rest.
+	var to: int = v.core.teach_step().get("to", -1)
 	ok(to >= 0, "nobody to pass to")
 	if to < 0:
 		return
 	await tap("→ " + v.core.units[to].name)
-	while not (v.core.phase == "input" and v.core.cur == to and find("ATTACK") != null) and not stuck():
-		await process_frame
-	await create_timer(1.0).timeout
-	await shot(tag + "6_passed")
-	tip_ok(v, "Tap SKILL")
-	var n: Dictionary = v.core.teach_move(v.core.cur)
-	await tap("SKILL")
-	await tap(D.SKILL[n.skill].name)
-	await create_timer(0.4).timeout
-	await tap(v.core.units[n.target].name)
-	while find("SHIP IT!") == null and not stuck():
-		await process_frame
-	await create_timer(1.0).timeout
-	await shot(tag + "7_ship_it")
-	tip_ok(v, "SHIP IT!")
-	await tap("SHIP IT!")
-	while v.core.phase not in ["won", "lost"] and find("ATTACK") == null and not stuck():
-		await process_frame
-	ok(v.core.stats.all_outs == 1, "SHIP IT did nothing")
-	await create_timer(1.0).timeout
-	ok(not is_instance_valid(v) or tips(v).is_empty(), "a tip is still up after SHIP IT")
-	print("the fight after SHIP IT: ", v.core.phase if is_instance_valid(v) else "over")
+	await _follow(v, tag)
+
+## The rest of the fight by its tips alone, with real taps, until SHIP IT.
+func _follow(v: Node, tag: String) -> void:
+	for turn in 10:
+		while not (v.core.phase == "input" and find("GUARD") != null) and not stuck():
+			await process_frame
+		await create_timer(1.0).timeout
+		var a: Dictionary = v.core.teach_step()
+		await shot("%s6_follow%d_%s" % [tag, turn, a.get("kind", "none")])
+		if a.is_empty():
+			ok(tips(v).is_empty(), "a tip with nothing to say")
+			await tap("GUARD")
+			await create_timer(1.0).timeout
+			continue
+		match a.kind:
+			"all_out":
+				tip_ok(v, "SHIP IT!")
+				await tap("SHIP IT!")
+				while is_instance_valid(v) and v.core.phase not in ["won", "lost"] and find("ATTACK") == null and not stuck():
+					await process_frame
+				if is_instance_valid(v):
+					ok(v.core.stats.all_outs == 1, "SHIP IT did nothing")
+				await create_timer(1.0).timeout
+				ok(not is_instance_valid(v) or tips(v).is_empty(), "a tip is still up after SHIP IT")
+				return
+			"baton":
+				tip_ok(v, "BATON PASS")
+				await tap("BATON PASS")
+				await tap("→ " + v.core.units[a.to].name)
+			"attack":
+				tip_ok(v, "Tap ATTACK")
+				await tap("ATTACK")
+				await create_timer(0.4).timeout
+				await tap(v.core.units[a.target].name)
+			"skill":
+				tip_ok(v, "Tap SKILL")
+				await tap("SKILL")
+				await tap(D.SKILL[a.skill].name)
+				await create_timer(0.4).timeout
+				await tap(v.core.units[a.target].name)
+		await create_timer(1.0).timeout
+	ok(false, "%s: the tips never got to SHIP IT on the screens" % tag)

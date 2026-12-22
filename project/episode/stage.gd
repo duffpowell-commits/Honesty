@@ -600,8 +600,9 @@ func show_table(on: bool) -> void:
 		bit.card.position = bit.card_at
 		bit.card.rotation = Vector3(-0.25, 0, 0)
 
-## The printer's last word on lunch: the signs fall over and the two patties change places. Only the marks
-## on the patties still say which is which.
+## The printer's last word on lunch: the signs flip over, face down, and the two patties change places. Only the
+## marks on the patties still say which is which (a sign left readable would now name the wrong one).
+const FACE_DOWN := -PI * 1.5 + 0.07
 func shuffle_table(time := 0.6) -> void:
 	for p in 2:
 		var bit: Dictionary = patties[p]
@@ -610,10 +611,10 @@ func shuffle_table(time := 0.6) -> void:
 		if reduced or time <= 0.0:
 			bit.node.position = there
 			bit.card.position = flat
-			bit.card.rotation = Vector3(-1.5, 0, 0)
+			bit.card.rotation = Vector3(FACE_DOWN, 0, 0)
 			continue
 		var tw := create_tween().set_trans(Tween.TRANS_SINE)
-		tw.tween_property(bit.card, "rotation", Vector3(-1.5, 0, 0), time * 0.5).set_ease(Tween.EASE_IN)
+		tw.tween_property(bit.card, "rotation", Vector3(FACE_DOWN, 0, 0), time * 0.5).set_ease(Tween.EASE_IN)
 		tw.parallel().tween_property(bit.card, "position", flat, time * 0.5)
 		# Round each other, one in front and one behind, so they never pass through.
 		var mid: Vector3 = (bit.at + there) / 2.0 + Vector3(0, 0, 0.21 if p == 0 else -0.13)

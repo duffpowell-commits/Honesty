@@ -102,7 +102,7 @@ From `project/`:
 tools/episode_checks.sh
 ```
 
-It runs the rules tests headless, a malformed-save check, then thirteen touch runs (`win`, `lose`, `lose_green`, `lose_drift`,
+It runs the rules tests headless, a malformed-save check, then fourteen touch runs (`win`, `odd`, `lose`, `lose_green`, `lose_drift`,
 `lose_backlog`, `lose_scope`, `resume`, `resume_backlog`, `menu` and `slip` at 844x390; `win`, `lose` and `slip` at
 390x844), and ends with `EPISODE CHECKS PASS` or `EPISODE CHECKS FAIL`. A run
 counts only if it prints its own PASS line and the engine logged no script error on the way.

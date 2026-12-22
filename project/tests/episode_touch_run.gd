@@ -4,6 +4,7 @@ extends SceneTree
 ##       --script res://tests/episode_touch_run.gd -- win [folder for screenshots]
 ## Modes: win (start to the end card, best play), lose (miss the patty deadline, retry),
 ## lose_green / lose_drift / lose_backlog / lose_scope (the same in a later incident),
+## odd (COOKED marked before the plan, left in the middle of the result, picked up again; ends after Incident 1),
 ## resume (leave mid-outage, come back through Continue, same turn), resume_backlog (leave in the
 ## second wave), menu (Title screen from the
 ## menu in the middle of a timed pause, then Restart incident: neither may hang), slip (starts at
@@ -71,7 +72,7 @@ func _initialize() -> void:
 		shots = args[1]
 		DirAccess.make_dir_recursive_absolute(shots)
 	lose_enc = {"lose": "patty", "lose_green": "green", "lose_drift": "drift", "lose_backlog": "backlog", "lose_scope": "scope"}.get(mode, "")
-	leave_enc = {"resume": "drift", "resume_backlog": "backlog"}.get(mode, "")
+	leave_enc = {"resume": "drift", "resume_backlog": "backlog", "odd": "patty"}.get(mode, "")
 	Episode.save_path = "user://episode_touch_%s.cfg" % mode
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Episode.save_path))
 	if mode == "slip":
@@ -184,7 +185,7 @@ func _newcomer_done() -> void:
 		"the patties' signs: %s" % str(signs.keys()))
 	if mode != "win":
 		return
-	for key in Episode.WHY:
+	for key in ["plan", "raw", "cooked", "coffee", "check"]:
 		for l in Episode.WHY[key]:
 			check(heard.has(l), "never heard why (%s): %s" % [key, l])
 	check(swapped, "the printer never swapped the patties")
@@ -298,6 +299,8 @@ func _process(delta: float) -> bool:
 		return _card(title, list)
 	if hud.phone:
 		return false
+	if hud.waiting and mode == "odd" and phase == 0 and r.enc == "patty" and r.made[1] and not r.brief:
+		return _leave(r)         # the mark is made and saved; the reason for the next step hasn't been said yet
 	if hud.waiting:
 		if ep.stage.offline_sign.visible:
 			snap("outage_scene")
@@ -387,17 +390,23 @@ func _process(delta: float) -> bool:
 					if str(kept[f]) != str(back[f]):
 						print("  differs: %s  left %s  back %s" % [f, kept[f], back[f]])
 				check(back == kept, "came back to a different turn than the one left")
-				if leave_enc == "drift":
+				if leave_enc == "patty":
+					check(heard.has("Vig: 1 of 2 marked, and nobody’s written down what the marks mean."), "coming back does not say what is on the table")
+					for l in Episode.WHY.plan_late:
+						check(heard.has(l), "left before the reason was said, and it never was: " + l)
+				elif leave_enc == "drift":
 					check(ep.stage.offline_sign.visible, "Claude isn’t shown offline after coming back")
 				else:
 					check(ep.stage.fable_body.visible and not Episode.Wardrobe.mesh_of(ep.stage.mover(Rules.CLAUDE).fox).visible,
 						"Claude came back from the save without the Fable body")
-				check(not (("INCIDENT 3" if leave_enc == "drift" else "INCIDENT 4") in seen_cards.slice(seen_cards.rfind("SLOP WARS"))), "the incident restarted instead of resuming")
-			if plan_for != key_of(r) or plan.is_empty():
+				check(not ({"drift": "INCIDENT 3", "patty": "INCIDENT 1"}.get(leave_enc, "INCIDENT 4") in seen_cards.slice(seen_cards.rfind("SLOP WARS"))), "the incident restarted instead of resuming")
+			if plan_for != key_of(r) or plan.is_empty() or (mode == "odd" and r.enc == "patty"):
 				# A careful player reads before acting; the shortest line would skip a look that costs no turn.
 				var look: Dictionary = r.find_action(Rules.TORQUE, "scan")
 				if r.enc in ["green", "backlog"] and not r.scanned and look.get("enabled", false):
 					plan = [[Rules.TORQUE, "scan", -1]]
+				elif mode == "odd" and r.scanned and not r.made[1]:
+					plan = [[Rules.CLAUDE, "sear", 1]]
 				else:
 					plan = solve(r)
 				check(not plan.is_empty(), "no winning line from here in " + r.enc)
@@ -610,7 +619,7 @@ func _card(title: String, list: Array) -> bool:
 	var want := ""
 	match title:
 		"SLOP WARS":
-			if mode == "resume" and phase == 1:
+			if mode in ["resume", "odd"] and phase == 1:
 				want = "card:continue"
 				check(not find(list, want).is_empty(), "no Continue on the title after leaving mid-game")
 			else:
@@ -630,6 +639,13 @@ func _card(title: String, list: Array) -> bool:
 				return false
 			phase = 1
 			want = "card:retry"
+		"ALL CHECKS PASSED" when mode == "odd":
+			check(phase == 2, "the odd route was never left and picked up")
+			check(heard.has(Episode.WHY.raw_late[0]), "COOKED marked first and the raw one still gets 'which first?'")
+			check(not heard.has(Episode.WHY.raw[0]), "asked where to start with one marked")
+			check(swapped and not ep.stage.patties[0].node == null, "no swap on the odd route")
+			finish()
+			return false
 		"ALL CHECKS PASSED":
 			# Most runs ask Torque. Two take the bait, and must pay one point of chaos for it.
 			want = "card:ship" if mode in ["lose_green", "resume"] else "card:look"
