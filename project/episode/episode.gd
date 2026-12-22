@@ -62,7 +62,8 @@ var carry := 0                 # chaos carried into the next incident
 var stats := fresh_stats()
 var saved_rules := {}
 var unreadable := false       # there is a save file, and it could not be read
-var unsaved := false          # the last thing to save did not reach the file (the menu says so)
+var owed: ConfigFile = null   # the last save of the run, if it did not reach the file
+var unsaved := false          # the last switch did not reach the file
 var prefs := {"reduce": false, "large": false, "sound": true}
 var skipping := false
 var running := false           # a run is under way (the play clock's whole)
@@ -189,27 +190,52 @@ func _save(with_rules := true) -> void:
 	cfg.set_value("run", "rules", rules.to_dict() if with_rules and chapter in TITLES else {})
 	for key in prefs:
 		cfg.set_value("prefs", key, prefs[key])
+	_keep(cfg)
+
+## Writes the run down. What doesn't reach the file is owed: the next switch, save or way out tries it again,
+## and the menu says so until it is there.
+func _keep(cfg: ConfigFile) -> bool:
 	# A save that can't be read may still be somebody's run: a new one goes beside it, never over it.
 	if unreadable:
 		unreadable = DirAccess.rename_absolute(save_path, save_path + ".unreadable") != OK
-	unsaved = unreadable or not _write(cfg)
+	owed = cfg if unreadable or not _write(cfg) else null
+	unsaved = owed != null
+	_tell()
+	return owed == null
+
+func _tell() -> void:
 	if hud != null:
 		hud.unsaved = unsaved
+		hud.run_owed = owed != null
 
-## The new save is written beside the old one and only then takes its place, so a write that fails, or
-## a phone that dies in the middle of it, leaves the old one whole.
+## The new save is written beside the old one, read back, and only then takes its place. A full disk can
+## cut a file short and still call it saved, so nothing but the bytes themselves counts.
 static func _write(cfg: ConfigFile) -> bool:
 	var beside := save_path + ".new"
-	return cfg.save(beside) == OK and DirAccess.rename_absolute(beside, save_path) == OK
-
-## Puts one switch in the save and leaves the rest of the file as it is. False, and nothing written, if
-## the file is there and can't be read: what this would write back is a save without the run in it.
-func _save_pref(key: String) -> bool:
-	var cfg := ConfigFile.new()
-	if cfg.load(save_path) != OK and FileAccess.file_exists(save_path):
+	var want := cfg.encode_to_text().to_utf8_buffer()
+	var f := FileAccess.open(beside, FileAccess.WRITE)
+	if f == null:
 		return false
-	cfg.set_value("prefs", key, prefs[key])
-	return _write(cfg)
+	f.store_buffer(want)
+	f.close()
+	return _whole(beside, want) and DirAccess.rename_absolute(beside, save_path) == OK
+
+static func _whole(path: String, want: PackedByteArray) -> bool:
+	return FileAccess.get_file_as_bytes(path) == want
+
+## Puts the switches in the save and leaves the rest of the file as it is; with a run still owed, the run goes
+## in too. All of them, not just the one pressed: "reduce motion" may have come from the earlier build, and a
+## file without it would forget that. False, and nothing written, if the file is there and can't be read: what
+## this would write back is a save without the run in it.
+func _save_prefs() -> bool:
+	var cfg := owed
+	if cfg == null:
+		cfg = ConfigFile.new()
+		if cfg.load(save_path) != OK and FileAccess.file_exists(save_path):
+			return false
+	for key in prefs:
+		cfg.set_value("prefs", key, prefs[key])
+	return _keep(cfg) if owed != null else _write(cfg)
 
 func has_run() -> bool:
 	return chapter != "opening" or not saved_rules.is_empty()
@@ -217,7 +243,7 @@ func has_run() -> bool:
 func _apply_prefs() -> void:
 	stage.set_reduced(prefs.reduce)
 	hud.prefs = prefs
-	hud.unsaved = unsaved
+	_tell()
 	music.volume_db = -12.0 if prefs.sound else -80.0
 	hud.redraw()
 
@@ -236,10 +262,12 @@ func _on_chose(id: String) -> void:
 			if id.begins_with("set:"):
 				var key := id.trim_prefix("set:")
 				prefs[key] = not prefs[key]
-				unsaved = not _save_pref(key)
+				unsaved = not _save_prefs()
 				_apply_prefs()
 
 func _reload(how: String) -> void:
+	if owed != null:
+		_keep(owed)      # one more try before what isn't in the file is gone
 	dead = true
 	boot = how
 	get_tree().reload_current_scene()
