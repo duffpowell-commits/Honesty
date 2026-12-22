@@ -484,11 +484,9 @@ func _spots() -> void:
 			b.set_meta(m[0], m[1])
 		for state in ["normal", "hover", "pressed"]:
 			var sb := StyleBoxFlat.new()
-			sb.bg_color = Color(GOLD, 0.34 if state == "pressed" else 0.12)
+			sb.bg_color = Color(GOLD, 0.34 if state == "pressed" else 0.06)       # see-through: the lines have to show
 			sb.border_color = Color("#ffd98a")
 			sb.set_border_width_all(maxi(3, roundi(4 * k)))
-			sb.shadow_color = Color(INK, 0.75)
-			sb.shadow_size = roundi(2.5 * k)
 			sb.set_corner_radius_all(int(sz.y / 2.0))
 			b.add_theme_stylebox_override(state, sb)
 		b.pressed.connect(_choose_bar.bind(o[0]))
