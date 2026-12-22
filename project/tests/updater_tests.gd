@@ -135,9 +135,21 @@ func _run() -> void:
 	check(await until(func(): return up.state == "ready"), "the right file wasn't accepted: " + up.words.text)
 	check(FileAccess.file_exists(Up.APK) and FileAccess.get_sha256(Up.APK) == sum, "the file on disk isn't the one the page named")
 	check(up.go.text == "Install", "nothing to press to install it")
+	check(up.get("handed") == 1, "a checked file went to Android %s times" % [up.get("handed")])
+	up.go.pressed.emit()
+	check(up.get("handed") == 2, "pressing Install again didn't open it again")
 	if shots != "":
 		await create_timer(0.5).timeout
 		root.get_texture().get_image().save_png("%s/install_%dx%d.png" % [shots, root.size.x, root.size.y])
+
+	# The file is checked again at every press: one that changed on the phone since is refused, then fetched afresh.
+	FileAccess.open(Up.APK, FileAccess.WRITE).store_string("changed since")
+	up.go.pressed.emit()
+	check(up.get("handed") == 2 and up.state == "failed" and not FileAccess.file_exists(Up.APK), "a file that changed after the download went to Android")
+	check(up.go.text == "Update now", "after a refused file the button says " + up.go.text)
+	up.go.pressed.emit()
+	check(await until(func(): return up.state == "ready"), "it couldn't be downloaded again after a refused file")
+	check(up.get("handed") == 3, "the fresh file wasn't handed over")
 
 	# Later holds until the player asks.
 	fresh(44)
@@ -146,6 +158,20 @@ func _run() -> void:
 	up.sheet.find_children("*", "Button", true, false)[1].pressed.emit()
 	await frames(60)
 	check(up.sheet == null, "Later didn't hold")
+	# Only that build was turned down: it goes on looking by itself, stays quiet about 50, and offers 51.
+	var looks := asked.count("version.json")
+	up.last = -1e9
+	check(await until(func(): return asked.count("version.json") > looks), "after Later it stopped looking")
+	await frames(30)
+	check(up.sheet == null and "Later" in up.said, "the build put off was offered again: " + up.said)
+	post(51, sum)
+	up.last = -1e9
+	check(await until(func(): return up.sheet != null), "a newer build than the one put off was never offered")
+	check(up.sheet == null or "51" in up.words.text, "the offer after Later is for the wrong build")
+	if up.sheet != null:
+		up.sheet.find_children("*", "Button", true, false)[1].pressed.emit()
+	await frames()
+	post(50, sum)
 	up.look(true)
 	check(await until(func(): return up.sheet != null), "asking for updates didn't bring the offer back")
 	if shots == "":

@@ -3,7 +3,10 @@ extends CanvasLayer
 ## page, and when a newer build is there it says so on the title screen: Update now or Later. Update now downloads
 ## the APK, checks it is the exact file the page named, and hands it to Android's installer, which asks the player.
 ## Off everywhere else: web, desktop, tests, and any build made without build_code.txt (the CI build number).
-## It never opens during play or a story scene: the scene on screen has to say it is `on_title()`.
+## On its own it never speaks during play or a story scene: the scene on screen has to say it is `on_title()`. The
+## one other way in is the player pressing Check for updates in Settings, which only changes a line of text there.
+## Later turns down that one build: it keeps looking, and offers the next one. The file is checked against the page's
+## SHA-256 every time it is handed to Android, not only when it arrives.
 ##
 ## The page is only written by the `publish` job in .github/workflows/slop-wars-campaign.yml, for a build
 ## somebody chose by tagging it. Every build is signed with the studio key, so an update keeps the save.
@@ -25,10 +28,11 @@ var page := PAGE
 var on := false                 # this build can update itself
 var mine := 0
 var offer := {}                 # what version.json said, when it is newer than this build
-var put_off := 0                # the build the player said Later to, until the app restarts
+var put_off := 0                # the newest build the player said Later to, until the app restarts
 var state := "idle"             # idle, looking, offered, loading, ready, failed
 var said := ""                  # one line for the settings page
 var last := -1e9
+var handed := 0                 # times a checked file went to Android
 var http: HTTPRequest
 var sheet: Control
 var words: Label
@@ -68,7 +72,7 @@ func _process(_delta: float) -> void:
 		return
 	if state == "idle" and Time.get_ticks_msec() / 1000.0 - last > AGAIN:
 		look()
-	elif state == "offered" and sheet == null and offer.code != put_off:
+	elif state == "offered" and sheet == null:
 		_open()
 
 func _on_title() -> bool:
@@ -103,6 +107,8 @@ func _on_page(result: int, code: int, _h: PackedStringArray, body: PackedByteArr
 	var d := read_page(body.get_string_from_utf8()) if result == HTTPRequest.RESULT_SUCCESS and code == 200 else {}
 	if d.is_empty():
 		said = "Couldn’t reach the download page."
+	elif d.code > mine and d.code <= put_off:
+		said = "Build %d is out. You chose Later." % d.code
 	elif d.code > mine:
 		offer = d
 		state = "offered"
@@ -132,7 +138,10 @@ func _open() -> void:
 	go = _button(p, "Update now", Rect2(16 * k, h - 64 * k, half, 48 * k), k, _go)
 	_button(p, "Later", Rect2(26 * k + half, h - 64 * k, half, 48 * k), k, func():
 		put_off = offer.code
-		_shut())
+		_shut()
+		state = "idle"          # keeps looking: only this build was turned down
+		offer = {}
+		said = "")
 
 func _label(on_what: Control, text: String, r: Rect2, px: int, color: Color, font: Font, k: float) -> Label:
 	var l := Label.new()
@@ -196,16 +205,22 @@ func _on_apk(result: int, code: int, _h: PackedStringArray, _b: PackedByteArray)
 	if result != HTTPRequest.RESULT_SUCCESS or code != 200:
 		state = "failed"
 		words.text = "The download stopped. Check your signal, then press Update now again."
-	elif FileAccess.get_sha256(APK) != offer.sha256:
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(APK))
-		state = "failed"
-		words.text = "The file didn’t arrive whole, so I didn’t open it. Press Update now to try again."
 	else:
 		state = "ready"
-		go.text = "Install"
-		words.text = "Android will ask you to confirm. The first time, allow Slop Wars to install apps, then come back and press Install."
 		_install()
 
-func _install() -> void:
+## Hands the file to Android, but only if it is still, byte for byte, the one the page named.
+func _install() -> bool:
+	if not FileAccess.file_exists(APK) or FileAccess.get_sha256(APK) != offer.sha256:
+		if FileAccess.file_exists(APK):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(APK))
+		state = "failed"
+		go.text = "Update now"
+		words.text = "The file isn’t whole, so I didn’t open it. Press Update now to download it again."
+		return false
+	go.text = "Install"
+	words.text = "Android will ask you to confirm. The first time, allow Slop Wars to install apps, then come back and press Install."
+	handed += 1
 	if OS.get_name() == "Android" and OS.shell_open(ProjectSettings.globalize_path(APK)) != OK:
 		words.text = "Android didn’t open the installer. Press Install to try again."
+	return true

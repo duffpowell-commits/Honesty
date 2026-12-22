@@ -21,6 +21,7 @@ const T := Rules.TORQUE
 const C := Rules.CLAUDE
 ## Chapter names are what a save holds, so the three-incident build's names are all still here.
 const ORDER := ["opening", "patty", "greenlight", "green", "belch", "drift", "pileup", "backlog", "creep", "scope", "finish", "end"]
+const SCENES := ["greenlight", "belch", "pileup", "creep"]      # between two incidents, in the room the last one left
 const TITLES := {"patty": ["INCIDENT 1", "THE GRAY PATTIES"], "green": ["INCIDENT 2", "FALSE GREEN"],
 	"drift": ["INCIDENT 3", "DRIFT HYDRA"], "backlog": ["INCIDENT 4", "BACKLOG WAVE"], "scope": ["FINAL INCIDENT", "SCOPE CREEP"]}
 const OPENERS := {"patty": "Vig: Don’t guess. Torque can see inside them.",
@@ -427,7 +428,7 @@ func _begin() -> void:
 
 func _story() -> void:
 	running = true
-	if chapter in ["greenlight", "belch", "pileup", "creep"]:
+	if chapter in SCENES:
 		dress(chapter)          # a run picked up at a scene: the room as that scene finds it
 	while true:
 		hud.progress = {"chapter": chapter, "done": stats.done, "mistakes": stats.mistakes, "turns": stats.turns}
@@ -515,6 +516,9 @@ func battle(enc: String) -> bool:
 	var loaded := not saved_rules.is_empty() and rules.from_dict(saved_rules) and rules.enc == enc
 	saved_rules = {}
 	if loaded and rules.outcome == "won":
+		var next: String = ORDER[ORDER.find(enc) + 1]
+		if next in SCENES:
+			dress(next)        # the room as the win left it: the marks on lunch, the proven lights
 		return true            # saved on the winning turn: it stays won
 	var resumed := loaded and not rules.over()
 	if not resumed:

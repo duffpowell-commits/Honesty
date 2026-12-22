@@ -60,6 +60,8 @@ jobs:
           grep -E '^step |^battles|AUTOPLAY' autoplay.log | tail -12
           grep -q '^CAMPAIGN AUTOPLAY PASS' autoplay.log
           ! grep -E 'SCRIPT ERROR|Parse Error' autoplay.log
+      - name: The publish gate's own rules
+        run: python3 release/gate_tests.py
       - name: The updater, against a pretend download page
         run: |
           timeout 300 godot --headless --path project --script res://tests/updater_tests.gd 2>&1 | tee updater.log
@@ -69,6 +71,11 @@ jobs:
         run: |
           timeout 600 godot --headless --path project --script res://tests/episode_rules_tests.gd 2>&1 | tee rules.log
           grep -q 'EPISODE RULES PASS' rules.log
+      - name: Leaving after a win and pressing Continue
+        run: |
+          timeout 600 godot --headless --path project --script res://tests/episode_resume_tests.gd 2>&1 | tee resume.log
+          grep -q '^EPISODE RESUME PASS' resume.log
+          ! grep -E 'SCRIPT ERROR|Parse Error' resume.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -176,6 +183,14 @@ jobs:
           "$aapt2" dump badging build/android/slop-wars.apk | grep "^package:" | tee badging.txt
           grep -q "name='com.studio3idfox.slopwars'" badging.txt
           sha256sum build/android/slop-wars.apk | tee build/android/slop-wars.apk.sha256
+      - name: Verify the APK opens sideways, whatever the phone's auto-rotate says
+        run: |
+          aapt2=$(find "$ANDROID_HOME/build-tools" -name aapt2 | sort -V | tail -1)
+          bash project/tools/check_apk_orientation.sh build/android/slop-wars.apk "$aapt2"
+      - name: Verify the APK can update itself
+        run: |
+          aapt2=$(find "$ANDROID_HOME/build-tools" -name aapt2 | sort -V | tail -1)
+          bash release/check_apk.sh build/android/slop-wars.apk "$GITHUB_RUN_NUMBER" "$aapt2"
       - name: Remove the signing key
         if: always()
         run: rm -f debug.keystore
@@ -187,19 +202,32 @@ jobs:
             build/android/slop-wars.apk.sha256
           if-no-files-found: error
 
-  # The public download page. Every other job has to pass on the tagged commit first.
+  # The public download page. It never starts by itself: it takes a slop-wars-play-<number> tag pushed on purpose, every
+  # other job passing on that commit, the owner's approval in the "play" environment, and release/gate.py, which
+  # checks the reviewer passed this exact commit and the build is newer than the page's. One at a time, in order.
   publish:
-    if: startsWith(github.ref, 'refs/tags/slop-wars-play-')
+    if: github.event_name == 'push' && github.ref_type == 'tag' && startsWith(github.ref, 'refs/tags/slop-wars-play-')
     needs: [checks, screens, android]
+    environment: play
+    concurrency:
+      group: slop-wars-publish
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: write
+      actions: read
+      pull-requests: read
+      issues: read
     env:
       GH_TOKEN: ${{ github.token }}
       CODE: ${{ github.run_number }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: The gate
+        run: python3 release/gate_tests.py && python3 release/gate.py
       - uses: actions/download-artifact@v4
         with:
           name: slop-wars-campaign-apk

@@ -11,6 +11,7 @@ signal chose(id: String)     # a card, finisher or phone button
 const Rules = preload("res://episode/rules.gd")
 const Kit = preload("res://episode/kit.gd")
 const Voice = preload("res://voice.gd")
+const Licenses = preload("res://licenses.gd")
 const INK := Color("#141219")
 const CHAR := Color("#211f29")
 const GOLD := Color("#f2bf73")
@@ -789,20 +790,25 @@ func _phone(s: Vector2) -> void:
 						redraw(), "restart")
 			_button(Rect2(inner.position + Vector2(inner.size.x / 2.0 + 3 * k, 3 * (bh + 5 * k)), Vector2(inner.size.x / 2.0 - 3 * k, bh)),
 				"Title screen", "", 1, true, _choose.bind("title"), "title")
-			# Which build this is, so a review can name the exact commit it played. A phone build from the download
-			# page can also look for a newer one here.
-			var row := Rect2(inner.position + Vector2(0, 4 * (bh + 5 * k)), Vector2(inner.size.x, bh))
+			# Which build this is, so a review can name the exact commit it played. Beside it, the licenses, and in a phone
+			# build from the download page a look for a newer one (the player asks here; on its own it only speaks on
+			# the title screen).
 			var up := get_node_or_null("/root/Updater")
+			var keys := [["Licenses", "licenses", func(): add_child(Licenses.new())]]
 			if up != null and up.on:
-				row.size.x = inner.size.x / 2.0 - 3 * k
-				_button(Rect2(row.position + Vector2(inner.size.x / 2.0 + 3 * k, 0), row.size), "Check for updates", "", 4, true, func():
+				keys.push_front(["Check for updates", "update", func():
 					up.look(true)
 					redraw()
 					await up.checked
 					if is_inside_tree() and phone:
-						redraw(), "update")
-			_text("Build " + build_id() + ("" if up == null or up.said == "" else "\n" + up.said), Rect2(row.position + Vector2(0, 6 * k), row.size), 11, DIM,
-				Kit.MONO_FONT).set_meta("build", build_id())
+						redraw()])
+			var y5 := inner.position.y + 4 * (bh + 5 * k)
+			var kw := inner.size.x / 2.0 - 3 * k if keys.size() == 1 else inner.size.x * 0.31
+			var kx := inner.end.x - keys.size() * kw - (keys.size() - 1) * 5 * k
+			_text("Build " + build_id() + ("" if up == null or up.said == "" else "\n" + up.said), Rect2(inner.position.x, y5 + 2 * k, kx - inner.position.x - 6 * k, bh * 1.6),
+				11 if keys.size() == 1 else 10, DIM, Kit.MONO_FONT).set_meta("build", build_id())
+			for i in keys.size():
+				_button(Rect2(kx + i * (kw + 5 * k), y5, kw, bh), keys[i][0], "", 4, true, keys[i][2], keys[i][1])
 
 ## The build stamp: `res://build_stamp.txt`, written from the commit by tools/stamp_build.sh just
 ## before an export (never committed). A build made without it says so.
