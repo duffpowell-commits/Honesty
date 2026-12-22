@@ -17,6 +17,7 @@ import numpy as np
 KIND = {5121: "u1", 5123: "<u2", 5125: "<u4", 5126: "<f4"}
 WIDE = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}
 PAWS = ("open_", "point_")
+SMALL = 400                  # triangles: a loose piece, not the head it sits on
 
 
 def main(path):
@@ -55,6 +56,22 @@ def main(path):
     assert not (on_paw & on_face).any(), "a point is moved by a face shape and a paw shape"
     f_paw, f_face = on_paw[faces].any(1), on_face[faces].any(1)
     assert not (f_paw & f_face).any()
+    # A small loose piece that touches the face goes with it (eight slivers on Vig's). Left on the body, Godot drops it whole
+    # from the simplified copies, and there would be a gap at the cut. Pieces are told apart by where their points are.
+    same = np.unique(np.round(base["POSITION"][0], 5), axis=0, return_inverse=True)[1].ravel()
+    piece = np.arange(same.max() + 1)
+    rest = same[faces[~(f_paw | f_face)]]
+    while True:
+        low = piece[rest].min(1)
+        before = piece.copy()
+        for k in range(3):
+            np.minimum.at(piece, rest[:, k], low)
+        if (piece == before).all():
+            break
+    held, size = piece[same[faces[:, 0]]], np.bincount(piece[rest[:, 0]], minlength=len(piece))
+    body = ~(f_paw | f_face)
+    touching = np.unique(piece[np.intersect1d(same[faces[f_face]], rest)])
+    f_face = f_face | (body & np.isin(held, touching[size[touching] < SMALL]))
     parts = [("", ~(f_paw | f_face), []), ("_face", f_face, face), ("_paws", f_paw, paws)]
 
     # Everything the mesh doesn't own (clips, skin, pictures) is copied over as it is.

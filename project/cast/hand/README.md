@@ -20,6 +20,7 @@ No mesh or paint is copied from the approved rigs; the one picture reused is the
 - **After rebuilding a model**, from `project/`, once each and in this order:
   `python3 tools/rig/relax_hands.py cast/hand/<fox>.glb <size>` (1.03 Vig, 1.0 Draper, 1.05 the other three), then
   `python3 tools/rig/ride_cuffs.py cast/hand/<fox>.glb <metres>` (0.085 Torque, 0.07 Vig and Claude; not the others).
+  Vig only: `python3 tools/rig/vig_third_blink.py cast/hand/vig.glb` (below).
   Last, `python3 tools/rig/split_shapes.py cast/hand/<fox>.glb`: the shape keys go on a face mesh and a paws mesh, so the
   other 90% of the points aren't stored again for each of them. `tests/fox_parts_tests.gd` fails if it's forgotten.
 - **Arms in play:** `episode/acting.gd` poses the whole arm over `idle` and `walk`. `chat` and `talk_kinemiq` aren't used:
@@ -32,4 +33,4 @@ The campaign (`campaign/arena.gd` `RIG`) and the prologue (`episode/stage.gd`) b
 stay in the repo, out of the export.
 
 Vig has an eleventh shape key, `third_blink`: his third eye alone, cut from `blink`. The prologue plays the approved
-third-eye blink on it. After rebuilding vig.glb, run `python3 tools/rig/vig_third_blink.py cast/hand/vig.glb`.
+third-eye blink on it. `tools/rig/vig_third_blink.py` adds it after a rebuild, before the split: the split model is refused.
