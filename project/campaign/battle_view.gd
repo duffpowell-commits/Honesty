@@ -417,7 +417,7 @@ func _pick_target(a: Dictionary, kind: String) -> void:
 	var pad := 160.0
 	for i in pool:
 		if core.units[i].side == 1:
-			spots[i] = arena.cam.unproject_position(arena.chest(keys[i])) / get_viewport().get_visible_rect().size * size
+			spots[i] = arena.on_screen(arena.chest(keys[i])) * size
 			for j in spots:
 				if j != i:
 					pad = minf(pad, absf(spots[i].x - spots[j].x) - 6.0)

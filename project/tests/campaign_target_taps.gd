@@ -66,8 +66,15 @@ func _line_up(arena: Arena, arc: int, foes: Array) -> void:
 	view.stand()
 	var name := "%s_%s" % [D.ARCS[arc].id, "_".join(foes)]
 	for k in foes.size():
+		# From the menu, as in play, a different fox's turn each time; the last one with motion reduced,
+		# where the camera cuts instead of moving.
+		arena.set_reduced(k == foes.size() - 1)
+		view.core.phase = "input"
+		view.core.cur = view.core.front[(k + 1) % 4]
+		view._show_menu("main")
+		await create_timer(0.6).timeout
 		view._pick_target({"kind": "skill", "skill": "deploy"} if k % 2 else {"kind": "attack"}, "one")
-		await create_timer(1.8).timeout
+		await create_timer(1.2).timeout
 		var pads := []
 		for b in view.over.get_children():
 			if b is Button and b.text != "BACK":
@@ -75,16 +82,15 @@ func _line_up(arena: Arena, arc: int, foes: Array) -> void:
 		if pads.size() != foes.size():
 			fail("%s: %d target buttons, not %d" % [name, pads.size(), foes.size()])
 			break
-		if k == 0:
-			_check(name, pads)
-			for i in pads.size():      # and it is on its own enemy, not where the enemy was while the camera moved
-				var on: Vector2 = arena.cam.unproject_position(arena.chest(view.keys[view.core.alive(1)[i]]))
-				var off: float = on.distance_to(pads[i].get_global_rect().get_center()) * root.get_final_transform().get_scale().x
-				if off > 12.0:
-					fail("%s: target %d is %d px away from its enemy" % [name, i + 1, off])
-			if shots != "":
-				await RenderingServer.frame_post_draw
-				root.get_texture().get_image().save_png("%s/%s_%dx%d.png" % [shots, name, root.size.x, root.size.y])
+		_check(name, pads)
+		for i in pads.size():      # and it is on its own enemy, not where the enemy was while the camera moved
+			var on: Vector2 = arena.cam.unproject_position(arena.chest(view.keys[view.core.alive(1)[i]]))
+			var off: float = on.distance_to(pads[i].get_global_rect().get_center()) * root.get_final_transform().get_scale().x
+			if off > 12.0:
+				fail("%s: target %d is %d px away from its enemy%s" % [name, i + 1, off, ", motion reduced" if arena.reduced else ""])
+		if k == 0 and shots != "":
+			await RenderingServer.frame_post_draw
+			root.get_texture().get_image().save_png("%s/%s_%dx%d.png" % [shots, name, root.size.x, root.size.y])
 		got = {}
 		var want: int = view.core.alive(1)[k]
 		view.chosen.connect(func(act): got = act, CONNECT_ONE_SHOT)
