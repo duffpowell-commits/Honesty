@@ -571,6 +571,15 @@ func shot_wide(time := 0.8) -> void:
 		frame(Vector3(0, 4.2, 9.2), Vector3(0, 0.9, -0.6), time, 52)
 	last_shot = shot_wide.bind(0.25)
 
+## Picking an enemy. Upright, the wide shot is so far off that three enemies share the space of one
+## button, and a tap on the first hit the second. This one steps in front of the crew, so they spread out.
+func shot_targets(time := 0.35) -> void:
+	if tall():
+		frame(Vector3(0, 2.7, 2.2), Vector3(0, 0.35, -2.2), time, 64)
+		last_shot = shot_targets.bind(0.25)
+	else:
+		shot_wide(time)
+
 ## A fight's resting shot, behind the crew looking at the enemy line.
 func shot_settle(time := 1.1) -> void:
 	if tall():

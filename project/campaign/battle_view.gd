@@ -27,6 +27,7 @@ var menu_mode := "main"
 var pending := {}              # the action being built (skill picked, waiting for a target)
 var lead := ""
 var show_menus := false        # autoplay still draws the command menu for a moment (screenshots)
+var pick_no := 0               # which _pick_target call is the latest
 var picking := []              # [action, kind] while waiting for a target, so a turned phone redraws it
 
 ## Sideways the crew cards stand in a column down the left, the enemies across the top of the rest,
@@ -74,8 +75,8 @@ func _on_shape() -> void:
 
 # ---------------------------------------------------------------- set-up
 
-## Puts the fight on the arena and plays it. Returns true on a win.
-func run() -> bool:
+## Stands both sides on the arena.
+func stand() -> void:
 	arena.clear_enemies()
 	arena.hide_foxes()
 	var f := 0
@@ -95,6 +96,11 @@ func run() -> bool:
 		var i: int = foes[k]
 		keys[i] = "u%d" % i
 		arena.add_enemy(keys[i], core.units[i].id, spots[k], 0.0)
+
+## Puts the fight on the arena and plays it. Returns true on a win.
+func run() -> bool:
+	stand()
+	var foes := core.alive(1)
 	# An entrance: the camera swings in over the enemy line, then settles behind the crew.
 	arena.frame(Vector3(0, 2.3, -4.9), Vector3(0, 0.9, 0.6), 0.0, 60)
 	arena.shot_settle(1.1 if not auto else 0.3)
@@ -397,19 +403,37 @@ func _pick_target(a: Dictionary, kind: String) -> void:
 		picking = []
 		_show_menu("main"))
 	if kind == "one":
-		arena.shot_wide(0.35)
-		await _wait(0.36)
+		arena.shot_targets(0.35)
+		# The buttons go where the enemies are once the camera is still, however slow the frames are.
+		pick_no += 1
+		var mine := pick_no
+		while arena.cam_tween != null and arena.cam_tween.is_valid() and arena.cam_tween.is_running():
+			await get_tree().process_frame
+		await get_tree().process_frame
+		if mine != pick_no or picking.is_empty():
+			return       # BACK was pressed or the phone turned while the camera moved
+	# Each enemy's button sits on it, and is never wider than the gap to the next one.
+	var spots := {}
+	var pad := 160.0
+	for i in pool:
+		if core.units[i].side == 1:
+			spots[i] = arena.cam.unproject_position(arena.chest(keys[i])) / get_viewport().get_visible_rect().size * size
+			for j in spots:
+				if j != i:
+					pad = minf(pad, absf(spots[i].x - spots[j].x) - 6.0)
 	for i in pool:
 		var u: Dictionary = core.units[i]
 		var r: Rect2
 		if u.side == 1:
-			var p: Vector2 = arena.cam.unproject_position(arena.chest(keys[i]))
-			p = p / get_viewport().get_visible_rect().size * size
-			r = Rect2(p - Vector2(80, 50), Vector2(160, 100))
+			r = Rect2(spots[i] - Vector2(pad / 2.0, 50), Vector2(pad, 100))
 		else:
 			r = card_rect(core.front.find(i))
 		var hint := _hint(a, i)
-		var b := UI.button(over, hint, r, Color(1, 1, 1, 0.18) if u.side == 1 else Color(0.56, 0.89, 0.7, 0.35), 22, 0.0)
+		# The whole name shows: "Orphan Commit" and "Rubberstamp" lost their ends at the full size.
+		var font_size := 22
+		while font_size > 14 and UI.SLANT.get_multiline_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > r.size.x - 30.0:
+			font_size -= 1
+		var b := UI.button(over, hint, r, Color(1, 1, 1, 0.18) if u.side == 1 else Color(0.56, 0.89, 0.7, 0.35), font_size, 0.0)
 		b.add_theme_color_override("font_color", UI.CREAM)
 		b.add_theme_color_override("font_outline_color", UI.INK)      # a pale enemy or a lamp can be right behind it
 		b.add_theme_constant_override("outline_size", 7)
