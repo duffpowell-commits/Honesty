@@ -13,7 +13,9 @@ extends SceneTree
 ## Last line: EPISODE SETTINGS PASS or EPISODE SETTINGS FAIL.
 const Episode = preload("res://episode/episode.gd")
 const Rules = preload("res://episode/rules.gd")
+const SaveFile = preload("res://save_file.gd")
 const SAVE := "user://episode_settings_tests.cfg"
+const OLD := "user://episode_settings_tests_old.cfg"      # stands in for the earlier build's settings, never the real ones
 const INCIDENTS := ["patty", "green", "drift", "backlog", "scope"]
 var fails := 0
 var ep: Node
@@ -25,6 +27,7 @@ func check(ok: bool, what: String) -> void:
 func _initialize() -> void:
 	Engine.max_fps = 0
 	Episode.save_path = SAVE
+	Episode.old_prefs_path = OLD
 	Episode.splashed = true
 	_run.call_deferred()
 
@@ -55,6 +58,7 @@ func _run() -> void:
 func clean() -> void:
 	for end in ["", ".new", ".unreadable", ".cut"]:
 		DirAccess.remove_absolute(SAVE + end)
+	DirAccess.remove_absolute(OLD)
 
 func raw(end := "") -> PackedByteArray:
 	return FileAccess.get_file_as_bytes(SAVE + end)
@@ -201,20 +205,15 @@ func saves() -> void:
 
 	# The earlier build's "reduce motion" counts until there is a save. A save started by another switch keeps it.
 	clean()
-	var had := FileAccess.get_file_as_bytes(Episode.OLD_PREFS)
 	var old := ConfigFile.new()
 	old.set_value("accessibility", "reduce_motion", true)
-	old.save(Episode.OLD_PREFS)
+	old.save(OLD)
 	await open("title")
 	await to_settings()
 	await tap("set:sound")
 	await open("title")
 	check(ep.prefs.reduce, "Reduce motion from the earlier build outlives another switch")
-	DirAccess.remove_absolute(Episode.OLD_PREFS)
-	if not had.is_empty():
-		var f := FileAccess.open(Episode.OLD_PREFS, FileAccess.WRITE)
-		f.store_buffer(had)
-		f.close()
+	DirAccess.remove_absolute(OLD)
 
 	# No file at all: a switch starts one, with no run in it.
 	clean()
@@ -224,8 +223,8 @@ func saves() -> void:
 	check(await tap("set:reduce") and probe.load(SAVE) == OK and probe.get_value("prefs", "reduce", false) == true, "with no save, a switch makes one")
 	check(not probe.has_section("run"), "with no run in it")
 
-func full_disk() -> void:
-	OS.execute("prlimit", ["--pid", str(OS.get_process_id()), "--fsize=600:unlimited"])
+func full_disk(bytes := 600) -> void:
+	OS.execute("prlimit", ["--pid", str(OS.get_process_id()), "--fsize=%d:unlimited" % bytes])
 
 func room_again() -> void:
 	OS.execute("prlimit", ["--pid", str(OS.get_process_id()), "--fsize=unlimited:unlimited"])
@@ -274,14 +273,80 @@ func owed() -> void:
 	cfg = ConfigFile.new()
 	check(cfg.load(SAVE) == OK and cfg.get_value("run", "rules").turns == 4, "a turn still owed on the way to the title is tried once more")
 
+	await leaving()
+
 	# Cut short by any amount, it isn't the save.
 	var want := raw()
 	put(want.slice(0, want.size() - 1))
-	check(not Episode._whole(SAVE, want), "a file one byte short isn't taken for the save")
+	check(not SaveFile.whole(SAVE, want), "a file one byte short isn't taken for the save")
 	put(want.slice(0, want.size() / 2))
-	check(not Episode._whole(SAVE, want), "nor half of one")
+	check(not SaveFile.whole(SAVE, want), "nor half of one")
 	put(want)
-	check(Episode._whole(SAVE, want), "and the whole one is")
+	check(SaveFile.whole(SAVE, want), "and the whole one is")
+
+func label(key: String) -> String:
+	for b in ep.hud.buttons():
+		if b.key == key:
+			return b.label
+	return ""
+
+func turns_in_save() -> int:
+	var cfg := ConfigFile.new()
+	return cfg.get_value("run", "rules").get("turns", -1) if cfg.load(SAVE) == OK else -2
+
+## Every way out while the save still can't be written: nobody leaves without being told. (100 bytes: a restart's save is small.)
+func leaving() -> void:
+	clean()
+	saved_run("drift", false)
+	await open("resume")
+	await to_turn()
+	var here := ep
+	var whole := raw()
+	full_disk(100)
+	ep.rules.turns = 5
+	ep._save()
+	await to_settings()
+	await tap("title")
+	for k in 5:
+		await process_frame
+	check(is_instance_valid(here) and current_scene == here and not here.dead, "Title screen stays put when the last turn can't be saved")
+	check("Not saved" in label("title") and raw() == whole, "and its button asks for a second tap")
+	await tap("close")
+	await to_settings()
+	check(label("title") == "Title screen", "closing the menu takes the question back")
+	await tap("restart")
+	await tap("restart")
+	check(is_instance_valid(here) and current_scene == here and "Not saved" in label("restart"), "Restart incident asks the same way")
+	room_again()
+	await tap("set:large")
+	check(turns_in_save() == 5, "and the turn is still what's owed, not the restart")
+
+	full_disk(100)
+	ep.rules.turns = 6
+	ep._save()
+	whole = raw()
+	await tap("title")
+	await tap("title")
+	for k in 5:
+		await process_frame
+	check(not is_instance_valid(here) and raw() == whole, "a second tap leaves, and the old save is whole")
+
+	# The deadline card's own way out.
+	room_again()
+	clean()
+	saved_run("drift", false)
+	await open("resume")
+	await to_turn()
+	here = ep
+	full_disk(100)
+	ep.lost()
+	await tap("card:retry")
+	check(await tap("card:again") and current_scene == here and ep.hud.card.get("title", "") == "NOT SAVED", "Retry incident stops at NOT SAVED, and trying again on a full disk stays there")
+	room_again()
+	await tap("card:again")
+	for k in 5:
+		await process_frame
+	check(not is_instance_valid(here) and turns_in_save() == -1, "with room it saves and goes on")
 
 ## Every place, bone, colour and light in the room.
 func pose() -> Dictionary:

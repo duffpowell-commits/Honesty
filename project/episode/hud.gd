@@ -55,6 +55,7 @@ var wide_art: Array = []     # the sideways title's paintings: [[texture, keep (
 var title_wide := false      # the sideways title is showing (it has its own Settings button instead of Menu)
 var title_faded := false     # the sideways title has had its entrance fade
 var armed := false           # Restart incident has been tapped once
+var leaving := ""            # "title" or "restart": the way out that found nothing saved, and wants a second tap
 var quiet := false           # no meters or objective (the finisher, the ending)
 var hold_until := 0          # the bar has just changed under the finger: its taps are ignored until then (msec)
 const BUILD_STAMP := "res://build_stamp.txt"
@@ -310,6 +311,7 @@ func _corner(s: Vector2, pad: float) -> void:
 	_button(Rect2(at, Vector2(62, 50 if wide else 44) * k), "Menu", "", 4, true, func():
 		phone = true
 		armed = false
+		leaving = ""
 		redraw(), "menu")
 	if (cinema or beat) and card.is_empty():
 		# Landscape: under Menu. Portrait (round 1, Gate 2): under the picture, at the foot of the
@@ -631,6 +633,7 @@ func _wide_title(s: Vector2) -> void:
 		var action: Callable = _choose.bind(b[0]) if b[0] != "settings" else func():
 			phone = true
 			armed = false
+			leaving = ""
 			redraw()
 		var btn := _button(Rect2(x, y, bw, bh), b[1], "", 4, true, action, "card:" + b[0] if b[0] != "settings" else "menu")
 		btn.add_theme_stylebox_override("normal", _title_style(first))
@@ -785,14 +788,14 @@ func _phone(s: Vector2) -> void:
 					"%s: %s" % [names[i][1], "ON" if prefs[key] else "OFF"], "", 3 if prefs[key] else 4, true,
 					_choose.bind("set:" + key), "set:" + key)
 			_button(Rect2(inner.position + Vector2(0, 3 * (bh + 5 * k)), Vector2(inner.size.x / 2.0 - 3 * k, bh)),
-				"Tap again to restart" if armed else "Restart incident", "", 1, rules != null, func():
+				"Not saved. Tap again to restart" if leaving == "restart" else "Tap again to restart" if armed else "Restart incident", "", 1, rules != null, func():
 					if armed:
 						chose.emit("restart")
 					else:
 						armed = true
 						redraw(), "restart")
 			_button(Rect2(inner.position + Vector2(inner.size.x / 2.0 + 3 * k, 3 * (bh + 5 * k)), Vector2(inner.size.x / 2.0 - 3 * k, bh)),
-				"Title screen", "", 1, true, _choose.bind("title"), "title")
+				"Not saved. Tap again to quit" if leaving == "title" else "Title screen", "", 1, true, _choose.bind("title"), "title")
 			# Which build this is, so a review can name the exact commit it played. Beside it, the licenses.
 			var row := Rect2(inner.position + Vector2(0, 4 * (bh + 5 * k)), Vector2(inner.size.x / 2.0 - 3 * k, bh))
 			_text("Not saved. It won’t be kept next time." if unsaved else "Build " + build_id(), Rect2(row.position + Vector2(0, 6 * k), row.size), 11, DIM, Kit.MONO_FONT).set_meta("build", build_id())

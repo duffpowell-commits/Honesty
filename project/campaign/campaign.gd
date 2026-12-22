@@ -781,9 +781,8 @@ func fight(foes: Array, seed: int, ambush: bool, kind: String, teach := false) -
 				state.data.difficulty = "safe"
 				snap = state.snapshot()
 			"title":
-				state.save()
-				get_tree().reload_current_scene()
-				return false
+				if await _leave():
+					return false
 	return false
 
 func results(res: Dictionary) -> void:
@@ -890,7 +889,7 @@ func resolve(n: Dictionary) -> bool:
 		"rest":
 			state.rest()
 			sfx("up")
-			await card("SAFE ROOM", "The crew gets their breath back. HP and SP restored. Progress saved.", [["ok", "Move on"], ["roles", "Change the lineup"]])
+			await card("SAFE ROOM", "The crew gets their breath back. HP and SP restored. " + ("NOT SAVED: the save file can’t be written." if State.unsaved else "Progress saved."), [["ok", "Move on"], ["roles", "Change the lineup"]])
 			if autoplay:
 				pass
 		"cache":
@@ -947,7 +946,8 @@ func map_screen() -> int:
 	var auto_pick := "n%d" % _auto_next()
 	var id := await wait_for(ids, auto_pick)
 	if id == "menu":
-		var m := await card("MENU", "Field: %s\nLv %d crew · Budget %d" % [arc.field, state.data.foxes[state.data.lead].lv, state.data.cash],
+		var m := await card("MENU", "Field: %s\nLv %d crew · Budget %d%s" % [arc.field, state.data.foxes[state.data.lead].lv, state.data.cash,
+				"\nNOT SAVED: the save file can’t be written." if State.unsaved else ""],
 			[["back", "Back to the map"], ["roles", "Roles and lineup"], ["items", "Items"], ["title", "Save and quit to title"]])
 		match m:
 			"roles":
@@ -955,11 +955,18 @@ func map_screen() -> int:
 			"items":
 				await _items_screen()
 			"title":
-				state.save()
-				get_tree().reload_current_scene()
-				return -1
+				if await _leave():
+					return -1
 		return await map_screen()
 	return int(id.trim_prefix("n"))
+
+## Save and quit to title. If it can't be saved, the player decides whether to go anyway. True when leaving.
+func _leave() -> bool:
+	if not state.save() and await card("NOT SAVED", "The save file can’t be written. The phone may be full.\nIf you quit now, you go back to your last save.",
+			[["stay", "Keep playing"], ["quit", "Quit anyway"]], "", UI.RED) != "quit":
+		return false
+	get_tree().reload_current_scene()
+	return true
 
 ## The map, drawn for the screen's shape. Upright: the crew across the top and the floor climbing from
 ## the bottom (start) to the top (stairs). Sideways: the crew down the left, the floor running from
