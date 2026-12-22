@@ -13,6 +13,8 @@
 #   - tests/campaign_places.gd and tests/campaign_fight_route.gd: every fight is in the studio, and the crew
 #     goes back to the right place after losing, retrying, winning and changing arcs
 #   - tests/fox_cast_tests.gd: every fox has his own body and his own face, in the scene, in dialogue and on ROLES
+#   - tests/episode_settings.gd: the opening's switches never cost a saved run, and Reduce motion holds the room still
+#   - tests/campaign_save.gd: a full disk never costs the campaign's save, and leaving unsaved asks first
 #   - tests/campaign_foes.gd: every enemy has its model, clips, budgets and feet on the floor
 #   - tests/four_fox_tests.gd and tests/fox_arms_tests.gd: the crew walks to its marks, stands with the arms down and
 #     the fingers curled, and gestures are short
@@ -38,6 +40,8 @@ for size in 390x844 844x390 768x400 1920x1080 2340x1000; do
 	win "$size" "$out/title-$size.log" title_layout.gd "$out/title-$size.png"
 	judge "title $size" "$out/title-$size.log" "^TITLE LAYOUT PASS"
 done
+timeout 300 xvfb-run -a -s "-screen 0 2400x1200x24" godot --path . --rendering-driver opengl3 --script res://tests/campaign_title_fit.gd > "$out/campaign-title-fit.log" 2>&1
+judge "campaign title, every button's words, seven shapes" "$out/campaign-title-fit.log" "^CAMPAIGN TITLE FIT PASS"
 for size in 390x844 844x390; do      # Settings, Licenses: whole texts, readable, closes
 	win "$size" "$out/licenses-$size.log" licenses_tests.gd
 	judge "licenses $size" "$out/licenses-$size.log" "^LICENSES PASS"
@@ -68,7 +72,9 @@ win 390x844 "$out/turn-pick.log" campaign_turn_pick.gd
 judge "turning the phone while picking a target" "$out/turn-pick.log" "^CAMPAIGN TURN PICK PASS"
 timeout 400 godot --headless --fixed-fps 60 --path . --script res://tests/campaign_ring.gd > "$out/ring-moves.log" 2>&1
 judge "ring, every attack" "$out/ring-moves.log" "^CAMPAIGN RING PASS"
-for t in campaign_places campaign_fight_route campaign_foes campaign_first_fight; do      # where fights, stories and maps happen; no window needed
+timeout 300 godot --headless --fixed-fps 30 --path . --script res://tests/episode_settings.gd > "$out/episode-settings.log" 2>&1
+judge "the opening's settings: a save is never lost to a switch, Reduce motion holds still" "$out/episode-settings.log" "^EPISODE SETTINGS PASS"
+for t in campaign_save campaign_places campaign_fight_route campaign_foes campaign_first_fight; do      # where fights, stories and maps happen; no window needed
 	timeout 400 godot --headless --path . --script "res://tests/$t.gd" > "$out/$t.log" 2>&1
 	judge "$t" "$out/$t.log" "^CAMPAIGN .* PASS"
 	grep -E "^route|^PASS  " "$out/$t.log" | sed 's/^/      /'
