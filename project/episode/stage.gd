@@ -6,6 +6,7 @@ extends Node3D
 ## Hydra, the backlog that crawls out in waves, the Scope Creep. It shows what it is told; the
 ## rules live in rules.gd.
 
+const Foe = preload("res://campaign/foe.gd")
 const FoxCrew = preload("res://fox_walk/fox_crew.gd")
 const Acting = preload("res://episode/acting.gd")
 const Kit = preload("res://episode/kit.gd")
@@ -64,10 +65,7 @@ const TALK_DISTANCES := [1.5, 1.8, 2.1]     # metres from a speaker's face a tal
 const TALK_HALF_VIEW := 27.0   # degrees: about half a talk_shot's picture across, on a wide screen
 const BOARD := Vector3(2.05, 0, 0.1)        # the build board is wheeled in where the patty table stood
 const LIGHTS := {"green": Color("#3fd97f"), "red": Color("#ff5a4a"), "fixed": Color("#ffb432"), "proven": Color("#3fd97f")}
-## The backlog. A model dropped at one of these paths is used as it is (scaled to MOB_HEIGHT, feet on
-## the floor); until then each kind is a paper stand-in built in _stand_in().
-const MOB_GLB := {"tick": "res://episode/mobs/ticket_tick.glb", "leech": "res://episode/mobs/context_leech.glb",
-	"brute": "res://episode/mobs/backlog_brute.glb"}
+## The backlog: the campaign's own enemies (foes/), scaled to MOB_HEIGHT.
 const MOB_HEIGHT := {"tick": 0.5, "leech": 1.15, "brute": 1.75}
 ## The small ones climb into the studio's IN tray, which stands at a height a phone can see over
 ## the talk strip; the fourth Tick stands on two others. The Brute is too big for it.
@@ -559,33 +557,24 @@ func show_table(on: bool) -> void:
 
 # ---------------------------------------------------------------- False Green: the build board
 
-## False Green is Codex's delivered character (`bosses/False-Green.glb`, Dec 7): an ALL CLEAR medal on a
-## printer that prints an audit of zero checks. It stands by the build board while the board is out,
-## winks its "Premature approval" clip on a loop, flinches when a pass is shown to fail and slumps
-## once both fakes are proven.
-const FALSE_GREEN_GLB := "res://episode/bosses/False-Green.glb"
-const FALSE_GREEN_AT := Vector3(3.3, 0, 0.55)
+## False Green is the campaign's (foes/): a red signal lamp with a tin of green paint and an audit of zero
+## checks. It stands by the build board while the board is out, flinches when a pass is shown to fail, and
+## sits down once both fakes are proven, its head swung round to the side it never painted.
+const FALSE_GREEN_AT := Vector3(3.62, 0, 0.55)
 var false_green := Node3D.new()
-var false_green_anim: AnimationPlayer
+var false_green_foe: Foe
 var false_green_jolt := 0.0
-var false_green_slump := 0.0
-var false_green_goal := 0.0
 var false_green_reds := 0
 
 func _false_green() -> void:
 	add_child(false_green)
 	false_green.hide()
-	var model: Node3D = load(FALSE_GREEN_GLB).instantiate()
-	false_green.add_child(model)
-	_fit(model, 2.0)
+	false_green_foe = Foe.new()
+	false_green.add_child(false_green_foe)
+	false_green_foe.setup("false_green")
+	false_green_foe.stand(2.0)
 	false_green.position = FALSE_GREEN_AT
 	false_green.rotation.y = -0.75
-	var players := model.find_children("*", "AnimationPlayer", true, false)
-	if not players.is_empty():
-		false_green_anim = players[0]
-		var clip: String = false_green_anim.get_animation_list()[0]
-		false_green_anim.get_animation(clip).loop_mode = Animation.LOOP_PINGPONG
-		false_green_anim.play(clip)
 
 func _board() -> void:
 	_false_green()
@@ -650,13 +639,14 @@ func sync_board(checks: Array, scanned: bool, stamped := 0) -> void:
 		fakes += int(Rules.CHECKS[c].fake and checks[c] != "proven")
 	if reds > false_green_reds:
 		false_green_jolt = 0.0 if reduced else 1.0
+		false_green_foe.act("hit")
 	false_green_reds = reds
-	false_green_goal = 1.0 if fakes == 0 else 0.0
 	false_green.visible = true
-	if false_green_anim != null:
-		false_green_anim.speed_scale = 0.0 if fakes == 0 else 1.0
-	if reduced:
-		false_green_slump = false_green_goal
+	false_green_foe.still = reduced
+	if fakes == 0 and not false_green_foe.down:
+		false_green_foe.act("down")
+	elif fakes > 0 and false_green_foe.down:
+		false_green_foe.rise()
 	board_sub.text = "ALL PASSED  0.0 s" if open == 0 else "%d NOT PASSING" % open
 	board_sub.modulate = LIGHTS.green if open == 0 else LIGHTS.red
 	for k in board_stamps.size():
@@ -674,11 +664,9 @@ func _step_board(delta: float) -> void:
 	if not board.visible:
 		return
 	false_green_jolt = maxf(0.0, false_green_jolt - delta * 1.8)
-	false_green_slump = move_toward(false_green_slump, false_green_goal, delta * 0.8)
 	var j := false_green_jolt
 	false_green.position = FALSE_GREEN_AT + Vector3(sin(clock * 47.0) * 0.05 * j, 0, 0)
-	false_green.rotation = Vector3(0.22 * false_green_slump, -0.75 + 0.25 * sin(clock * 31.0) * j, 0.12 * false_green_slump)
-	false_green.scale = Vector3(1.0, 1.0 - 0.12 * false_green_slump, 1.0)
+	false_green.rotation = Vector3(0, -0.75 + 0.25 * sin(clock * 31.0) * j, 0)
 	for c in lights.size():
 		var l: Dictionary = lights[c]
 		# A pass hums steadily; a red one blinks like it means it.
@@ -716,10 +704,6 @@ func sync_mobs(mobs: Array, animate := true) -> void:
 		if m.kind == "tick":             # they close ranks as the ones in front go
 			e.home = TICK_SPOTS[mini(ticks, TICK_SPOTS.size() - 1)]
 			ticks += 1
-		if m.kind == "brute" and e.has("layers"):
-			for i in e.layers.size():
-				e.layers[i].visible = i < m.size
-			e.face.position.y = 0.3 + (m.size - 1) * 0.52
 		if e.has("count"):
 			e.count.text = "%d LAYER%s" % [m.size, "" if m.size == 1 else "S"]
 	for id in mob_nodes.keys():
@@ -742,100 +726,21 @@ func hide_mobs() -> void:
 func _add_mob(m: Dictionary, animate: bool) -> void:
 	var node := Node3D.new()
 	add_child(node)
-	var e := {"node": node, "kind": m.kind, "out": 0.0 if animate else 1.0, "phase": m.id * 1.7, "jolt": 0.0, "k": 1.0, "at": null,
+	var e := {"node": node, "kind": m.kind, "out": 0.0 if animate else 1.0, "phase": m.id * 1.7, "jolt": 0.0, "at": null,
 		"home": BRUTE_SPOT}
-	var path: String = MOB_GLB[m.kind]
-	if ResourceLoader.exists(path):
-		var model: Node3D = load(path).instantiate()
-		node.add_child(model)
-		_fit(model, MOB_HEIGHT[m.kind])
-		if m.kind == "brute":
-			e["count"] = Kit.sign(node, "", Vector3(0, MOB_HEIGHT.brute + 0.2, 0), 34, Color("#f2bf73"), Kit.MONO_FONT)
-	else:
-		_stand_in(node, m.kind, e, m.id)
+	var foe := Foe.new()
+	node.add_child(foe)
+	foe.setup(m.kind, m.id * 0.7)
+	foe.stand(MOB_HEIGHT[m.kind])
+	foe.still = reduced
+	e["foe"] = foe
+	if m.kind == "brute":
+		e["count"] = Kit.sign(node, "", Vector3(0, MOB_HEIGHT.brute + 0.2, 0), 34, Color("#f2bf73"), Kit.MONO_FONT)
 	if m.kind == "leech":
 		e.home = LEECH_SPOT               # a Tick's place is given by sync_mobs, by its turn in line
 	node.rotation.y = -1.0            # looking at the foxes, a little toward the camera
 	node.position = e.home
 	mob_nodes[m.id] = e
-
-## Scales a dropped-in model to `tall` metres and stands it on the floor, centred.
-func _fit(model: Node3D, tall: float) -> void:
-	var box := AABB()
-	var first := true
-	for part in model.find_children("*", "MeshInstance3D", true, false):
-		var b: AABB = part.global_transform * part.get_aabb() if part.is_inside_tree() else part.transform * part.get_aabb()
-		box = b if first else box.merge(b)
-		first = false
-	if first or box.size.y <= 0.0:
-		return
-	var k := tall / box.size.y
-	model.scale = Vector3.ONE * k
-	model.position = Vector3(-box.get_center().x, -box.position.y, -box.get_center().z) * k
-
-func _eyes(parent: Node3D, at: Vector3, gap: float, r: float) -> Node3D:
-	var face := Node3D.new()
-	parent.add_child(face)
-	face.position = at
-	for side in [-1.0, 1.0]:
-		var white := Kit.ball(face, r, Vector3(side * gap, 0, 0), Color("#fffdf2"))
-		white.scale = Vector3(1.25, 0.72, 0.5)        # almond, not round
-		white.rotation.z = side * 0.22
-		Kit.ball(white, r * 0.5, Vector3(-side * r * 0.12, 0, r * 0.62), Color("#201a24")).scale = Vector3(0.8, 1.3, 0.6)
-		Kit.box(face, Vector3(r * 2.6, r * 0.3, r * 0.4), Vector3(side * gap, r * 0.86, r * 0.2), Color("#201a24")).rotation.z = -side * 0.3
-	return face
-
-## Paper stand-ins, in the same hand as the Hydra's necks and the Creep's arms. Built facing +Z.
-func _stand_in(node: Node3D, kind: String, e: Dictionary, id: int) -> void:
-	match kind:
-		"tick":
-			e.k = 0.9
-			Kit.box(node, Vector3(0.5, 0.2, 0.36), Vector3(0, 0.27, 0), Color("#f2e6ba"))
-			Kit.box(node, Vector3(0.51, 0.07, 0.37), Vector3(0, 0.34, 0), Color("#e0483c"))
-			for hole in 5:
-				Kit.box(node, Vector3(0.03, 0.21, 0.02), Vector3(-0.2 + hole * 0.1, 0.27, -0.182), Color("#493530"))
-			var no := Kit.sign(node, "#%d" % (400 + id), Vector3(0, 0.25, 0.184), 30, Color("#493530"), Kit.MONO_FONT, false)
-			no.outline_size = 0
-			for leg in 6:
-				var side := -1.0 if leg < 3 else 1.0
-				var l := Kit.box(node, Vector3(0.035, 0.26, 0.035), Vector3(side * 0.3, 0.13, -0.12 + (leg % 3) * 0.12), Color("#3a2a33"))
-				l.rotation.z = side * 0.5
-			_eyes(node, Vector3(0, 0.5, 0.12), 0.125, 0.1)
-		"leech":
-			e.k = 0.88
-			var notes := [Color("#ffe27a"), Color("#ff9fb1"), Color("#9fe0ff")]
-			for i in 7:
-				var u := i / 6.0
-				var seg := Kit.disc(node, 0.2 - absf(u - 0.45) * 0.1, 0.19, Vector3(0, 0.16 + u * u * 0.72, -0.55 + i * 0.16), notes[i % 3], 12)
-				seg.rotation.x = PI / 2 - u * 0.9
-			var headp := Vector3(0, 0.98, 0.5)
-			Kit.ball(node, 0.25, headp, Color("#c98bd9"))
-			var mouth := Kit.disc(node, 0.13, 0.05, headp + Vector3(0, -0.07, 0.22), Color("#201a24"), 12)
-			mouth.rotation.x = PI / 2
-			for tooth in 4:
-				Kit.box(mouth, Vector3(0.035, 0.03, 0.06), Vector3(-0.075 + tooth * 0.05, 0.03, -0.1), Color("#fffdf2"))
-			_eyes(node, headp + Vector3(0, 0.1, 0.19), 0.11, 0.07)
-			var strip := Kit.box(node, Vector3(0.16, 0.5, 0.01), Vector3(0.24, 0.62, 0.2), Color("#fff6d8"))
-			strip.rotation.z = -0.2
-			var re := Kit.sign(strip, "RE:\nRE:\nRE:", Vector3(0, 0, 0.008), 20, Color("#493530"), Kit.MONO_FONT, false)
-			re.outline_size = 0
-		_:
-			var layers: Array = []
-			var tones := [Color("#5b6ee1"), Color("#8f9aa8"), Color("#e9695f")]
-			var years := ["SOMEDAY", "LAST YEAR", "AFTER LUNCH"]
-			for i in Rules.BRUTE_SIZE:
-				var w := 1.05 - i * 0.1
-				var layer := Kit.box(node, Vector3(w, 0.5, 0.8 - i * 0.07), Vector3(0, 0.25 + i * 0.52, 0), tones[i % 3])
-				Kit.box(layer, Vector3(w - 0.12, 0.38, 0.02), Vector3(0, 0, (0.8 - i * 0.07) / 2.0 + 0.004), Color("#fff6d8"))
-				var year := Kit.sign(layer, years[i % 3], Vector3(0, -0.1, (0.8 - i * 0.07) / 2.0 + 0.02), 30, Color("#493530"), Kit.MONO_FONT, false)
-				year.outline_size = 0
-				layers.append(layer)
-			var face := _eyes(node, Vector3(0, 0.3 + (Rules.BRUTE_SIZE - 1) * 0.52, 0.42), 0.2, 0.11)
-			for side in [-1.0, 1.0]:
-				var arm := Kit.box(face, Vector3(0.16, 0.6, 0.16), Vector3(side * 0.66, -0.2, -0.3), Color("#f2e6ba"))
-				arm.rotation.z = side * 0.35
-			e["layers"] = layers
-			e["face"] = face
 
 ## The top of a mob, for a word to pop over (it still answers just after the mob has gone).
 func mob_point(id: int) -> Vector3:
@@ -852,6 +757,7 @@ func kind_point(kind: String) -> Vector3:
 func jolt_mob(id: int) -> void:
 	if mob_nodes.has(id) and not reduced:
 		mob_nodes[id].jolt = 1.0
+		mob_nodes[id].foe.act("hit")
 
 func jolt_kind(kind: String) -> void:
 	for id in mob_nodes:
@@ -882,53 +788,52 @@ func _step_mobs(delta: float) -> void:
 		node.position = mouth.lerp(at, grown) + Vector3(0, sin(e.out * PI) * 0.5, 0)
 		node.rotation.y = (-0.6 if e.kind == "tick" else -1.0) + (0.0 if reduced else sway)
 		var squash: float = 1.0 + 0.3 * e.jolt
-		node.scale = Vector3(squash, 1.0 / squash, squash) * maxf(0.08, grown) * e.k
+		node.scale = Vector3(squash, 1.0 / squash, squash) * maxf(0.08, grown)
 
 # ---------------------------------------------------------------- Drift Hydra
 
-## The Drift Hydra is Vig's delivered five-head model (`bosses/Drift-Five.glb`, built from the staff's own
-## rejected heads: Blitzo, Torque, Claude, Vig and Draper, on an inkpot body). The rules' three heads are
-## three of those five: Logo Drift wears Vig's, Button Drift Claude's, Green Drift Blitzo's. Torque's and
-## Draper's heads only sway and react. The wrong geometric emblem is on this creature and nowhere else.
-const HYDRA_GLB := "res://episode/bosses/Drift-Five.glb"
-const HYDRA_HEADS := ["Vig proof", "Claude proof", "Blitzo proof"]   # rules head 0, 1, 2
-const HYDRA_EXTRA := ["Torque proof", "Draper proof"]
+## The Drift Hydra is the campaign's (foes/): a copier whose five heads are each a copy of the last copy of a
+## fox. The rules' three heads are the three at the front: Logo Drift is the orange one, Button Drift the grey,
+## Green Drift the pink. The two behind only sway. The wrong geometric emblem is on this creature and nowhere else.
 const HYDRA_AT := Vector3(2.15, 0, 0.0)      # where it stands once it is out of the cabinet
 const HYDRA_TALL := 3.0
 var hydra_body: Node3D
 var hydra_out := 0.0
 var hydra_goal := 0.0
-var hydra_extra: Array = []     # [node, rest transform, phase]
+var hydra_foe: Foe
+var hydra_bones: Skeleton3D
 
 func _hydra() -> void:
 	add_child(hydra)
 	hydra.hide()
 	hydra_body = Node3D.new()
 	hydra.add_child(hydra_body)
-	var model: Node3D = load(HYDRA_GLB).instantiate()
-	hydra_body.add_child(model)
-	_fit(model, HYDRA_TALL)
+	hydra_foe = Foe.new()
+	hydra_body.add_child(hydra_foe)
+	hydra_foe.setup("hydra")
+	hydra_foe.stand(HYDRA_TALL)
+	hydra_foe.player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL     # _step_hydra bends the necks after it
+	hydra_bones = hydra_foe.find_children("*", "Skeleton3D", true, false)[0]
 	hydra_body.rotation.y = -0.65      # its front (+Z) to the camera, turned toward the foxes
-	var belly := Node3D.new()
-	model.add_child(belly)
-	for h in HYDRA_HEADS.size():
-		var proof: Node3D = model.find_child(HYDRA_HEADS[h], true, false)
+	for h in 3:
 		var neck := {"out": 0.0, "goal": 0.0, "droop": 0.0, "droop_goal": 0.0, "state": "drift", "tape": false,
-			"splits": 0, "jolt": 0.0, "phase": h * 2.1, "proof": proof, "rest": proof.transform}
-		var head := Node3D.new()            # follows the proof head; what the rules hang on it lives here
-		proof.add_child(head)
-		var k: float = 1.0 / maxf(0.001, model.scale.x)    # labels and tape in metres, whatever the import scale
-		var plate := Kit.box(head, Vector3(0.24, 0.24, 0.02) * k, Vector3(0, -0.2, 0.2) * k, Color("#141018"))
-		Kit.picture(plate, Wardrobe.WRONG, Vector2(0.22, 0.22) * k, Vector3(0, 0, 0.012) * k)
-		var tape := Kit.box(head, Vector3(0.44, 0.16, 0.42) * k, Vector3(0, 0.0, 0.12) * k, Color("#d9c38a"))
+			"splits": 0, "jolt": 0.0, "phase": h * 2.1}
+		var head := BoneAttachment3D.new()  # follows the head; what the rules hang on it lives here
+		head.bone_name = "h%d3" % h
+		hydra_bones.add_child(head)
+		var k: float = 1.0 / (hydra_foe.scale.x * Foe.SIZE)    # labels and tape in metres, whatever the model's scale
+		var plate := Kit.box(head, Vector3(0.26, 0.26, 0.02) * k, Vector3(0, -0.36, 0.26) * k, Color("#141018"))
+		Kit.picture(plate, Wardrobe.WRONG, Vector2(0.24, 0.24) * k, Vector3(0, 0, 0.012) * k)
+		var tape := Kit.box(head, Vector3(0.56, 0.13, 0.7) * k, Vector3(0, -0.06, 0.16) * k, Color("#d9c38a"))
 		tape.hide()
-		var note := Kit.sign(head, "", Vector3(0, 0.55, 0) * k, 40, Color("#abe5cf"), Kit.UI_FONT)
+		var note := Kit.sign(head, "", Vector3(0, 0.75, 0) * k, 40, Color("#abe5cf"), Kit.UI_FONT)
 		note.scale = Vector3.ONE * k
 		var minis: Array = []
-		var face: MeshInstance3D = proof as MeshInstance3D if proof is MeshInstance3D else proof.find_children("*", "MeshInstance3D", true, false)[0]
+		var copy := hydra_foe.cutting("h%d3" % h)
 		for m in 3:
 			var mini := MeshInstance3D.new()
-			mini.mesh = face.mesh
+			mini.mesh = copy
+			mini.material_override = hydra_foe.find_children("body", "MeshInstance3D", true, false)[0].material_override
 			mini.scale = Vector3.ONE * 0.45
 			mini.position = Vector3([-0.4, 0.4, 0.0][m], [0.32, 0.22, 0.6][m], -0.05) * k
 			mini.rotation.z = [0.5, -0.5, 0.0][m]
@@ -940,10 +845,6 @@ func _hydra() -> void:
 		neck["note"] = note
 		neck["minis"] = minis
 		necks.append(neck)
-	for n in HYDRA_EXTRA:
-		var extra: Node3D = model.find_child(n, true, false)
-		if extra != null:
-			hydra_extra.append([extra, extra.transform, hydra_extra.size() * 1.7 + 0.6])
 
 ## The three heads as the rules have them. `emerged` false tucks the creature back in the cabinet.
 func sync_hydra(heads: Array, scanned: bool, emerged := true, fable := false) -> void:
@@ -991,28 +892,22 @@ func _step_hydra(delta: float) -> void:
 	hydra_body.scale = Vector3.ONE * maxf(0.02, e)
 	hydra_body.rotation.z = sin(clock * 1.6) * 0.03 * e
 	hydra_body.visible = hydra_out > 0.02
+	hydra_foe.player.advance(0.0 if reduced else delta)
 	for h in 3:
 		var neck: Dictionary = necks[h]
 		neck.out = move_toward(neck.out, neck.goal, delta * (1.6 if neck.goal > neck.out else 2.4))
 		neck.droop = move_toward(neck.droop, neck.droop_goal, delta * 2.0)
 		neck.jolt = maxf(0.0, neck.jolt - delta * 2.2)
-		var lively: float = (0.25 if neck.tape else 1.0) * (0.35 if neck.state == "fixed" else 1.0)
-		var t: float = clock * 1.3 + neck.phase
-		var rest: Transform3D = neck.rest
 		var tuck: float = 1.0 - neck.out                         # a signed-off head bows and shrinks against the body
-		var tilt: Basis = Basis.from_euler(Vector3(0.55 * neck.droop + 0.9 * tuck + sin(t * 1.1) * 0.1 * lively - 0.5 * neck.jolt,
-			sin(t * 0.9) * 0.3 * lively, sin(t * 1.4) * 0.14 * lively + 0.35 * neck.jolt))
-		var proof: Node3D = neck.proof
-		proof.transform = Transform3D(rest.basis * tilt * Basis.from_scale(Vector3.ONE * (1.0 - 0.45 * tuck)),
-			rest.origin + Vector3(0, -0.12 * neck.droop - 0.25 * tuck, 0.04 * sin(t) * lively))
-	for x in hydra_extra:
-		var t: float = clock * 1.1 + x[2]
-		var r: Transform3D = x[1]
-		x[0].transform = Transform3D(r.basis * Basis.from_euler(Vector3(sin(t) * 0.12, sin(t * 0.7) * 0.35, sin(t * 1.3) * 0.1)), r.origin)
+		var still_: float = 0.75 if neck.tape or neck.state == "fixed" else 0.0      # taped or fixed, it hardly moves
+		for q in 4:
+			var b := hydra_bones.find_bone("h%d%d" % [h, q])
+			var tilt := Quaternion.from_euler(Vector3((0.16 if q < 3 else 0.2) * neck.droop + 0.2 * tuck - 0.14 * neck.jolt, 0, 0.1 * neck.jolt))
+			hydra_bones.set_bone_pose_rotation(b, tilt * hydra_bones.get_bone_pose_rotation(b).slerp(Quaternion.IDENTITY, still_))
+		hydra_bones.set_bone_pose_scale(hydra_bones.find_bone("h%d0" % h), Vector3.ONE * (1.0 - 0.45 * tuck))
 
 # ---------------------------------------------------------------- Scope Creep
 
-const CREEP_GLB := "res://episode/bosses/Scope-Creep-70k-768-mobile.glb"
 const CREEP_AT := Vector3(3.35, 0, 0.6)
 var creep_model := Node3D.new()
 
@@ -1026,13 +921,13 @@ func _creep() -> void:
 		creep_arms.append(arm)
 	printer.add_child(creep_face)
 	creep_face.hide()
-	# The Creep itself is the delivered Scope Creep model (`bosses/Scope-Creep-70k-768-mobile.glb`, Vig's
-	# 70k derivative of the Dec 7 Meshy master): a paper man on a filing cabinet, rising as the tray fills.
-	# It has no rig; it sways, leans and grows as a whole. The paper arms and cards still come from the printer.
+	# The Creep itself is the campaign's (foes/): a filing cabinet that has grown another cabinet, two arms and a
+	# kitchen sink, rising as the tray fills. The paper arms and cards still come from the printer.
 	add_child(creep_model)
-	var model: Node3D = load(CREEP_GLB).instantiate()
-	creep_model.add_child(model)
-	_fit(model, 1.0)
+	var foe := Foe.new()
+	creep_model.add_child(foe)
+	foe.setup("creep")
+	foe.stand(1.0)
 	creep_model.hide()
 	for e in 2:
 		var eye := Kit.ball(creep_face, 0.1, Vector3(-0.36 + e * 0.72, 1.49, 0.53), Color("#ff5a4a"), 2.0)

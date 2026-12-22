@@ -3,6 +3,7 @@ shader_type spatial;
 // glows (lamps, eyes). `lift` and the edge light keep them clear of the dark rug and desks at phone size.
 render_mode specular_disabled;
 uniform sampler2D paint : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform vec3 tint : source_color = vec3(1.0);
 uniform vec3 edge_light : source_color = vec3(1.0, 0.86, 0.66);
 uniform float edge = 0.85;
 uniform float lift = 1.35;
@@ -13,7 +14,7 @@ void vertex() {
 	up = (MODEL_MATRIX * vec4(NORMAL, 0.0)).y;
 }
 void fragment() {
-	vec3 c = texture(paint, UV).rgb;
+	vec3 c = texture(paint, UV).rgb * mix(tint, vec3(1.0), min(glow, 1.0));
 	vec3 lit = 1.0 - exp(-c * lift * (1.0 + c * 0.35));      // opens the darks, leaves the paper short of white
 	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.6) * (0.45 + 0.55 * clamp(up + 0.4, 0.0, 1.0));
 	ALBEDO = lit * (1.0 - min(glow, 1.0) * 0.6);

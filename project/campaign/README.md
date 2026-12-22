@@ -5,8 +5,8 @@ prologue's title card has a "The campaign" button, and its end card has "Begin t
 campaign's own title has "Prologue: the morning" to go back.
 
 Placeholders first: the rigs are the approved ones (Vig, Blitzo, Torque, Claude; Draper stands on the
-cast rig in a scarf until his model lands), the delivered mob and boss models are used where they exist,
-and the rival crew and newer enemies are greybox figures. Music: Vig's theme and office loop, plus two
+cast rig in a scarf until his model lands). The enemies are built in code out of the studio's own things
+(`foes/README.md`). Music: Vig's theme and office loop, plus two
 synthesized placeholder loops for battles and bosses (`tools/make_placeholder_music.py`). The art pass
 replaces placeholders file by file; nothing in the rules depends on a model.
 
@@ -56,6 +56,8 @@ xvfb-run -a godot --path project --rendering-driver opengl3 --resolution 390x844
   the boss, the outro, the days and the second arc, with the first arc's place gone. Real screens, autoplay off.
 - `tests/campaign_target_taps.gd` (needs xvfb-run): at 390x844 and 844x390, for every line-up, a real tap on an
   enemy's button picks that enemy, buttons don't overlap and whole names show.
+- `tests/campaign_foes.gd` (headless): every enemy has its model, its six clips, its feet on the floor and its place in the
+  budgets, and does what the arena asks. `tools/look_enemies.gd` takes pictures of them.
 - `tests/campaign_places.gd`: every fight in the first field is in the studio and the crew goes back after; no
   prop stands on the fight's floor; triangle and mesh budgets. `tests/campaign_stills.gd`: fixed pictures of
   12 fights and every place. `tools/perf_places.gd`: how long places take to load. `tools/perf_campaign.gd`: triangles, draw calls and memory (needs xvfb-run).
@@ -78,7 +80,7 @@ xvfb-run -a godot --path project --rendering-driver opengl3 --resolution 390x844
   neutral painting, so the sixteen paintings can land one file at a time. The approved rigs have no face
   bones or blend shapes (Vig: third-eye blink only), so 3D faces need rigging work on all four rigs;
   that overlaps the fox LOD/skeleton lane (PR #20) and waits for it.
-- Art: greybox villains and enemies, Draper on a stand-in rig, no walk clips (moves are tweened), no
+- Art: Draper on a stand-in rig, no walk clips (moves are tweened), no
   voice. Battle and boss music are synthesized placeholders.
 - Writing: draft by Claude, for Torque or Blitzo to review.
 - Wide screens (Duff, Dec 19: "wide everywhere", the APK turns too): every campaign screen has an

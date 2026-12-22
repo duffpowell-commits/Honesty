@@ -12,7 +12,6 @@ const CLIPS := ["idle", "attack", "cast", "hit", "down", "ko"]
 const SIZE := 1.25
 var height := 1.4
 var face := 1.2                # how high the eyes are: where a close-up looks
-var mesh: MeshInstance3D
 var player: AnimationPlayer
 var down := false
 var gone := false
@@ -29,18 +28,46 @@ func setup(id: String, phase := 0.0) -> void:
 	var scene: Node3D = load("res://foes/%s.glb" % id).instantiate()
 	add_child(scene)
 	scene.scale = Vector3.ONE * k
-	mesh = scene.find_children("*", "MeshInstance3D", true, false)[0]
-	var m := ShaderMaterial.new()
-	m.shader = LOOK
-	m.set_shader_parameter("paint", load("res://foes/%s.webp" % id))
-	mesh.material_override = m
-	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mesh.extra_cull_margin = height          # a lunge or a fall reaches past the resting box
+	for part in scene.find_children("*", "MeshInstance3D", true, false):
+		var m := ShaderMaterial.new()
+		m.shader = LOOK
+		m.set_shader_parameter("paint", load("res://foes/%s.webp" % id))
+		if part.name == "whole":             # the same fox as the crew's, gone cold
+			m.set_shader_parameter("paint", load(f.whole))
+			m.set_shader_parameter("tint", Color(0.78, 0.9, 1.0))
+		part.material_override = m
+		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		part.extra_cull_margin = height      # a lunge or a fall reaches past the resting box
 	player = scene.find_children("*", "AnimationPlayer", true, false)[0]
 	player.get_animation("idle").loop_mode = Animation.LOOP_LINEAR
 	player.animation_finished.connect(_finished)
 	player.play("idle")
 	player.seek(fposmod(phase, player.get_animation("idle").length), true)
+
+## The same enemy at another height: the prologue stands them on trays and beside boards.
+func stand(tall: float) -> void:
+	scale = Vector3.ONE * tall / height
+
+## The part of the skin that one bone carries, as a mesh of its own round that bone (the Hydra's loose copies).
+func cutting(bone: String) -> ArrayMesh:
+	var skin: MeshInstance3D = find_children("body", "MeshInstance3D", true, false)[0]
+	var bones: Skeleton3D = skin.get_node(skin.skeleton)
+	var b := bones.find_bone(bone)
+	var from: Transform3D = bones.get_bone_global_rest(b).affine_inverse()
+	var data := skin.mesh.surface_get_arrays(0)
+	var per: int = data[Mesh.ARRAY_BONES].size() / data[Mesh.ARRAY_VERTEX].size()
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var ix: PackedInt32Array = data[Mesh.ARRAY_INDEX]
+	for t in range(0, ix.size(), 3):
+		if [0, 1, 2].all(func(k): return data[Mesh.ARRAY_WEIGHTS][ix[t + k] * per] > 0.9 and skin.skin.get_bind_name(data[Mesh.ARRAY_BONES][ix[t + k] * per]) == bone):
+			for k in 3:
+				var v := ix[t + k]
+				tool.set_normal(from.basis * data[Mesh.ARRAY_NORMAL][v])
+				tool.set_uv(data[Mesh.ARRAY_TEX_UV][v])
+				tool.set_color(data[Mesh.ARRAY_COLOR][v])
+				tool.add_vertex(from * data[Mesh.ARRAY_VERTEX][v])
+	return tool.commit()
 
 ## Plays a move over whatever it was doing. A downed enemy only stirs: it doesn't get up to flinch.
 func act(clip: String) -> void:
@@ -50,6 +77,7 @@ func act(clip: String) -> void:
 		down = true
 	elif clip == "ko":
 		gone = true
+	player.speed_scale = 1.0
 	player.stop(true)
 	player.play(clip, 0.06)
 

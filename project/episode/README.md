@@ -124,10 +124,10 @@ all runs check that button titles fit their buttons and that no text is taller t
 | --- | --- |
 | Vig, Blitzo, Torque, Claude | The studio's approved cast models in `cast/` (as in the prototype) |
 | Fable | Claude's own model, recoloured and dressed in code (`wardrobe.gd`). The separate Fable master on the studio drive was not used: it was too large to fetch into this build |
-| Drift Hydra | Built in code: copies of three cast heads, deliberately redrawn wrong, on necks of coloured boxes. Its emblem (`art/drift_emblem.png`) is a deliberately wrong logo drawn for this episode, and appears nowhere else |
-| Scope Creep | The office printer model from `models/` plus paper arms and ticket cards built in code |
-| Build board (False Green) | Built in code: a board on legs, four lamps, lettering in the fonts below |
-| Ticket Tick, Context Leech, Backlog Brute | `episode/mobs/ticket_tick.glb`, `context_leech.glb`, `backlog_brute.glb`: the art lead's reduced copies (15,000, 15,000 and 29,999 triangles, 768 px textures, no rig, no animation) of the studio's approved Ticket Tick B, Context Leech C and Backlog Brute B models, unaltered as delivered on 2026-12-10 (SHA-256 `e6b6cff5...b77c`, `e6d41d5b...921b`, `f29f1d12...904b`). They hop, sway and squash in code. **Delivered for QA, not yet cleared**: art, rig and phone checks were still pending when they went in. If a file is missing, `stage.gd` builds a paper stand-in instead (`_stand_in()`) |
+| Drift Hydra, Scope Creep, False Green | The campaign's own enemies (`foes/README.md`), built in code: `stage.gd` stands them here and bends the Hydra's front three necks to the rules. The Hydra's hanging emblem (`art/drift_emblem.png`) is a deliberately wrong logo drawn for this episode, and appears nowhere else. The earlier delivered models stay in `episode/bosses/`, out of the export |
+| Scope Creep's printer, arms and cards | The office printer model from `models/` plus paper arms and ticket cards built in code |
+| Build board | Built in code: a board on legs, four lamps, lettering in the fonts below |
+| Ticket Tick, Context Leech, Backlog Brute | The campaign's own enemies (`foes/README.md`), built in code. The earlier delivered models stay in `episode/mobs/`, out of the export |
 | IN tray | Built in code |
 | Office, desks, cabinet | The office kit models in `models/` (as in the prototype) |
 | Studio logo | `art/splash_logo.png`, the studio's splash art, unaltered |

@@ -126,8 +126,8 @@ static func name_of(id: String) -> String:
 static func color_of(id: String) -> Color:
 	if D.FOX.has(id):
 		return D.FOX[id].color
-	if D.GREY.has(D.ENEMY.get(id, {}).get("model", "").trim_prefix("grey:")):
-		return D.GREY[D.ENEMY[id].model.trim_prefix("grey:")][1]
+	if D.FOE_COLOR.has(id):
+		return D.FOE_COLOR[id]
 	return {"duff": Color("#8fb0ff")}.get(id, GOLD)
 
 ## Expression portraits (Duff, Dec 18: "Both" = painted faces now, 3D face rigging later): a fox's
@@ -140,9 +140,13 @@ static func portrait_texture(id: String, mood := "") -> Texture2D:
 		var path := "res://portraits/%s_%s.png" % [id, mood]
 		if ResourceLoader.exists(path):
 			return load(path)
-	return PORTRAITS.get(id)
+	if PORTRAITS.has(id):
+		return PORTRAITS[id]
+	var foe := "res://foes/portraits/%s.webp" % id      # the enemies who talk: pictures of their own models
+	return load(foe) if D.ENEMY.has(id) and ResourceLoader.exists(foe) else null
 
-## A square portrait: the delivered painting for the four rigged foxes, a placeholder card for the rest.
+## A square portrait: the delivered painting for the four rigged foxes, the enemies' own faces, a
+## placeholder card for anyone else.
 static func portrait(parent: Node, id: String, rect: Rect2, mood := "") -> Control:
 	var holder := Control.new()
 	holder.position = rect.position
@@ -155,7 +159,7 @@ static func portrait(parent: Node, id: String, rect: Rect2, mood := "") -> Contr
 	back.color = color_of(id).darkened(0.35)
 	back.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	holder.add_child(back)
-	if PORTRAITS.has(id):
+	if portrait_texture(id, mood) != null:
 		var t := TextureRect.new()
 		t.texture = portrait_texture(id, mood)
 		# Expand mode first, then size: with the default mode the rect can't shrink below the
@@ -175,14 +179,6 @@ static func portrait(parent: Node, id: String, rect: Rect2, mood := "") -> Contr
 		holder.add_child(stripe)
 		var initial := label(holder, name_of(id).substr(0, 1), Vector2.ZERO, int(rect.size.y * 0.62), CREAM, SLANT, rect.size.x, HORIZONTAL_ALIGNMENT_CENTER)
 		initial.position.y = rect.size.y * 0.08
-		if D.ENEMY.has(id):
-			# Villains get a visor line across the letter: they are not foxes.
-			var visor := ColorRect.new()
-			visor.size = Vector2(rect.size.x * 0.7, rect.size.y * 0.07)
-			visor.position = Vector2(rect.size.x * 0.15, rect.size.y * 0.42)
-			visor.color = D.GREY.get(D.ENEMY[id].model.trim_prefix("grey:"), [0, 0, CYAN])[2]
-			visor.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			holder.add_child(visor)
 	return holder
 
 ## The dialogue box, laid out so the words and SKIP never share space (Codex review of PR #22:

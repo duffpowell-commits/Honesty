@@ -1,7 +1,7 @@
 extends Node3D
 ## The 3D stage the campaign is played on: the crew on their approved rigs (Vig, Blitzo, Torque,
-## Claude; Draper on the cast rig in a scarf), the enemies (the delivered mob and boss models where
-## there are any, greybox figures where there aren't), the camera, and every move's animation.
+## Claude; Draper on the cast rig in a scarf), the enemies (foes/, each built in code
+## out of the studio's own things), the camera, and every move's animation.
 ## Battles, story scenes, the field and the studio days all stand on this one floor.
 ##
 ## Motion is layered so it never snaps: the rig's own idle underneath, Acting's upper-body poses
@@ -22,10 +22,6 @@ const RIG := {"vig": "res://cast/vig_rig/vig_rig_lidfix.glb", "blitzo": "res://c
 const DRAPER_BODY := "res://cast/claude.glb"
 const DRAPER_GAIT := "res://cast/gait/claude.res"
 const ACT_INDEX := {"vig": 0, "blitzo": 1, "torque": 2, "claude": 3, "draper": 2}
-const MODEL := {"tick": ["res://episode/mobs/ticket_tick.glb", 1.0], "leech": ["res://episode/mobs/context_leech.glb", 1.25],
-	"brute": ["res://episode/mobs/backlog_brute.glb", 1.9], "falsegreen": ["res://episode/bosses/False-Green.glb", 2.1],
-	"hydra": ["res://episode/bosses/Drift-Five.glb", 2.7], "creep": ["res://episode/bosses/Scope-Creep-70k-768-mobile.glb", 2.9],
-	"fable": ["res://episode/bosses/fable_rigged.glb", 2.0]}
 ## Where the two sides stand: the crew in a shallow arc facing the enemy line.
 const PARTY_SPOTS := [Vector3(-1.9, 0, 2.3), Vector3(-0.65, 0, 2.75), Vector3(0.65, 0, 2.75), Vector3(1.9, 0, 2.3)]
 const BENCH_SPOT := Vector3(3.6, 0, 3.6)
@@ -224,38 +220,17 @@ func add_enemy(key: String, id: String, at: Vector3, yaw := 0.0) -> Dictionary:
 	var root := Node3D.new()
 	root.name = key
 	add_child(root)
-	var e: Dictionary = D.ENEMY[id]
-	var body := Node3D.new()
-	root.add_child(body)
-	var h := 1.4
-	var rig: Foe = null
-	if Foe.has(id):
-		rig = Foe.new()
-		body.add_child(rig)
-		rig.setup(id, Kit.noise(actors.size(), 5) * 3.0)
-		rig.still = reduced
-		h = rig.height
-	elif MODEL.has(e.model):
-		h = MODEL[e.model][1]
-		var inst: Node3D = load(MODEL[e.model][0]).instantiate()
-		body.add_child(inst)
-		_fit(inst, h)
-		for p in inst.find_children("*", "AnimationPlayer", true, false):
-			var list: PackedStringArray = p.get_animation_list()
-			if list.size() > 0:
-				p.get_animation(list[0]).loop_mode = Animation.LOOP_LINEAR
-				p.play(list[0])
-	else:
-		h = _greybox(body, e.model.trim_prefix("grey:"))
+	var rig := Foe.new()
+	root.add_child(rig)
+	rig.setup(id, Kit.noise(actors.size(), 5) * 3.0)
+	rig.still = reduced
+	var h := rig.height
 	var shadow := Kit.disc(root, 0.55 * clampf(h / 1.6, 0.6, 1.8), 0.002, Vector3(0, 0.04, 0), Color(0.05, 0.03, 0.08, 0.4), 20)
 	shadow.material_override = Kit.mat(Color(0.05, 0.03, 0.08, 0.4), 0.0, true)
-	if rig != null:
-		_lamp_pool(root, h)
+	_lamp_pool(root, h)
 	var a := _actor(key, root, h, "enemy")
-	a.body = body
 	a.rig = rig
 	a.id = id
-	a.float = e.get("villain", false) or e.model in ["grey:halluc", "grey:orb", "grey:loop", "grey:orphan"]
 	place(key, at, yaw)
 	return a
 
@@ -293,8 +268,8 @@ func _soft_disc() -> GradientTexture2D:
 	return soft_disc
 
 func _actor(key: String, root: Node3D, h: float, kind: String) -> Dictionary:
-	var a := {"key": key, "id": key, "root": root, "height": h, "kind": kind, "mover": null, "act": null, "body": null, "rig": null,
-		"home": Vector3.ZERO, "yaw": 0.0, "down": false, "ko": false, "float": false, "phase": Kit.noise(actors.size(), 5) * TAU,
+	var a := {"key": key, "id": key, "root": root, "height": h, "kind": kind, "mover": null, "act": null, "rig": null,
+		"home": Vector3.ZERO, "yaw": 0.0, "down": false, "ko": false,
 		"stars": null, "ring": null}
 	var ring := Kit.disc(root, 0.75 if kind == "enemy" else 0.55, 0.01, Vector3(0, 0.05, 0), Color("#ffffff"), 32)
 	ring.material_override = Kit.mat(Color(1, 1, 1, 0.0), 0.8, true).duplicate()
@@ -302,139 +277,6 @@ func _actor(key: String, root: Node3D, h: float, kind: String) -> Dictionary:
 	a.ring = ring
 	actors[key] = a
 	return a
-
-func _fit(model: Node3D, height: float) -> void:
-	var box := AABB()
-	var first := true
-	for mi in model.find_children("*", "MeshInstance3D", true, false):
-		var m: MeshInstance3D = mi
-		var bb: AABB = _global_aabb(m, model)
-		box = bb if first else box.merge(bb)
-		first = false
-	if first or box.size.y <= 0.0:
-		return
-	var k := height / box.size.y
-	model.scale = Vector3.ONE * k
-	model.position = Vector3(-box.get_center().x * k, -box.position.y * k, -box.get_center().z * k)
-
-func _global_aabb(m: MeshInstance3D, top: Node3D) -> AABB:
-	var t := Transform3D.IDENTITY
-	var n: Node = m
-	while n != null and n != top:
-		if n is Node3D:
-			t = (n as Node3D).transform * t
-		n = n.get_parent()
-	return t * m.get_aabb()
-
-## Greybox figures for enemies with no delivered model. Returns the figure's height.
-func _greybox(body: Node3D, key: String) -> float:
-	var g: Array = D.GREY.get(key, ["blob", Color("#8f9aa8"), Color.WHITE, 1.0])
-	var shape: String = g[0]
-	var col: Color = g[1]
-	var eye: Color = g[2]
-	var h: float = g[3]
-	match shape:
-		"blob":
-			var b := Kit.ball(body, h * 0.5, Vector3(0, h * 0.45, 0), col)
-			b.scale = Vector3(1.15, 0.85, 1.0)
-		"orb":
-			Kit.ball(body, h * 0.36, Vector3(0, h * 0.6, 0), col, 0.6)
-			var ring := MeshInstance3D.new()
-			var tm := TorusMesh.new()
-			tm.inner_radius = h * 0.45
-			tm.outer_radius = h * 0.52
-			ring.mesh = tm
-			ring.material_override = Kit.mat(eye, 1.5)
-			ring.position = Vector3(0, h * 0.6, 0)
-			ring.rotation_degrees = Vector3(70, 0, 0)
-			body.add_child(ring)
-		"spiky":
-			Kit.ball(body, h * 0.4, Vector3(0, h * 0.45, 0), col)
-			for k in 8:
-				var cone := MeshInstance3D.new()
-				var cm := CylinderMesh.new()
-				cm.top_radius = 0.0
-				cm.bottom_radius = h * 0.12
-				cm.height = h * 0.35
-				cone.mesh = cm
-				cone.material_override = Kit.mat(col.lightened(0.2))
-				var a := TAU * k / 8.0
-				cone.position = Vector3(cos(a) * h * 0.4, h * 0.45 + sin(a) * h * 0.4, 0)
-				cone.rotation = Vector3(0, 0, a - PI / 2)
-				body.add_child(cone)
-		"block":
-			Kit.box(body, Vector3(h * 0.7, h * 0.8, h * 0.5), Vector3(0, h * 0.4, 0), col)
-			Kit.box(body, Vector3(h * 0.75, h * 0.18, h * 0.55), Vector3(0, h * 0.86, 0), col.darkened(0.3))
-		"page":
-			var p := Kit.box(body, Vector3(h * 0.7, h * 0.95, 0.06), Vector3(0, h * 0.55, 0), col)
-			p.rotation_degrees.z = 8
-			for k in 5:
-				Kit.box(p, Vector3(h * 0.5, 0.03, 0.02), Vector3(0, h * (0.3 - k * 0.12), 0.04), Color("#3a3446"))
-		"bar":
-			for k in 4:
-				var hh := h * (0.3 + k * 0.22)
-				Kit.box(body, Vector3(h * 0.2, hh, h * 0.25), Vector3((k - 1.5) * h * 0.24, hh / 2, 0), col.lerp(Color.WHITE, k * 0.1), 0.3)
-		"split":
-			var l := Kit.box(body, Vector3(h * 0.4, h * 0.8, h * 0.5), Vector3(-h * 0.22, h * 0.42, 0), col)
-			l.rotation_degrees.z = 6
-			var r := Kit.box(body, Vector3(h * 0.4, h * 0.8, h * 0.5), Vector3(h * 0.22, h * 0.42, 0), eye)
-			r.rotation_degrees.z = -6
-		"robot":
-			var cap := MeshInstance3D.new()
-			var cm := CapsuleMesh.new()
-			cm.radius = h * 0.2
-			cm.height = h * 0.62
-			cap.mesh = cm
-			cap.material_override = Kit.mat(col)
-			cap.position = Vector3(0, h * 0.4, 0)
-			body.add_child(cap)
-			Kit.box(body, Vector3(h * 0.32, h * 0.24, h * 0.28), Vector3(0, h * 0.84, 0), col.lightened(0.15))
-		"ring":
-			var ring := MeshInstance3D.new()
-			var tm := TorusMesh.new()
-			tm.inner_radius = h * 0.3
-			tm.outer_radius = h * 0.45
-			ring.mesh = tm
-			ring.material_override = Kit.mat(col, 0.5)
-			ring.position = Vector3(0, h * 0.55, 0)
-			body.add_child(ring)
-		"serpent":
-			for k in 9:
-				var t := k / 8.0
-				Kit.ball(body, h * (0.16 - t * 0.08), Vector3(sin(t * 5.0) * h * 0.25, h * (0.15 + t * 0.75), -t * h * 0.3), col.lerp(eye, t * 0.3))
-		_:
-			# The rival crew: tall, smooth, a visor instead of a face. Not foxes.
-			var cap := MeshInstance3D.new()
-			var cm := CapsuleMesh.new()
-			cm.radius = h * 0.17
-			cm.height = h * 0.62
-			cap.mesh = cm
-			cap.material_override = Kit.mat(col)
-			cap.position = Vector3(0, h * 0.38, 0)
-			if shape == "villain_block":
-				cap.scale = Vector3(1.35, 1.0, 1.1)
-			body.add_child(cap)
-			var head := Kit.ball(body, h * 0.13, Vector3(0, h * 0.82, 0), col.lightened(0.12))
-			if shape == "villain_block":
-				head.scale = Vector3(1.2, 1.0, 1.0)
-			for s in [-1, 1]:
-				var pad := Kit.box(body, Vector3(h * 0.16, h * 0.06, h * 0.18), Vector3(s * h * 0.22, h * 0.64, 0), col.darkened(0.35))
-				pad.rotation_degrees.z = -s * 14
-			Kit.box(body, Vector3(h * 0.3, h * 0.5, 0.04), Vector3(0, h * 0.46, -h * 0.14), col.darkened(0.5))
-			if shape == "villain_ring":
-				var halo := MeshInstance3D.new()
-				var tm := TorusMesh.new()
-				tm.inner_radius = h * 0.2
-				tm.outer_radius = h * 0.24
-				halo.mesh = tm
-				halo.material_override = Kit.mat(eye, 2.0)
-				halo.position = Vector3(0, h * 1.02, 0)
-				body.add_child(halo)
-	# Every greybox enemy gets a glowing visor or eye so it reads as looking at you.
-	if not shape in ["bar", "page", "ring", "orb"]:
-		var visor := Kit.box(body, Vector3(h * 0.26, h * 0.05, 0.04), Vector3(0, h * (0.84 if shape.begins_with("villain") or shape == "robot" else 0.55), h * 0.16 if shape.begins_with("villain") else h * 0.38), eye, 2.0)
-		visor.material_override = Kit.mat(eye, 2.0, true)
-	return h
 
 func remove(key: String) -> void:
 	if actors.has(key):
@@ -506,13 +348,6 @@ func _process(delta: float) -> void:
 		if a.mover != null:
 			a.mover.step(delta)
 			a.act.apply(delta)
-		elif a.rig == null and a.body != null and not a.ko:
-			# Enemies breathe: a slow bob, a squash on the down beat; floaters hover higher.
-			var t: float = clock * (1.6 if a.float else 2.2) + a.phase
-			var bob := sin(t) * (0.09 if a.float else 0.025) * (0.2 if reduced else 1.0)
-			a.body.position.y = (0.25 if a.float else 0.0) + bob
-			var sq := 1.0 + (0.0 if reduced else sin(t * 2.0) * 0.018)
-			a.body.scale = Vector3(1.0 / sq, sq, 1.0 / sq) if not a.down else a.body.scale
 		if a.stars != null:
 			a.stars.rotation.y += delta * 4.0
 	shake = maxf(0.0, shake - delta * 2.5)
@@ -675,10 +510,6 @@ func lunge(key: String, target_key: String, kind := "melee") -> float:
 	t.tween_callback(func(): pose(key, ""))
 	if a.rig != null:
 		a.rig.act("attack")
-	elif a.kind == "enemy":
-		var lean := create_tween()
-		lean.tween_property(a.body, "rotation:x", 0.35, 0.28).set_trans(Tween.TRANS_BACK)
-		lean.tween_property(a.body, "rotation:x", 0.0, 0.4)
 	return 0.34   # the moment of impact
 
 ## A spell-like move: wind-up pose and a hop, a ring of the move's colour.
@@ -706,10 +537,6 @@ func flinch(key: String, color: Color, big := false) -> void:
 	t.tween_callback(func(): pose(key, "slump" if a.down else ""))
 	if a.rig != null:
 		a.rig.act("hit")
-	elif a.body != null:
-		var w := create_tween()
-		w.tween_property(a.body, "rotation:z", 0.25 if big else 0.12, 0.06)
-		w.tween_property(a.body, "rotation:z", 0.0, 0.4).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
 	sparks(chest(key), color, 14 if big else 8)
 	shake = maxf(shake, 0.7 if big else 0.35)
 
@@ -720,12 +547,8 @@ func knock_down(key: String) -> void:
 		pose(key, "slump", "worried")
 		var t := create_tween()
 		t.tween_property(a.root, "rotation:x", -0.32, 0.25).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
-	elif a.rig != null:
-		a.rig.act("down")
 	else:
-		var t := create_tween()
-		t.tween_property(a.body, "rotation:z", 1.1, 0.32).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
-		t.parallel().tween_property(a.body, "position:y", 0.0, 0.3)
+		a.rig.act("down")
 	_stars(a, true)
 
 func stand_up(key: String) -> void:
@@ -736,11 +559,9 @@ func stand_up(key: String) -> void:
 	if a.kind == "fox":
 		t.tween_property(a.root, "rotation:x", 0.0, 0.35)
 		pose(key, "")
-	elif a.rig != null:
+	else:
 		a.rig.rise()
 		t.tween_interval(0.01)
-	else:
-		t.tween_property(a.body, "rotation:z", 0.0, 0.4)
 
 func _stars(a: Dictionary, on: bool) -> void:
 	if a.stars != null:
@@ -750,7 +571,7 @@ func _stars(a: Dictionary, on: bool) -> void:
 		return
 	var s := Node3D.new()
 	a.root.add_child(s)
-	s.position = Vector3(0, a.height + 0.15, 0)
+	s.position = Vector3(0, a.height + 0.15 if a.kind == "fox" else a.height * 0.6, 0)      # over an enemy that is lying down
 	for k in 4:
 		var ang := TAU * k / 4.0
 		Kit.ball(s, 0.06, Vector3(cos(ang) * 0.3, 0, sin(ang) * 0.3), Color("#ffe27a"), 2.0)
@@ -764,22 +585,14 @@ func knock_out(key: String) -> void:
 		pose(key, "slump", "worried")
 		var t := create_tween()
 		t.tween_property(a.root, "rotation:x", -0.55, 0.4).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
-	elif a.rig != null:
+	else:
 		# It goes down its own way, then what is left of it folds into the floor.
 		a.rig.act("ko")
 		sparks(chest(key), Color("#ffe9c4"), 16)
 		var t := create_tween()
 		t.tween_interval(a.rig.player.get_animation("ko").length)
-		t.tween_property(a.body, "scale", Vector3(1.15, 0.05, 1.15), 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		t.tween_property(a.rig, "scale", Vector3(1.15, 0.05, 1.15), 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 		t.tween_callback(func(): a.root.visible = false)
-		ring_burst(a.root.position, Color("#ffe9c4"), 2.0)
-	else:
-		# Enemies come apart: a squash, a pop of the arc's colour, and they sink away.
-		var t := create_tween()
-		t.tween_property(a.body, "scale", Vector3(1.3, 0.4, 1.3), 0.14).set_trans(Tween.TRANS_QUAD)
-		t.tween_property(a.body, "scale", Vector3(0.05, 1.6, 0.05), 0.22).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_IN)
-		t.tween_callback(func(): a.root.visible = false)
-		sparks(chest(key), Color("#ffe9c4"), 22)
 		ring_burst(a.root.position, Color("#ffe9c4"), 2.0)
 
 func revive(key: String) -> void:
