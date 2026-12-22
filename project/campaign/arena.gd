@@ -231,6 +231,8 @@ func add_enemy(key: String, id: String, at: Vector3, yaw := 0.0) -> Dictionary:
 	var a := _actor(key, root, h, "enemy")
 	a.rig = rig
 	a.id = id
+	if not D.ENEMY[id].get("boss", false):
+		a.aim = minf(a.aim, 0.75)      # three of them side by side, upright: a target button any higher runs off the screen
 	place(key, at, yaw)
 	return a
 
@@ -268,7 +270,7 @@ func _soft_disc() -> GradientTexture2D:
 	return soft_disc
 
 func _actor(key: String, root: Node3D, h: float, kind: String) -> Dictionary:
-	var a := {"key": key, "id": key, "root": root, "height": h, "kind": kind, "mover": null, "act": null, "rig": null,
+	var a := {"key": key, "id": key, "root": root, "height": h, "kind": kind, "mover": null, "act": null, "rig": null, "aim": h * 0.55,
 		"home": Vector3.ZERO, "yaw": 0.0, "down": false, "ko": false,
 		"stars": null, "ring": null}
 	var ring := Kit.disc(root, 0.75 if kind == "enemy" else 0.55, 0.01, Vector3(0, 0.05, 0), Color("#ffffff"), 32)
@@ -308,7 +310,7 @@ func head(key: String) -> Vector3:
 
 func chest(key: String) -> Vector3:
 	var a: Dictionary = actors[key]
-	return a.root.global_position + Vector3(0, a.height * 0.55, 0)
+	return a.root.global_position + Vector3(0, a.aim, 0)
 
 func pose(key: String, p: String, mood := "") -> void:
 	var a: Dictionary = actors.get(key, {})
