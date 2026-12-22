@@ -4,7 +4,8 @@ The full game after the prologue episode (`episode/`, PR #16's round-1 build, ke
 prologue's title card has a "The campaign" button, and its end card has "Begin the campaign". The
 campaign's own title has "Prologue: the morning" to go back.
 
-Placeholders first: the rigs are the approved ones (Vig, Blitzo, Torque, Claude; Draper stands on the
+Placeholders first: Vig, Blitzo, Torque and Claude are the hand-built models in `cast/hand/` (the approved
+designs on the approved skeletons; Draper stands on the
 cast rig in a scarf until his model lands). The enemies are built in code out of the studio's own things
 (`foes/README.md`). Music: Vig's theme and office loop, plus two
 synthesized placeholder loops for battles and bosses (`tools/make_placeholder_music.py`). The art pass
