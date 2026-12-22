@@ -17,13 +17,6 @@ def paper(w, h, c=CREAM, seed=1, fold=True):
 def mid(d, xy, t, f, c, a="mm", **k): d.text(xy, t, font=f, fill=c, anchor=a, **k)
 def save(im, n): im.save(f"{OUT}/{n}.png")
 def wob(d, pts, c, w): d.line([(x+q.uniform(-2, 2), y+q.uniform(-2, 2)) for x, y in pts], fill=c, width=w, joint="curve")
-# Vig's plan, in ink: what the marks mean
-im, d = paper(720, 520, seed=3); mid(d, (360, 66), "THE PLAN", font(SER, 74), INK); wob(d, [(170, 116), (360, 110), (556, 118)], RED, 9)
-for y, c, t in ((228, "#d9777a", "RAW"), (390, "#8a4a28", "COOKED")):
-    d.ellipse((56, y-66, 250, y+66), fill=c, outline=INK, width=9); mid(d, (296, y), "=", font(SANS, 80), INK); mid(d, (338, y), t, font(OBL, 80), INK, "lm")
-d.line([(96, 250), (150, 206), (206, 196)], fill="#fffaf0", width=17, joint="curve"); d.ellipse((84, 256, 104, 276), fill="#fffaf0")
-for k in (-1, 0, 1): d.line((128+k*46, 432, 178+k*46, 348), fill=INK, width=15)
-save(im, "plan")
 # drawer labels, typed by somebody tired
 for n, t, c in (("later", "LATER", INK), ("no", "NO", RED), ("misc", "MISC. ???", INK)): im, d = paper(420, 150, seed=len(t), fold=False); mid(d, (210, 78), t, font(MONO, 92 if len(t) < 6 else 66), c); save(im, "lab_"+n)
 im, d = paper(300, 300, "#f0d65f", 8, False); mid(d, (150, 84), "FIXED IT", font(OBL, 60), INK); mid(d, (150, 156), "ONE LINE!", font(OBL, 48), INK); mid(d, (170, 234), "- Claude", font(OBL, 44), "#a5482c"); save(im, "note_fixed")

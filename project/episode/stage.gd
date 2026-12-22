@@ -95,8 +95,7 @@ var drawer_goal: Array[float] = [0.0, 0.0, 0.0]
 var rattle := 0.0
 var printer: Node3D
 var table := Node3D.new()
-var patties: Array = []        # [{glint, sear, tag, wet}]
-var brief_sheet: MeshInstance3D
+var patties: Array = []        # [{node, gray, done, sear, name, tag, card, ...}]
 var hydra := Node3D.new()
 var necks: Array = []          # one dictionary per head
 var creep := Node3D.new()
@@ -578,19 +577,15 @@ func _table() -> void:
 		patty.rotation.y = p * 2.1      # the same hand pressed both; no two sit the same way
 		var gray := _prop(patty, "patty_gray")
 		var done := _prop(patty, ["patty_raw", "patty_cooked"][p])
-		var glint := _prop(patty, "shine")
 		var sear := _prop(patty, "lines")
-		for mark in [glint, sear]:
-			mark.rotation.y = -patty.rotation.y
+		sear.rotation.y = -patty.rotation.y
 		var card := _prop(table, "card%d" % p, at + Vector3(0, 0.2, -0.3))
 		card.rotation.x = -0.25
 		var name_tag := Kit.sign(card, "?", Vector3(0, 0.035, 0.012), 30, Color("#493530"), Kit.MONO_FONT, false)
 		name_tag.outline_size = 0
 		var tag := Kit.sign(card, "WHICH ONE?", Vector3(0, -0.05, 0.012), 13, Color("#685449"), Kit.MONO_FONT, false)
 		tag.outline_size = 0
-		patties.append({"node": patty, "gray": gray, "done": done, "glint": glint, "sear": sear, "tag": tag, "name": name_tag, "card": card, "at": at, "card_at": card.position})
-	brief_sheet = _prop(table, "plan", Vector3(0.0, 1.014, 0.35))
-	brief_sheet.rotation.y = 0.06
+		patties.append({"node": patty, "gray": gray, "done": done, "sear": sear, "tag": tag, "name": name_tag, "card": card, "at": at, "card_at": card.position})
 	lunch(false, false)
 
 ## The plate as the rules have it. `wrong` 0 or 1 marks the patty somebody just did the wrong thing to.
@@ -598,10 +593,8 @@ func _table() -> void:
 ## Duff's burger: `known` once Torque has looked (the signs say which), `lines` once the cooked one is marked,
 ## `inside` while anyone can see what they are. From outside they're both gray: only the lines tell.
 func lunch(known: bool, lines: bool, inside := false) -> void:
-	brief_sheet.hide()
 	for p in 2:
 		var bit: Dictionary = patties[p]
-		bit.glint.hide()
 		bit.sear.visible = p == 1 and lines
 		bit.done.visible = inside
 		bit.gray.visible = not inside

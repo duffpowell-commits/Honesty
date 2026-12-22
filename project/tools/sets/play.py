@@ -1,5 +1,5 @@
 """The prologue's own things, the ones that move or get touched (Vig, Dec 22: "Detailed foxes clash with simpler props"):
-the cabinet and its drawers, the printer and its stapler, the lunch table, the patties, the signs, the plan, the build
+the cabinet and its drawers, the printer and its stapler, the lunch table, the patties, the signs, the build
 board, the IN tray, the Creep's tickets, and what the mess is made of. Each is one node about its own origin, exactly
 where episode/stage.gd stood the boxes it replaces. They are lit alike, a long way apart, and share one texture."""
 import sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -93,9 +93,6 @@ def crumb(c, lo, hi):
     for sc, col, a, z in ((46, lo, .5, .6), (62, hi, .6, .68), (17, lo, .56, .72)):
         n = N("ShaderNodeTexNoise"); n.inputs["Scale"].default_value = sc; n.inputs["Detail"].default_value = 3; L(tc.outputs["Object"], n.inputs[0]); r = N("ShaderNodeMapRange"); r.inputs[1].default_value = a; r.inputs[2].default_value = z; r.inputs[4].default_value = .75; L(n.outputs[0], r.inputs[0]); x = N("ShaderNodeMix"); x.data_type = 'RGBA'; L(r.outputs[0], x.inputs[0]); L(src, x.inputs[6]); x.inputs[7].default_value = (*lin(col), 1); src = x.outputs[2]
     L(src, b.inputs["Base Color"]); return m2
-def shine():                               # wet light, the way Blitzo paints it: one long stroke and a dot
-    w = mat("#fffaf2", glow=1.0, grain=0)
-    with at((0, .05, 0)): tube([(-.12, .001, .03), (-.1, .004, -.03), (-.055, .006, -.08), (.01, .006, -.105)], [.004, .013, .014, .004], w, 6); ball(.012, (-.125, .001, .062), w, (1, .4, 1), seg=8, rings=5); tube([(.07, .003, .085), (.105, .002, .055)], [.004, .008], w, 6)
 def lines():
     c = mat("#24130e")
     with at((0, .046, 0)):
@@ -103,7 +100,6 @@ def lines():
             with at((k*.078, 0, 0), (0, 20, 0)): tube([(0, .001-abs(t)*.004, t*L_) for t in (-1, -.5, 0, .5, 1)], [.005, .014, .016, .014, .005], c, 6)
 def card(n):
     with at((0, 0, 0)): quad(.46, .205, (0, 0, .0), img(n), thick=.01); box((.46, .205, .008), (0, 0, -.005), mat("#c9b384"), bev=.002); box((.5, .036, .06), (0, -.112, -.004), wood(WAL), bev=.01); [box((.03, .05, .026), (x*.17, -.088, .0), brass(), bev=.006) for x in (-1, 1)]
-def plan(): quad(.36, .26, (0, .006, 0), img("plan"), (-90, 0, 0), .004); [ball(.011, (x*.16, .014, -.11), mat(RED), seg=7, rings=4) for x in (-1, 1)]
 def slate():
     m = wood(OAK); w = wood(WAL, True); b = brass()
     for s in (-1, 1): box((.09, 2.5, .08), (s*1.29, 1.27, -.07), w, bev=.016); box((.1, .07, .84), (s*1.29, .1, -.07), wood(WAL), bev=.02); [cyl(.05, .035, (s*1.29, .05, z), char(), 12, rot=(0, 0, 90), bev=.008) for z in (-.44, .3)]; [box((.05, .5, .05), (s*1.29, .3, -.07+k*.16), w, (k*32, 0, 0), .01) for k in (-1, 1)]
@@ -152,11 +148,9 @@ def build():
     with spot("table"): table()
     for n, c, lo, hi in (("patty_gray", "#8d8784", "#5f5856", "#b9b1ab"), ("patty_raw", "#c25a58", "#8f3238", "#eeb4a6"), ("patty_cooked", "#7d4526", "#3f2014", "#b27443")):
         with spot(n): patty(c, lo, hi)
-    with spot("shine"): shine()
     with spot("lines"): lines()
     for k in (0, 1):
         with spot(f"card{k}"): card(f"card{k}")
-    with spot("plan"): plan()
     with spot("slate"): slate()
     with spot("mark"): mark()
     with spot("tray"): tray(TOP)
@@ -171,6 +165,6 @@ def build():
     for n, (e, rot, col) in {"key": (2.3, (-52, 28, 0), "#fff0d8"), "side": (.75, (-20, -65, 0), "#cfe0f2")}.items():
         d = bpy.data.lights.new(n, 'SUN'); d.energy = e; d.color = lin(col); d.angle = .35; o = bpy.data.objects.new(n, d); v = Matrix.Rotation(math.radians(rot[1]), 3, 'Y') @ Matrix.Rotation(math.radians(rot[0]), 3, 'X') @ Vector((0, 0, -1)); o.rotation_euler = (CONV.to_3x3() @ v).to_track_quat('-Z', 'Y').to_euler(); bpy.context.scene.collection.objects.link(o)
 PIVOT = {}
-NAMES = ["cab", "drawer0", "drawer1", "drawer2", "printer", "stapler", "table", "patty_gray", "patty_raw", "patty_cooked", "shine", "lines", "card0", "card1", "plan", "slate", "mark", "tray", "ticket", "sheet0", "sheet1", "sheet2", "sticky0", "sticky1", "sticky2", "junk0", "junk1", "junk2", "junk3"]
+NAMES = ["cab", "drawer0", "drawer1", "drawer2", "printer", "stapler", "table", "patty_gray", "patty_raw", "patty_cooked", "lines", "card0", "card1", "slate", "mark", "tray", "ticket", "sheet0", "sheet1", "sheet2", "sticky0", "sticky1", "sticky2", "junk0", "junk1", "junk2", "junk3"]
 SETS = {"play": (2048, NAMES, 1.6)}
 DENS = lambda n: 2.2 if "crumb" in n else (.45 if n.startswith(("#1c1417", "#33242a", "#20242c")) else 1.0)

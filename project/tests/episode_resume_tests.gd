@@ -39,10 +39,10 @@ func open(save: PackedByteArray) -> void:
 	ep = current_scene
 	ep.prefs.sound = false
 
-func written(chapter: String, stats: Dictionary, rules: Dictionary) -> PackedByteArray:
+func written(chapter: String, stats: Dictionary, rules: Dictionary, carry := 1) -> PackedByteArray:
 	var cfg := ConfigFile.new()
 	cfg.set_value("run", "chapter", chapter)
-	cfg.set_value("run", "carry", 1)
+	cfg.set_value("run", "carry", carry)
 	cfg.set_value("run", "stats", stats)
 	cfg.set_value("run", "rules", rules)
 	cfg.save(SAVE)
@@ -156,12 +156,15 @@ func _run() -> void:
 		var r := Rules.new()
 		r.start(enc, 1, enc in Episode.AS_FABLE)
 		r.outcome = "won"
+		r.chaos = 3                # won, but not tidily
 		await open(written(enc, stats.duplicate(true), r.to_dict()))
 		check(await to_line(after), "%s: left on the winning turn, never got to %s" % [enc, after])
 		var came_back := looks()
-		await open(written(after, stats.duplicate(true), {}))
+		came_back["chaos"] = str(ep.stage.chaos_shown)
+		await open(written(after, stats.duplicate(true), {}, 3))
 		check(await to_line(after), "%s never started" % after)
 		var should := looks()
+		should["chaos"] = str(ep.stage.chaos_shown)
 		for k in should:
 			check(came_back.get(k) == should[k], "%s, left on the winning turn: %s is %s, should be %s" % [enc, k, came_back.get(k, "gone"), should[k]])
 		for k in came_back:
