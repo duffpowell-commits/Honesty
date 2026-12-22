@@ -15,6 +15,7 @@
 #   - tests/campaign_foes.gd: every enemy has its model, clips, budgets and feet on the floor
 #   - tests/four_fox_tests.gd and tests/fox_arms_tests.gd: the crew walks to its marks, stands with the arms down and
 #     the fingers curled, and gestures are short
+#   - tests/campaign_settings.gd: Reduce motion and Sound, from the opening's menu and the map's, reach the campaign
 #   - tests/campaign_shots.gd  at 390x844 and 844x390 (screenshots, not a test) when WIDE_SHOTS is set
 # A run passes only if it prints its PASS line and the log has no script error.
 # Last line: WIDE CHECKS PASS or WIDE CHECKS FAIL.
@@ -68,7 +69,7 @@ for t in campaign_places campaign_fight_route campaign_foes campaign_first_fight
 	judge "$t" "$out/$t.log" "^CAMPAIGN .* PASS"
 	grep -E "^route|^PASS  " "$out/$t.log" | sed 's/^/      /'
 done
-for t in four_fox_tests:'FOUR FOX' fox_arms_tests:'FOX ARMS'; do      # the crew stands, walks and gestures like people do
+for t in four_fox_tests:'FOUR FOX' fox_arms_tests:'FOX ARMS' campaign_settings:'CAMPAIGN SETTINGS'; do      # the crew stands, walks and gestures like people do; the player's settings hold
 	timeout 400 godot --headless --path . --script "res://tests/${t%%:*}.gd" > "$out/${t%%:*}.log" 2>&1
 	judge "${t%%:*}" "$out/${t%%:*}.log" "^${t##*:} PASS"
 done

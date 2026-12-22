@@ -202,6 +202,7 @@ func add_fox(id: String, at: Vector3, yaw := PI) -> Dictionary:
 	m.set_process(false)
 	m.snap_to(Vector3.ZERO, 0.0)
 	var act := Acting.new(m, ACT_INDEX[id])
+	act.still = reduced
 	var shadow := Kit.disc(root, 0.42, 0.002, Vector3(0, 0.04, 0), Color(0.05, 0.03, 0.08, 0.34), 20)
 	shadow.material_override = Kit.mat(Color(0.05, 0.03, 0.08, 0.34), 0.0, true)
 	var a := _actor(id, root, 1.85, "fox")
@@ -766,6 +767,8 @@ func heal_fx(key: String) -> void:
 		t.tween_callback(b.queue_free)
 
 func hop(key: String) -> void:
+	if reduced:
+		return
 	var a: Dictionary = actors[key]
 	var t := create_tween()
 	t.tween_property(a.root, "position", a.home + Vector3(0, 0.4, 0), 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)

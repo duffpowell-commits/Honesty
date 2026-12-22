@@ -215,9 +215,12 @@ static func say_layout_wide(words: String, w: float, h: float) -> Dictionary:
 		"skip": Rect2(Vector2(box.end.x - 14 - SKIP_SIZE.x, box.end.y - 14 - SKIP_SIZE.y), SKIP_SIZE),
 	}
 
+## Reduced motion: nothing slides or pops in, it only fades (campaign.gd sets it).
+static var still := false
+
 static func slide_in(node: Control, from: Vector2, time := 0.28, delay := 0.0) -> Tween:
 	var to := node.position
-	node.position = to + from
+	node.position = to if still else to + from
 	node.modulate.a = 0.0
 	var t := node.create_tween().set_parallel(true)
 	t.tween_property(node, "position", to, time).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT).set_delay(delay)
@@ -226,7 +229,7 @@ static func slide_in(node: Control, from: Vector2, time := 0.28, delay := 0.0) -
 
 static func pop_in(node: Control, time := 0.25, delay := 0.0) -> Tween:
 	node.pivot_offset = node.size / 2
-	node.scale = Vector2(0.6, 0.6)
+	node.scale = Vector2.ONE if still else Vector2(0.6, 0.6)
 	node.modulate.a = 0.0
 	var t := node.create_tween().set_parallel(true)
 	t.tween_property(node, "scale", Vector2.ONE, time).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT).set_delay(delay)

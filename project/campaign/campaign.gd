@@ -38,6 +38,9 @@ static var start_at := ""                # autoplay starts here: "field" (arc 1)
 static var title_first := false          # autoplay goes through the title, difficulty and lead screens first
 static var check_screen: Callable        # tests/campaign_layout.gd: called once each screen is drawn and settled
 
+## The player's settings live in the opening's save file (episode/episode.gd), so a choice made there holds here.
+static var prefs_path := "user://episode_v1.cfg"
+
 var state: State
 var arena: Arena
 var layer := CanvasLayer.new()
@@ -75,7 +78,41 @@ func _ready() -> void:
 		arena.base_speed = auto_speed
 		Engine.time_scale = auto_speed
 		prefs.sound = false
+	else:
+		_load_prefs()
+	_apply_prefs()
 	_main.call_deferred()
+
+func _load_prefs() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(prefs_path) != OK:
+		return
+	for key in prefs:
+		var v = cfg.get_value("prefs", key, prefs[key])
+		if v is bool:          # a save is only a text file
+			prefs[key] = v
+
+func _apply_prefs() -> void:
+	arena.set_reduced(prefs.reduce)
+	UI.still = prefs.reduce
+	music.volume_db = -10.0 if prefs.sound else -80.0
+
+## Switches one setting and saves it, leaving the rest of the opening's file as it is.
+func _switch(key: String) -> void:
+	prefs[key] = not prefs[key]
+	_apply_prefs()
+	var cfg := ConfigFile.new()
+	cfg.load(prefs_path)
+	cfg.set_value("prefs", key, prefs[key])
+	cfg.save(prefs_path)
+
+func _settings_screen() -> void:
+	while true:
+		var id := await card("SETTINGS", "Reduce motion: the camera cuts instead of moving, the foxes hold still, and nothing bobs or shakes. Attacks still play.",
+			[["reduce", "Reduce motion: %s" % ("on" if prefs.reduce else "off")], ["sound", "Sound: %s" % ("on" if prefs.sound else "off")], ["back", "Back"]], "back")
+		if id == "back":
+			return
+		_switch(id)
 
 func _process(delta: float) -> void:
 	clock += delta
@@ -623,7 +660,7 @@ func _draw_say(who: String, words: String, animate: bool) -> void:
 	var text: Rect2 = lay.text
 	var l := UI.label(p, words, text.position - box.position, UI.SAY_SIZE, UI.CREAM if who != "" else UI.GOLD, UI.BODY, text.size.x)
 	say_label = l
-	if animate:
+	if animate and not prefs.reduce:
 		l.visible_ratio = 0.0
 		say_tween = l.create_tween()
 		say_tween.tween_property(l, "visible_ratio", 1.0, minf(1.4, words.length() * 0.018))
@@ -945,12 +982,14 @@ func map_screen() -> int:
 	var id := await wait_for(ids, auto_pick)
 	if id == "menu":
 		var m := await card("MENU", "Field: %s\nLv %d crew · Budget %d" % [arc.field, state.data.foxes[state.data.lead].lv, state.data.cash],
-			[["back", "Back to the map"], ["roles", "Roles and lineup"], ["items", "Items"], ["title", "Save and quit to title"]])
+			[["back", "Back to the map"], ["roles", "Roles and lineup"], ["items", "Items"], ["settings", "Settings"], ["title", "Save and quit to title"]])
 		match m:
 			"roles":
 				await roles_screen("Change the lineup. Changes stick until you change them back.")
 			"items":
 				await _items_screen()
+			"settings":
+				await _settings_screen()
 			"title":
 				state.save()
 				get_tree().reload_current_scene()
@@ -1048,9 +1087,10 @@ func _draw_map() -> void:
 			var b := tap_button(icon, Rect2(p - Vector2(sz, sz) / 2, Vector2(sz, sz)), "n%d" % n.id, col, 30, true)
 			b.add_theme_stylebox_override("normal", UI.style(col, 0.0, UI.CREAM, int(sz / 2)))
 			UI.pop_in(b, 0.25)
-			var t := b.create_tween().set_loops()
-			t.tween_property(b, "scale", Vector2(1.08, 1.08), 0.5).set_trans(Tween.TRANS_SINE)
-			t.tween_property(b, "scale", Vector2.ONE, 0.5).set_trans(Tween.TRANS_SINE)
+			if not prefs.reduce:
+				var t := b.create_tween().set_loops()
+				t.tween_property(b, "scale", Vector2(1.08, 1.08), 0.5).set_trans(Tween.TRANS_SINE)
+				t.tween_property(b, "scale", Vector2.ONE, 0.5).set_trans(Tween.TRANS_SINE)
 			UI.label(screen, n.kind.capitalize() if n.kind != "mid" else "Mid-boss", p + Vector2(-60, sz / 2), 14, col, UI.BODY, 120, HORIZONTAL_ALIGNMENT_CENTER)
 		else:
 			var dot := UI.panel(screen, Rect2(p - Vector2(sz, sz) / 2.6, Vector2(sz, sz) / 1.3), Color(col, 0.55 if n.id in visited else 0.22), 0.0, UI.GOLD if here else Color(0, 0, 0, 0))
