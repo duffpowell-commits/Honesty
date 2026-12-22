@@ -69,7 +69,8 @@ func _run() -> void:
 	stage.vig_settle_in("arrive_vig")
 	var start: Vector3 = m.position
 	var start_yaw: float = m.rotation.y
-	var lid: MeshInstance3D = meshes.values()[0]
+	var with_lid: Array = meshes.values().filter(func(p): return p.find_blend_shape_by_name(VigMover.BLINK) >= 0)      # his face is a mesh of its own
+	var lid: MeshInstance3D = with_lid[0] if with_lid.size() == 1 else meshes.values()[0]
 	var closed := lid.find_blend_shape_by_name(VigMover.BLINK)
 	check(closed >= 0 and m.lid == lid, "his third eye has its own blink shape (tools/rig/vig_third_blink.py)")
 	var lid_after_settle := 0.0

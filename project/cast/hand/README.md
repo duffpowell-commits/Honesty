@@ -20,11 +20,13 @@ No mesh or paint is copied from the approved rigs; the one picture reused is the
 - **After rebuilding a model**, from `project/`, once each and in this order:
   `python3 tools/rig/relax_hands.py cast/hand/<fox>.glb <size>` (1.03 Vig, 1.0 Draper, 1.05 the other three), then
   `python3 tools/rig/ride_cuffs.py cast/hand/<fox>.glb <metres>` (0.085 Torque, 0.07 Vig and Claude; not the others).
+  Last, `python3 tools/rig/split_shapes.py cast/hand/<fox>.glb`: the shape keys go on a face mesh and a paws mesh, so the
+  other 90% of the points aren't stored again for each of them. `tests/fox_parts_tests.gd` fails if it's forgotten.
 - **Arms in play:** `episode/acting.gd` poses the whole arm over `idle` and `walk`. `chat` and `talk_kinemiq` aren't used:
   they hold the arms out. The poses are in `episode/arm_poses.gd`, which `tools/rig/solve_arm.py` writes: each one is solved
   for each fox, because Torque's forearm is 0.165 m and Vig's 0.288. `tests/fox_arms_tests.gd` checks them, and doesn't
   replace looking at every pose close up.
-- **Textures:** colour 2048 JPEG, normals 1024 PNG.
+- **Textures:** colour 2048 JPEG, normals 1024 PNG. Both import lossy (0.9 and 0.95): keep those settings on a new one.
 
 The campaign (`campaign/arena.gd` `RIG`) and the prologue (`episode/stage.gd`) both use these. The approved rigs
 stay in the repo, out of the export.

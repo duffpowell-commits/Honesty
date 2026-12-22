@@ -13,6 +13,7 @@
 #   - tests/campaign_places.gd and tests/campaign_fight_route.gd: every fight is in the studio, and the crew
 #     goes back to the right place after losing, retrying, winning and changing arcs
 #   - tests/fox_cast_tests.gd: every fox has his own body and his own face, in the scene, in dialogue and on ROLES
+#   - tests/fox_parts_tests.gd: the foxes keep every face and paw shape and stay small in the download
 #   - tests/campaign_foes.gd: every enemy has its model, clips, budgets and feet on the floor
 #   - tests/four_fox_tests.gd and tests/fox_arms_tests.gd: the crew walks to its marks, stands with the arms down and
 #     the fingers curled, and gestures are short
@@ -73,7 +74,7 @@ for t in campaign_places campaign_fight_route campaign_foes campaign_first_fight
 	judge "$t" "$out/$t.log" "^CAMPAIGN .* PASS"
 	grep -E "^route|^PASS  " "$out/$t.log" | sed 's/^/      /'
 done
-for t in four_fox_tests:'FOUR FOX' fox_arms_tests:'FOX ARMS' fox_cast_tests:'FOX CAST'; do      # the crew stands, walks and gestures like people do, each as himself
+for t in four_fox_tests:'FOUR FOX' fox_arms_tests:'FOX ARMS' fox_cast_tests:'FOX CAST' fox_parts_tests:'FOX PARTS'; do      # the crew stands, walks and gestures like people do, each as himself
 	timeout 400 godot --headless --path . --script "res://tests/${t%%:*}.gd" > "$out/${t%%:*}.log" 2>&1
 	judge "${t%%:*}" "$out/${t%%:*}.log" "^${t##*:} PASS"
 done
