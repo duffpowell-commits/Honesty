@@ -61,6 +61,8 @@ var chapter := "opening"
 var carry := 0                 # chaos carried into the next incident
 var stats := fresh_stats()
 var saved_rules := {}
+var unreadable := false       # there is a save file, and it could not be read
+var unsaved := false          # the last thing to save did not reach the file (the menu says so)
 var prefs := {"reduce": false, "large": false, "sound": true}
 var skipping := false
 var running := false           # a run is under way (the play clock's whole)
@@ -175,6 +177,7 @@ func _load() -> void:
 			if v is bool:
 				prefs[key] = v
 	else:
+		unreadable = FileAccess.file_exists(save_path)
 		# First run: honour "reduce motion" if the player set it in the earlier build.
 		var old := ConfigFile.new()
 		if old.load(OLD_PREFS) == OK:
@@ -190,7 +193,27 @@ func _save(with_rules := true) -> void:
 	cfg.set_value("run", "rules", rules.to_dict() if with_rules and chapter in TITLES else {})
 	for key in prefs:
 		cfg.set_value("prefs", key, prefs[key])
-	cfg.save(save_path)
+	# A save that can't be read may still be somebody's run: a new one goes beside it, never over it.
+	if unreadable:
+		unreadable = DirAccess.rename_absolute(save_path, save_path + ".unreadable") != OK
+	unsaved = unreadable or not _write(cfg)
+	if hud != null:
+		hud.unsaved = unsaved
+
+## The new save is written beside the old one and only then takes its place, so a write that fails, or
+## a phone that dies in the middle of it, leaves the old one whole.
+static func _write(cfg: ConfigFile) -> bool:
+	var beside := save_path + ".new"
+	return cfg.save(beside) == OK and DirAccess.rename_absolute(beside, save_path) == OK
+
+## Puts one switch in the save and leaves the rest of the file as it is. False, and nothing written, if
+## the file is there and can't be read: what this would write back is a save without the run in it.
+func _save_pref(key: String) -> bool:
+	var cfg := ConfigFile.new()
+	if cfg.load(save_path) != OK and FileAccess.file_exists(save_path):
+		return false
+	cfg.set_value("prefs", key, prefs[key])
+	return _write(cfg)
 
 func has_run() -> bool:
 	return chapter != "opening" or not saved_rules.is_empty()
@@ -198,6 +221,7 @@ func has_run() -> bool:
 func _apply_prefs() -> void:
 	stage.set_reduced(prefs.reduce)
 	hud.prefs = prefs
+	hud.unsaved = unsaved
 	music.volume_db = -12.0 if prefs.sound else -80.0
 	hud.redraw()
 
@@ -216,11 +240,8 @@ func _on_chose(id: String) -> void:
 			if id.begins_with("set:"):
 				var key := id.trim_prefix("set:")
 				prefs[key] = not prefs[key]
+				unsaved = not _save_pref(key)
 				_apply_prefs()
-				var cfg := ConfigFile.new()
-				cfg.load(save_path)
-				cfg.set_value("prefs", key, prefs[key])
-				cfg.save(save_path)
 
 func _reload(how: String) -> void:
 	dead = true

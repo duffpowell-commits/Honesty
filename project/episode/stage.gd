@@ -522,12 +522,13 @@ func _gray(fox: Node3D, on: bool) -> void:
 func _step_fable_driver(delta: float) -> void:
 	if fable_driver == null:
 		return
-	fable_driver.step(delta)
+	fable_driver.step(0.0 if reduced and not fable_driver.busy() else delta)
 	if fable_body == null or not fable_body.visible:
 		return
 	var a = acts[Rules.CLAUDE]
 	for f in ["from", "to", "t", "span", "pose_name", "face_now", "face_to", "talking", "look", "look_goal", "look_point", "mirror", "pop"]:
 		fable_act.set(f, a.get(f))
+	fable_act.still = reduced
 	fable_act.queue = []
 	fable_act.hold = 0.0
 	fable_act.apply(0.0)
@@ -744,7 +745,7 @@ func _step_board(delta: float) -> void:
 	for c in lights.size():
 		var l: Dictionary = lights[c]
 		# A pass hums steadily; a red one blinks like it means it.
-		var beat: float = 1.0 + (0.22 * signf(sin(clock * 7.0 + c)) if l.state == "red" else 0.06 * sin(clock * 2.2 + c * 1.7))
+		var beat: float = 1.0 if reduced else 1.0 + (0.22 * signf(sin(clock * 7.0 + c)) if l.state == "red" else 0.06 * sin(clock * 2.2 + c * 1.7))
 		l.lamp.scale = Vector3.ONE * beat
 
 # ---------------------------------------------------------------- Backlog Wave
@@ -840,7 +841,8 @@ func _step_mobs(delta: float) -> void:
 		e.at = e.home if e.at == null or reduced else e.at.lerp(e.home, minf(1.0, delta * 7.0))
 		var at: Vector3 = e.at
 		var sway := 0.0
-		match e.kind:
+		match "" if reduced else e.kind:      # reduced motion: it stands where it is
+			"": pass
 			"tick":
 				at += Vector3(sin(t * 3.1) * 0.04, absf(sin(t * 9.0)) * 0.035, cos(t * 2.3) * 0.03)
 				sway = sin(t * 3.1) * 0.25
@@ -951,11 +953,12 @@ func _step_hydra(delta: float) -> void:
 	if not hydra.visible:
 		return
 	hydra_out = move_toward(hydra_out, hydra_goal, delta * (1.1 if hydra_goal > hydra_out else 1.6))
+	var live := 0.0 if reduced else 1.0
 	var mouth := drawer_point(1, 0.4)
 	var e := hydra_out * hydra_out * (3.0 - 2.0 * hydra_out)          # it climbs out, then settles
-	hydra_body.position = Vector3(mouth.x, 0, mouth.z).lerp(HYDRA_AT, e) + Vector3(0, sin(clock * 2.2) * 0.02 * e, 0)
+	hydra_body.position = Vector3(mouth.x, 0, mouth.z).lerp(HYDRA_AT, e) + Vector3(0, sin(clock * 2.2) * 0.02 * e * live, 0)
 	hydra_body.scale = Vector3.ONE * maxf(0.02, e)
-	hydra_body.rotation.z = sin(clock * 1.6) * 0.03 * e
+	hydra_body.rotation.z = sin(clock * 1.6) * 0.03 * e * live
 	hydra_body.visible = hydra_out > 0.02
 	hydra_foe.player.advance(0.0 if reduced else delta)
 	for h in 3:
@@ -975,6 +978,7 @@ func _step_hydra(delta: float) -> void:
 
 const CREEP_AT := Vector3(3.35, 0, 0.6)
 var creep_model := Node3D.new()
+var creep_foe: Foe
 
 func _creep() -> void:
 	add_child(creep)
@@ -989,10 +993,10 @@ func _creep() -> void:
 	# The Creep itself is the campaign's (foes/): a filing cabinet that has grown another cabinet, two arms and a
 	# kitchen sink, rising as the tray fills. The paper arms and cards still come from the printer.
 	add_child(creep_model)
-	var foe := Foe.new()
-	creep_model.add_child(foe)
-	foe.setup("creep")
-	foe.stand(1.0)
+	creep_foe = Foe.new()
+	creep_model.add_child(creep_foe)
+	creep_foe.setup("creep")
+	creep_foe.stand(1.0)
 	creep_model.hide()
 	for e in 2:
 		var eye := Kit.ball(creep_face, 0.1, Vector3(-0.36 + e * 0.72, 1.49, 0.53), Color("#ff5a4a"), 2.0)
@@ -1047,7 +1051,7 @@ func _step_creep(delta: float) -> void:
 	creep_size = move_toward(creep_size, creep_goal, delta * 0.8)
 	if not creep.visible:
 		return
-	var t := clock
+	var t := 0.0 if reduced else clock      # reduced motion: it looms, and holds that pose
 	printer.position.y = creep_size * 0.5 + sin(t * 2.1) * 0.03 * creep_size
 	printer.rotation.z = sin(t * 1.3) * 0.07 * creep_size
 	printer.rotation.x = sin(t * 0.9) * 0.05 * creep_size
@@ -1372,6 +1376,7 @@ func _aim() -> void:
 func set_reduced(on: bool) -> void:
 	reduced = on
 	crew.reduced = on
+	creep_foe.still = on
 	for a in acts:
 		a.still = on
 
@@ -1398,7 +1403,7 @@ func step(delta: float) -> void:
 	_step_hydra(delta)
 	_step_creep(delta)
 	if offline_sign.visible:
-		offline_sign.modulate.a = 0.65 + 0.35 * sin(clock * 3.0)
+		offline_sign.modulate.a = 1.0 if reduced else 0.65 + 0.35 * sin(clock * 3.0)
 	var halo: Node3D = fable_kit.gear[1].get_node("halo")
-	halo.scale = Vector3.ONE * (1.0 + 0.15 * sin(clock * 2.4))
+	halo.scale = Vector3.ONE * (1.0 if reduced else 1.0 + 0.15 * sin(clock * 2.4))
 	_aim()
