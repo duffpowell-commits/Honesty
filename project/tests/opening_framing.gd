@@ -15,11 +15,16 @@ const Episode = preload("res://episode/episode.gd")
 const NAMES := ["Vig", "Blitzo", "Torque", "Claude"]
 const WIDE := 4.5             # metres: a camera further than this from the speaker is a room shot
 const SETTLE := 0.25          # simulated seconds after the camera stops before a line is judged
+const FRAMES := 4             # and at least this many frames of it: on a slow machine one frame is longer than SETTLE,
+                              # and the line comes up a frame before its shot starts to move
+const PATIENCE := 8.0         # simulated seconds a line may wait for its camera to stop
 
 var ep: Node
 var sim := 0.0
 var held := 0.0
 var still := 0.0
+var still_frames := 0         # frames the line up now has been waiting with the camera still
+var waited := 0.0
 var last_line := ""
 var tapped_line := ""         # the line most recently tapped past
 var last_cam := Vector3.INF
@@ -163,10 +168,17 @@ func _process(delta: float) -> bool:
 	if hud.words != "" and line != last_line:
 		last_line = line
 		held = 0.0
+		waited = 0.0
+		still_frames = 0
 		lines_seen += 1
 	if hud.waiting:
 		held += delta
-		if not judged.has(lines_seen) and still >= SETTLE and held >= SETTLE:
+		waited += delta
+		still_frames = 0 if moving else still_frames + 1
+		if not judged.has(lines_seen) and waited > PATIENCE:
+			judged[lines_seen] = true
+			fail("the camera never settles on \"%s\"" % line.left(50))
+		if not judged.has(lines_seen) and still >= SETTLE and held >= SETTLE and still_frames >= FRAMES:
 			judged[lines_seen] = true
 			_judge(hud.speaker, hud.words)
 		if judged.has(lines_seen) and held >= 0.6:

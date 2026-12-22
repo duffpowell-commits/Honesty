@@ -15,4 +15,7 @@ No mesh or paint is copied from the approved rigs; the one picture reused is the
 - **Textures:** colour 2048 JPEG, normals 1024 PNG.
 
 The campaign (`campaign/arena.gd` `RIG`) and the prologue (`episode/stage.gd`) both use these. The approved rigs
-stay in the repo, out of the export. Vig's third eye doesn't blink here: the lid was part of the approved rig.
+stay in the repo, out of the export.
+
+Vig has an eleventh shape key, `third_blink`: his third eye alone, cut from `blink`. The prologue plays the approved
+third-eye blink on it. After rebuilding vig.glb, run `python3 tools/rig/vig_third_blink.py cast/hand/vig.glb`.

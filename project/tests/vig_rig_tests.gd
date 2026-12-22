@@ -69,6 +69,10 @@ func _run() -> void:
 	stage.vig_settle_in("arrive_vig")
 	var start: Vector3 = m.position
 	var start_yaw: float = m.rotation.y
+	var lid: MeshInstance3D = meshes.values()[0]
+	var closed := lid.find_blend_shape_by_name(VigMover.BLINK)
+	check(closed >= 0 and m.lid == lid, "his third eye has its own blink shape (tools/rig/vig_third_blink.py)")
+	var lid_after_settle := 0.0
 	var mover_still := true
 	var rig_moved := 0.0
 	var t := 0.0
@@ -87,6 +91,8 @@ func _run() -> void:
 				clear = clear and (absf(local.x) > 1.1 + PAD or absf(local.y) > 0.5 + PAD)
 			for k in range(1, 4):
 				gap = minf(gap, Vector2(b.x - stage.mover(k).position.x, b.z - stage.mover(k).position.z).length())
+		if m.cine and m.player.current_animation_position >= 112.0 / 30.0:
+			lid_after_settle = maxf(lid_after_settle, lid.get_blend_shape_value(closed))
 		acting_floor = acting_floor and absf(m.rig.position.y - VigMover.FLOOR) < 1e-4 if m.cine else acting_floor
 	check(absf(t - 6.7) < 0.1, "the cinematic plays at game speed: %.2f s (clip 6.70 s)" % t)
 	check(clear, "his whole walk stays clear of every desk (%.2f m margin)" % PAD)
@@ -94,6 +100,8 @@ func _run() -> void:
 	check(mover_still, "while it plays the mover stands still: the clip is the only thing moving him")
 	check(rig_moved > 1.9, "the clip's root moves the rig itself (%.2f m)" % rig_moved)
 	check(acting_floor, "the clip's floor offset (+0.904 m) holds through the cinematic with acting on")
+	check(lid_after_settle >= 0.95, "his third eye closes in the office after he settles (peak %.2f)" % lid_after_settle)
+	check(lid.get_blend_shape_value(closed) == 0.0, "and it is open when play takes over")
 	var end_pos: Vector3 = m.position
 	var end_yaw: float = m.rotation.y
 	var pos_err := Vector2(end_pos.x - mark[0].x, end_pos.z - mark[0].z).length()
@@ -164,14 +172,17 @@ func _run() -> void:
 	check(legs_ok, "acting leaves his legs exactly on the clip's pose")
 	check(arm_moved, "the acting layer is on: the point gesture moves his arm off the clip")
 	check(m.player.current_animation == VigMover.IDLE_CLIP, "and settles back into idle_inplace")
-	# His face is not animated yet: nothing may move it until it is.
-	var face: MeshInstance3D = meshes.values()[0]
-	var moved := 0.0
+	var blinks_before: int = m.blinks
+	var peak := 0.0
+	var other := 0.0
 	for k in int(8.0 / DT):
 		stage.step(DT)
-		for shape in face.get_blend_shape_count():
-			moved = maxf(moved, absf(face.get_blend_shape_value(shape)))
-	check(moved == 0.0, "standing in play nothing moves his face")
+		peak = maxf(peak, lid.get_blend_shape_value(closed))
+		for shape in lid.get_blend_shape_count():
+			if shape != closed:
+				other = maxf(other, absf(lid.get_blend_shape_value(shape)))
+	check(m.blinks > blinks_before and peak >= 0.75, "standing in play he blinks his third eye (peak %.2f)" % peak)
+	check(other == 0.0, "and nothing else on his face moves")
 
 	# --- reduced motion: no cinematic, straight to the mark ---
 	stage.reduced = true

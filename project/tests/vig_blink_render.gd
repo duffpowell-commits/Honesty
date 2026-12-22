@@ -9,7 +9,7 @@ extends SceneTree
 
 const Stage = preload("res://episode/stage.gd")
 const DT := 1.0 / 30.0
-const EYE := Vector3(0.0, 0.69, 0.25)    # the third eye's middle in the rig's model space
+const EYE := Vector3(0.012, 0.71, 0.25)    # the third eye's middle in the rig's model space
 const BOX := Vector2i(110, 55)           # half-size in pixels of the patch that is counted (the whole third eye, not the other two)
 
 var stage: Node3D

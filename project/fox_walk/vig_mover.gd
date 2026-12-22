@@ -13,8 +13,9 @@ extends Node3D
 ##   skipped, the end of the clip becomes this node's place and heading, the rig node goes back to
 ##   the floor offset, and the in-place idle takes over. Both ways land in the same state.
 ##
-## The third eye: step_turn_settle carries Vig's own blink (twice, after he settles). In play the rig's
-## own ThirdEyeBlink clip is sampled onto the lid every few seconds. Nothing touches his materials.
+## The third eye: step_turn_settle carries Vig's blink (twice, after he settles), written for the approved rig's
+## lid; it is read off the clip onto the hand-built model's `third_blink` shape (tools/rig/vig_third_blink.py).
+## In play he blinks it every few seconds, in the approved rig's own time. Nothing touches his materials.
 
 signal arrived
 signal emote_finished
@@ -28,6 +29,10 @@ const WALK_SPEED := 0.94       # m/s the walk_inplace stride covers at speed sca
 const TURN_RATE := deg_to_rad(90.0)
 const BLEND := 0.25            # s, crossfade between the in-place loops
 const JOIN := 0.3              # s, crossfade from the end of step_turn_settle into idle_inplace
+const BLINK := "third_blink"
+const BLINK_KEYS := [[0.333, 0.0], [0.417, 0.5], [0.5, 1.0], [0.583, 0.5], [0.667, 0.0]]   # s, how shut: the approved ThirdEyeBlink
+const HALF_LID := 0.5          # how shut the approved rig's half-closed lid shape is
+const SHUT := 1.25            # the lid is down a little before the clip's peak, so a blink reads at 30 frames a second
 const BLINK_EVERY := [4.2, 6.1, 5.3, 3.8, 6.8]   # s between play blinks, a fixed pattern so runs repeat
 
 @export var hurry := false     # kept for the crew; Vig's library has no run, so he walks
@@ -56,8 +61,8 @@ var path: Array[Vector3] = []
 var clip := ""                 # in-place loop playing now
 var settle_left := 0.0
 var idle_join := 0.0           # idle_inplace time that best matches the last frame of step_turn_settle
-var blink_clip: Animation
-var blink_tracks: Array = []   # [track, blend shape index]
+var lid_shape := -1            # the third eye's blend shape on `lid`
+var cine_lid: Array = []       # step_turn_settle's lid tracks: [track, how shut it is at 1]
 var blink_t := -1.0            # seconds into a play blink, -1 when not blinking
 var blink_wait := 2.5
 var blink_n := 0
@@ -77,15 +82,14 @@ func setup(fox_scene: Node3D, _gait = null) -> void:
 	player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	rig = fox.get_node("Vig_Professional_Rig")
 	skel = fox.find_children("*", "Skeleton3D", true, false)[0]
-	lid = fox.find_child("ThirdEyeUpperLid", true, false)
-	# The hand-built Vig has no third-eye lid of his own, so he has no blink until his face is animated.
-	if lid != null:
-		blink_clip = player.get_animation("ThirdEyeBlink")
-	for t in (blink_clip.get_track_count() if lid != null else 0):
-		if blink_clip.track_get_type(t) == Animation.TYPE_BLEND_SHAPE:
-			var shape := lid.find_blend_shape_by_name(str(blink_clip.track_get_path(t)).get_slice(":", 1))
-			if shape >= 0:
-				blink_tracks.append([t, shape])
+	for part in fox.find_children("*", "MeshInstance3D", true, false):
+		if part.find_blend_shape_by_name(BLINK) >= 0:
+			lid = part
+			lid_shape = part.find_blend_shape_by_name(BLINK)
+	var authored := player.get_animation(CINE)
+	for t in authored.get_track_count():
+		if authored.track_get_type(t) == Animation.TYPE_BLEND_SHAPE:
+			cine_lid.append([t, HALF_LID if str(authored.track_get_path(t)).ends_with("HalfClosed") else 1.0])
 	idle_join = _best_join()
 	_floor_rig()
 	_loop(IDLE_CLIP, 0.0)
@@ -136,6 +140,7 @@ func finish_cinematic() -> void:
 
 func _end_cine() -> void:
 	cine = false
+	_open_eye()
 	cine_ends += 1
 	var local := Vector3(rig.position.x, 0.0, rig.position.z)
 	var turned := rig.basis.get_euler().y
@@ -182,6 +187,7 @@ func stop() -> void:
 func snap_to(point: Vector3, yaw: float) -> void:
 	if cine:
 		cine = false
+		_open_eye()
 	path.clear()
 	position = Vector3(point.x, position.y, point.z)
 	rotation.y = yaw
@@ -233,6 +239,7 @@ func step(delta: float) -> void:
 		return
 	if cine:
 		player.advance(delta)
+		_blink(delta)
 		_follow_ground()
 		if player.current_animation != CINE or player.current_animation_position >= player.current_animation_length - 1e-4:
 			_end_cine()
@@ -307,9 +314,15 @@ func _floor_rig() -> void:
 func _follow_ground() -> void:
 	ground.transform = Transform3D(Basis(Vector3.UP, rig.basis.get_euler().y), Vector3(rig.position.x, 0.0, rig.position.z))
 
-## The rig's own ThirdEyeBlink, every few seconds while Vig is in play (step_turn_settle has its own).
+## His third eye: off the clip during step_turn_settle, every few seconds while he is in play.
 func _blink(delta: float) -> void:
-	if lid == null or blink_tracks.is_empty():
+	if lid == null:
+		return
+	if cine:
+		var shut := 0.0
+		for pair in cine_lid:
+			shut += player.get_animation(CINE).blend_shape_track_interpolate(pair[0], player.current_animation_position) * float(pair[1])
+		lid.set_blend_shape_value(lid_shape, clampf(shut * SHUT, 0.0, 1.0))
 		return
 	if blink_t < 0.0:
 		blink_wait -= delta
@@ -318,13 +331,22 @@ func _blink(delta: float) -> void:
 		blink_t = 0.0
 		blinks += 1
 	blink_t += delta
-	var t := minf(blink_t, blink_clip.length)
-	for pair in blink_tracks:
-		lid.set_blend_shape_value(pair[1], blink_clip.blend_shape_track_interpolate(pair[0], t))
-	if blink_t >= blink_clip.length:
+	lid.set_blend_shape_value(lid_shape, clampf(_shut_at(blink_t) * SHUT, 0.0, 1.0))
+	if blink_t >= float(BLINK_KEYS[-1][0]):
 		blink_t = -1.0
 		blink_n += 1
 		blink_wait = BLINK_EVERY[blink_n % BLINK_EVERY.size()]
+
+func _open_eye() -> void:
+	blink_t = -1.0
+	if lid != null:
+		lid.set_blend_shape_value(lid_shape, 0.0)
+
+func _shut_at(t: float) -> float:
+	for k in range(1, BLINK_KEYS.size()):
+		if t < float(BLINK_KEYS[k][0]):
+			return clampf(remap(t, BLINK_KEYS[k - 1][0], BLINK_KEYS[k][0], BLINK_KEYS[k - 1][1], BLINK_KEYS[k][1]), 0.0, 1.0)
+	return 0.0
 
 ## The idle_inplace time whose pose is nearest the last frame of step_turn_settle, so the join
 ## into play needs no visible jump.
