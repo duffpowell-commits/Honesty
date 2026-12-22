@@ -82,6 +82,9 @@ func _line_up(arena: Arena, arc: int, foes: Array) -> void:
 			pads = view.over.get_children().filter(func(b): return b is Button and b.text != "BACK")
 			if pads.size() == foes.size() and pads.all(func(b): return b.scale.is_equal_approx(Vector2.ONE)):
 				break
+		if not pads.all(func(b): return b.scale.is_equal_approx(Vector2.ONE)):
+			fail("%s: the target buttons never finished growing in" % name)
+			break
 		if pads.size() != foes.size():
 			fail("%s: %d target buttons, not %d" % [name, pads.size(), foes.size()])
 			break

@@ -206,3 +206,13 @@ func _play(lead: String, off: String, tag: String) -> void:
 	await create_timer(0.8).timeout
 	ok(tips(v).is_empty(), "the tip stays after One More")
 	await shot(tag + "4_one_more")
+	await tap("BATON PASS")
+	await create_timer(1.0).timeout
+	await shot(tag + "5_baton")
+	# Settled, every word on the screen is clear of every other choice's button.
+	var rows: Array = v.menu.get_children().filter(func(b): return b is Button)
+	ok(rows.size() >= 4, "only %d choices in the baton list, BACK included" % rows.size())
+	for b in rows:
+		for l in b.get_children().filter(func(c): return c is Label):
+			for other in rows:
+				ok(other == b or not l.get_global_rect().intersects(other.get_global_rect()), "'%s' runs into %s" % [l.text, other.text])

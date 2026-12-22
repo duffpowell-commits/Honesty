@@ -375,9 +375,7 @@ func _show_menu(mode: String) -> void:
 			UI.panel(menu, Rect2(12, top_y - 8, W() - 24, H() - 150 - top_y + 70), Color(0.06, 0.05, 0.08, 0.9))
 			for k in rows.size():
 				var r: Array = rows[k]
-				var b := UI.button(menu, r[0], Rect2(24, top_y + k * 74, W() - 48, 50), r[1], 22, -0.1, r[2])
-				b.pressed.connect(r[4])
-				UI.label(menu, r[3], Vector2(40, top_y + k * 74 + 56), 14, UI.DIM, UI.BODY, W() - 80)
+				var b := _row(r, Rect2(24, top_y + k * 74, W() - 48, 64))
 				UI.slide_in(b, Vector2(0, 30), 0.2, k * 0.03)
 			var back := UI.button(menu, "BACK", Rect2(W() - 180, H() - 150 - 4, 160, 60), UI.DIM, 24)
 			back.pressed.connect(func(): _show_menu("main"))
@@ -389,12 +387,12 @@ func _tip() -> void:
 		return
 	var sk: Dictionary = D.SKILL[m.skill]
 	var foe: Dictionary = core.units[m.target]
-	var words := "%s! = weak to %s. Tap SKILL, then %s, to knock %s down and go again. ATTACK can't." % [
+	var words := "%s! = weak to %s. Tap SKILL, then %s: %s goes down and you go again. ATTACK hits no weakness." % [
 		D.TYPE_ICONS[sk.type], D.TYPE_NAMES[sk.type], sk.name, foe.name]
 	var four: bool = core.units[core.cur].role != "reviewer"        # four commands: one stack, room beside it
 	var r := Rect2(COL_W + 22.0, H() - 66.0, W() - COL_W - 288.0, 58.0)
 	if not wide():
-		r = Rect2(12, H() - 430.0, 226, 184) if four else Rect2(12, H() - 474.0, W() - 24.0, 68)
+		r = Rect2(12, H() - 430.0, 226, 208) if four else Rect2(12, H() - 474.0, W() - 24.0, 68)
 	var p := UI.panel(menu, r, Color(0.07, 0.05, 0.09, 0.93), 0.0, UI.GOLD)
 	UI.label(p, words, Vector2(12, 8), 18 if wide() or not four else 20, UI.CREAM, UI.BODY, r.size.x - 24)
 	UI.pop_in(p, 0.2, 0.25)
@@ -414,12 +412,33 @@ func _list_wide(rows: Array) -> void:
 		var r: Array = rows[k]
 		var x := px + 12.0 + (k / per_col) * (cw + 12.0)
 		var y := top_y + (k % per_col) * 74.0
-		var b := UI.button(menu, r[0], Rect2(x, y, cw, 50), r[1], 22, -0.1, r[2])
-		b.pressed.connect(r[4])
-		UI.label(menu, r[3], Vector2(x + 16, y + 56), 14, UI.DIM, UI.BODY, cw - 32)
+		var b := _row(r, Rect2(x, y, cw, 64))
 		UI.slide_in(b, Vector2(0, 30), 0.2, k * 0.03)
 	var back := UI.button(menu, "BACK", Rect2(W() - 180, H() - 72, 160, 64), UI.DIM, 24)
 	back.pressed.connect(func(): _show_menu("main"))
+
+## One choice in a list: its name, and what it does on a line of its own under the name, both on the button.
+## (Under the button, the words ran into the next one.) `r` is [name, colour, usable, what it does, on tap].
+func _row(r: Array, rect: Rect2) -> Button:
+	var b := UI.button(menu, r[0], rect, r[1], 22, -0.1, r[2])
+	b.pressed.connect(r[4])
+	for state in ["normal", "hover", "pressed", "focus", "disabled"]:
+		var s: StyleBox = b.get_theme_stylebox(state).duplicate()
+		s.content_margin_top = 2.0
+		s.content_margin_bottom = 26.0
+		b.add_theme_stylebox_override(state, s)
+	var room := rect.size.x - 36.0
+	var px := 15
+	while px > 11 and UI.BODY.get_string_size(r[3], HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > room:
+		px -= 1
+	var ink: Color = b.get_theme_color("font_color" if r[2] else "font_disabled_color")
+	var l := UI.label(b, r[3], Vector2(18, 38), px, ink, UI.BODY)
+	l.add_theme_constant_override("outline_size", 0)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.clip_text = true
+	l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	l.size = Vector2(room, 20)
+	return b
 
 func _has(acts: Array, kind: String) -> bool:
 	for a in acts:
