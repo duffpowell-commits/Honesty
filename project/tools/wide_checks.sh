@@ -5,6 +5,7 @@
 #   - tests/campaign_layout.gd at 390x844 and 844x390 from the title, 844x390 turning the phone on
 #     every screen, 844x390 through the studio days, 1920x1080 on the field
 #   - tests/campaign_target_taps.gd at 390x844 and 844x390: a tap on each of three enemies picks that enemy
+#   - tests/campaign_fight_screen.gd: only what the turn needs is on the fight screen, and INFO has the rest
 #   - tests/campaign_first_fight.gd: following the first fight's tip, and nothing else, gets One More; also its
 #     rules, without a window, for every lead and difficulty
 #   - tests/campaign_turn_pick.gd: the phone turned while picking a target, then a tap picks the right enemy
@@ -54,6 +55,10 @@ judge "campaign layout 1920x1080, field" "$out/layout-1920x1080.log" "^CAMPAIGN 
 for size in 390x844 844x390; do
 	win "$size" "$out/target-taps-$size.log" campaign_target_taps.gd ${WIDE_SHOTS:+"$WIDE_SHOTS/targets"}
 	judge "target taps $size" "$out/target-taps-$size.log" "^CAMPAIGN TARGET TAPS PASS"
+done
+for size in 390x844 844x390; do
+	win "$size" "$out/fight-screen-$size.log" campaign_fight_screen.gd
+	judge "fight screen $size" "$out/fight-screen-$size.log" "^CAMPAIGN FIGHT SCREEN PASS"
 done
 for size in 390x844 844x390; do
 	win "$size" "$out/ring-$size.log" campaign_ring.gd

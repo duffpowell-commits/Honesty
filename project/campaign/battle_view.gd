@@ -536,7 +536,10 @@ func _list_wide(rows: Array) -> void:
 ## One choice in a list: its name, and what it does on a line of its own under the name, both on the button.
 ## (Under the button, the words ran into the next one.) `r` is [name, colour, usable, what it does, on tap].
 func _row(r: Array, rect: Rect2) -> Button:
-	var b := UI.button(menu, r[0], rect, r[1], 22, -0.1, r[2])
+	var big := 22
+	while big > 16 and UI.SLANT.get_string_size(r[0], HORIZONTAL_ALIGNMENT_LEFT, -1, big).x > rect.size.x - 32.0:
+		big -= 1
+	var b := UI.button(menu, r[0], rect, r[1], big, -0.1, r[2])
 	b.pressed.connect(r[4])
 	for state in ["normal", "hover", "pressed", "focus", "disabled"]:
 		var s: StyleBox = b.get_theme_stylebox(state).duplicate()
