@@ -5,6 +5,8 @@
 #   - tests/campaign_layout.gd at 390x844 and 844x390 from the title, 844x390 turning the phone on
 #     every screen, 844x390 through the studio days, 1920x1080 on the field
 #   - tests/campaign_target_taps.gd at 390x844 and 844x390: a tap on each of three enemies picks that enemy
+#   - tests/campaign_first_fight.gd: following the first fight's tip, and nothing else, gets One More; also its
+#     rules, without a window, for every lead and difficulty
 #   - tests/campaign_turn_pick.gd: the phone turned while picking a target, then a tap picks the right enemy
 #   - tests/campaign_ring.gd at 390x844 and 844x390: the crew boxes in every line-up, no fox hides an enemy, the
 #     fox whose turn it is shows; and without a window: every attack lands on its own side and goes home
@@ -50,11 +52,15 @@ for size in 390x844 844x390; do
 	win "$size" "$out/ring-$size.log" campaign_ring.gd
 	judge "ring $size" "$out/ring-$size.log" "^CAMPAIGN RING PASS"
 done
+for size in 390x844 844x390; do
+	win "$size" "$out/first-fight-$size.log" campaign_first_fight.gd
+	judge "first fight $size" "$out/first-fight-$size.log" "^CAMPAIGN FIRST FIGHT PASS"
+done
 win 390x844 "$out/turn-pick.log" campaign_turn_pick.gd
 judge "turning the phone while picking a target" "$out/turn-pick.log" "^CAMPAIGN TURN PICK PASS"
 timeout 400 godot --headless --fixed-fps 60 --path . --script res://tests/campaign_ring.gd > "$out/ring-moves.log" 2>&1
 judge "ring, every attack" "$out/ring-moves.log" "^CAMPAIGN RING PASS"
-for t in campaign_places campaign_fight_route; do      # where fights, stories and maps happen; no window needed
+for t in campaign_places campaign_fight_route campaign_first_fight; do      # where fights, stories and maps happen; no window needed
 	timeout 400 godot --headless --path . --script "res://tests/$t.gd" > "$out/$t.log" 2>&1
 	judge "$t" "$out/$t.log" "^CAMPAIGN .* PASS"
 	grep -E "^route|^PASS  " "$out/$t.log" | sed 's/^/      /'

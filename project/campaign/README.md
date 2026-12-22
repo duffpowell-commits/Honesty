@@ -58,6 +58,10 @@ xvfb-run -a godot --path project --rendering-driver opengl3 --resolution 390x844
   any fight shot, and the fox whose turn it is shows whole, clear of the commands. Headless with `--fixed-fps 60`: every
   attack lands beside its target on the attacker's side and goes home, and swaps go round the outside.
   `tests/campaign_fight_clip.gd` records a fight.
+- The first fight teaches one thing: hit a weakness, the enemy goes down, you get One More (`battle_core.gd` `_teach`,
+  `battle_view.gd` `_tip`). The crew acts first, each enemy survives the first weakness hit it takes, and one tip
+  stays until the crew has had a One More. Through the first arc a line under the chart says what its marks mean.
+  `tests/campaign_first_fight.gd` checks the rules headless and the screens with xvfb-run.
 - `tests/campaign_turn_pick.gd` (needs xvfb-run): turns the phone in the middle of picking a target, then taps an enemy.
 - `tests/campaign_target_taps.gd` (needs xvfb-run): at 390x844 and 844x390, for every line-up, a real tap on an
   enemy's button picks that enemy, buttons don't overlap and whole names show.

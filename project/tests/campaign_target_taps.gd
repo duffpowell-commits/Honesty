@@ -74,11 +74,14 @@ func _line_up(arena: Arena, arc: int, foes: Array) -> void:
 		view._show_menu("main")
 		await create_timer(0.6).timeout
 		view._pick_target({"kind": "skill", "skill": "deploy"} if k % 2 else {"kind": "attack"}, "one")
-		await create_timer(1.2).timeout
+		# Until they are all there and full size. A fixed wait measured them while they were still popping in
+		# when the machine was slow: 43 px of 72.
 		var pads := []
-		for b in view.over.get_children():
-			if b is Button and b.text != "BACK":
-				pads.append(b)
+		for w in 600:
+			await process_frame
+			pads = view.over.get_children().filter(func(b): return b is Button and b.text != "BACK")
+			if pads.size() == foes.size() and pads.all(func(b): return b.scale.is_equal_approx(Vector2.ONE)):
+				break
 		if pads.size() != foes.size():
 			fail("%s: %d target buttons, not %d" % [name, pads.size(), foes.size()])
 			break

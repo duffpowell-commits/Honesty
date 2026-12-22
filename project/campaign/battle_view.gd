@@ -28,6 +28,7 @@ var hook_row: Label
 var menu_mode := "main"
 var pending := {}              # the action being built (skill picked, waiting for a target)
 var lead := ""                 # who leads the run (the cards show the job alone: "ORCH LEAD" ran into the next one)
+var legend := false            # says what the marks on the weakness chart mean (the first arc)
 var show_menus := false        # autoplay still draws the command menu for a moment (screenshots)
 var pick_no := 0               # which _pick_target call is the latest
 var picking := []              # [action, kind] while waiting for a target, so a turned phone redraws it
@@ -114,7 +115,7 @@ func run() -> bool:
 	var boss := false
 	for i in foes:
 		boss = boss or core.units[i].boss
-	_banner("BOSS FIGHT" if boss else ("AMBUSH!" if core.round_no == 1 and core.queue.size() < core.units.size() - core.alive(1).size() else "ENCOUNTER"), UI.RED if boss else UI.GOLD)
+	_banner("BOSS FIGHT" if boss else "YOU GO FIRST" if core.teach else ("AMBUSH!" if core.round_no == 1 and core.queue.size() < core.units.size() - core.alive(1).size() else "ENCOUNTER"), UI.RED if boss else UI.GOLD)
 	await _wait(1.0)
 	await _present(core.events.duplicate())
 	var seen := core.events.size()
@@ -197,12 +198,32 @@ func _draw_top() -> void:
 	if not wide():
 		hook_row = UI.label(top, harness + "   " + "   ".join(hk), Vector2(14, 104), 16, UI.CYAN, UI.BODY, W() - 28)
 		intel = UI.label(top, _intel_text(), Vector2(14, 128), 18, UI.GOLD, UI.BODY, W() - 28)
+		if _warning() == "":
+			intel.add_theme_color_override("font_color", UI.CREAM)
 	else:
 		# Sideways the hooks sit over the crew column, the warning under the enemy bars.
 		hook_row = UI.label(top, harness + "\n" + "   ".join(hk), Vector2(12, 10), 15, UI.CYAN, UI.BODY, COL_W)
-		intel = UI.label(top, _intel_text(), Vector2(COL_W + 24, 106), 18, UI.GOLD, UI.BODY, W() - COL_W - 290)
+		intel = UI.label(top, _intel_text(), Vector2(COL_W + 30, 106), 18, UI.GOLD, UI.BODY, W() - COL_W - 296)
+		if _warning() == "":
+			intel.add_theme_color_override("font_color", UI.CREAM)
 
+## The warning about a big move, or else what the marks on the chart mean: only the ones up there now.
 func _intel_text() -> String:
+	var w := _warning()
+	if w != "" or not legend:
+		return w
+	var marks := {}
+	for i in core.alive(1):
+		var u: Dictionary = core.units[i]
+		for t in D.TYPES:
+			marks[u.aff.get(t, "") if core.known.has(u.id) and core.known[u.id].has(t) else "?"] = true
+	var out := []
+	for m in [["weak", "! = weak, goes down"], ["resist", "- = resists"], ["null", "x = blocks"], ["absorb", "< = drains"], ["?", "? = not seen yet"]]:
+		if marks.has(m[0]):
+			out.append(m[1])
+	return "    ".join(out)
+
+func _warning() -> String:
 	for i in core.alive(1):
 		var u: Dictionary = core.units[i]
 		if u.charging != "":
@@ -270,6 +291,8 @@ func _show_menu(mode: String) -> void:
 	arena.select(keys[core.cur], true, D.FOX[u.id].color)
 	arena.shot_turn(keys[core.cur])
 	arena.hem_in(arena.actors[keys[core.cur]].home)
+	if mode == "main":
+		_tip()
 	var acts := core.legal()
 	var x := W() - 250
 	var y := H() - 150
@@ -354,10 +377,27 @@ func _show_menu(mode: String) -> void:
 				var r: Array = rows[k]
 				var b := UI.button(menu, r[0], Rect2(24, top_y + k * 74, W() - 48, 50), r[1], 22, -0.1, r[2])
 				b.pressed.connect(r[4])
-				UI.label(menu, r[3], Vector2(40, top_y + k * 74 + 50), 14, UI.DIM, UI.BODY, W() - 80)
+				UI.label(menu, r[3], Vector2(40, top_y + k * 74 + 56), 14, UI.DIM, UI.BODY, W() - 80)
 				UI.slide_in(b, Vector2(0, 30), 0.2, k * 0.03)
 			var back := UI.button(menu, "BACK", Rect2(W() - 180, H() - 150 - 4, 160, 60), UI.DIM, 24)
 			back.pressed.connect(func(): _show_menu("main"))
+
+## The first fight's one tip, on the turn of a fox who can act on it, until the crew has had a One More.
+func _tip() -> void:
+	var m: Dictionary = core.teach_move(core.cur) if core.teach and not core.taught else {}
+	if m.is_empty():
+		return
+	var sk: Dictionary = D.SKILL[m.skill]
+	var foe: Dictionary = core.units[m.target]
+	var words := "%s! = weak to %s. Tap SKILL, then %s, to knock %s down and go again. ATTACK can't." % [
+		D.TYPE_ICONS[sk.type], D.TYPE_NAMES[sk.type], sk.name, foe.name]
+	var four: bool = core.units[core.cur].role != "reviewer"        # four commands: one stack, room beside it
+	var r := Rect2(COL_W + 22.0, H() - 66.0, W() - COL_W - 288.0, 58.0)
+	if not wide():
+		r = Rect2(12, H() - 430.0, 226, 184) if four else Rect2(12, H() - 474.0, W() - 24.0, 68)
+	var p := UI.panel(menu, r, Color(0.07, 0.05, 0.09, 0.93), 0.0, UI.GOLD)
+	UI.label(p, words, Vector2(12, 8), 18 if wide() or not four else 20, UI.CREAM, UI.BODY, r.size.x - 24)
+	UI.pop_in(p, 0.2, 0.25)
 
 ## Sideways: the skill (item, dual, baton) list fills the space right of the crew column, in as many
 ## columns as it needs, with BACK in the bottom-right corner.
@@ -376,7 +416,7 @@ func _list_wide(rows: Array) -> void:
 		var y := top_y + (k % per_col) * 74.0
 		var b := UI.button(menu, r[0], Rect2(x, y, cw, 50), r[1], 22, -0.1, r[2])
 		b.pressed.connect(r[4])
-		UI.label(menu, r[3], Vector2(x + 16, y + 50), 14, UI.DIM, UI.BODY, cw - 32)
+		UI.label(menu, r[3], Vector2(x + 16, y + 56), 14, UI.DIM, UI.BODY, cw - 32)
 		UI.slide_in(b, Vector2(0, 30), 0.2, k * 0.03)
 	var back := UI.button(menu, "BACK", Rect2(W() - 180, H() - 72, 160, 64), UI.DIM, 24)
 	back.pressed.connect(func(): _show_menu("main"))
