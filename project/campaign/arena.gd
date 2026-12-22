@@ -506,10 +506,12 @@ func shot_face(key: String, time := 0.5) -> void:
 ## the screen over the box, asked again if the phone turns. Upright, the face shot already has the paws in it.
 const SPEAKER_TOP := 1.97      # metres: the ear tips, and a little air
 const SPEAKER_LOW := 0.80      # under the lowest paw that is doing something (an arm just hanging can go lower)
-const SPEAKER_BACK := 2.7      # how far off the camera stands
+const SPEAKER_BACK := 3.4      # how far off the camera stands: nearer, whoever is beside him looms
 func shot_speaker(key: String, above: Callable, time := 0.5) -> void:
 	if tall():
 		shot_face(key, time)
+		# Turned sideways during the line, it has to come back here, not to the close-up (Codex on PR 36).
+		last_shot = func(): if actors.has(key): shot_speaker(key, above, 0.25)
 		return
 	var a: Dictionary = actors[key]
 	var fwd := Vector3(sin(a.yaw), 0, cos(a.yaw))
@@ -541,7 +543,7 @@ func _clear_side(key: String, fwd: Vector3, half: float) -> Vector3:
 			var wide_ := atan(0.4 / maxf(far, 0.1))
 			if off - wide_ > half or off > PI / 2.0:
 				continue                    # out of the picture, or behind the camera
-			cost += maxf(0.0, SPEAKER_BACK / maxf(far, 0.3) - 1.05) * 2.0
+			cost += maxf(0.0, SPEAKER_BACK / maxf(far, 0.3) - 1.0) * 3.0
 			if far < SPEAKER_BACK and off < wide_ + atan(0.42 / SPEAKER_BACK):
 				cost += 3.0                 # across him, or across a paw held out
 		if cost < least:
