@@ -163,6 +163,10 @@ jobs:
           "$aapt2" dump badging build/android/slop-wars.apk | grep "^package:" | tee badging.txt
           grep -q "name='com.studio3idfox.slopwars'" badging.txt
           sha256sum build/android/slop-wars.apk | tee build/android/slop-wars.apk.sha256
+      - name: Verify the APK opens sideways, whatever the phone's auto-rotate says
+        run: |
+          aapt2=$(find "$ANDROID_HOME/build-tools" -name aapt2 | sort -V | tail -1)
+          bash project/tools/check_apk_orientation.sh build/android/slop-wars.apk "$aapt2"
       - name: Remove the signing key
         if: always()
         run: rm -f debug.keystore
