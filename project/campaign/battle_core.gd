@@ -97,6 +97,42 @@ func teach_move(i: int) -> Dictionary:
 				return {"skill": s, "target": t}
 	return {}
 
+## What the first fight would have the current fox do next, as an action, or {}: hit what an enemy hates; pass One
+## More to whoever can; SHIP IT with everyone down. When nobody the go can reach has it (the lead can't swap with the
+## Harness), set the enemy up instead: after Repro the next hit on it is a sure crit, and a crit knocks it over too.
+func teach_step() -> Dictionary:
+	if not teach or phase != "input" or stats.all_outs > 0:
+		return {}
+	if extra and all_down():
+		return {"kind": "all_out"}
+	var m := teach_move(cur)
+	if not m.is_empty():
+		return {"kind": "skill", "skill": m.skill, "target": m.target}
+	var up := alive(1).filter(func(t): return not units[t].down)
+	for t in up:
+		if units[t].marked:
+			return {"kind": "attack", "target": t, "ready": true}
+	if up.is_empty() or not taught:
+		return {}
+	for i in front + [bench]:
+		if can_baton(i) and not teach_move(i).is_empty():
+			return {"kind": "baton", "to": i, "target": teach_move(i).target}
+	if front.any(func(i): return not units[i].ko and not teach_move(i).is_empty()):
+		return {}              # somebody up front has it: their turn comes
+	var set_up := _mark_skill(cur)
+	if set_up != "":
+		return {"kind": "skill", "skill": set_up, "target": up[0], "set_up": true}
+	for i in front:
+		if can_baton(i) and _mark_skill(i) != "":
+			return {"kind": "baton", "to": i, "target": up[0], "set_up": true}
+	return {}
+
+func _mark_skill(i: int) -> String:
+	for s in units[i].skills:
+		if D.SKILL[s].kind == "mark" and D.SKILL[s].sp <= units[i].sp:
+			return s
+	return ""
+
 func _fox_unit(p: Dictionary) -> Dictionary:
 	var f: Dictionary = D.FOX[p.id]
 	var aff := {f.weak: "weak", f.resist: "resist"}
@@ -531,7 +567,7 @@ func _strike(src: int, dst: int, power: float, type: String) -> bool:
 		return false
 	var n := 0 if aff == "null" else maxi(1, int(round(dmg)))
 	d.hp = maxi(0, d.hp - n)
-	if teach and d.side == 1 and aff == "weak" and not d.get("shown", false):
+	if teach and d.side == 1 and (aff == "weak" or crit) and not d.get("shown", false):
 		d["shown"] = true
 		d.hp = maxi(1, d.hp)
 	var downed := false

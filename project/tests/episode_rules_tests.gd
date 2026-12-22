@@ -39,6 +39,7 @@ func _initialize() -> void:
 	backlog()
 	scope()
 	costs_are_true()
+	tutorial_words()
 	saves()
 	reynard_fixes()
 	print("EPISODE RULES PASS" if failed == 0 else "EPISODE RULES FAIL (%d)" % failed)
@@ -541,3 +542,58 @@ func reynard_fixes() -> void:
 		r.act(B, "stamp")      # a wrong call: one chaos, one turn
 	check(chaos_labels == ["3 more:\n-1 Focus", "2 more:\n-1 Focus", "1 more:\n-1 Focus", "3 more:\n-1 Focus"],
 		"fix 3: the mess sync counts chaos, not turns, and starts over when it fires: %s" % str(chaos_labels))
+
+## Whatever order the player does things in, what the foxes say is true of the table, and it is the reason for the
+## tap the guide box asks for (Codex on PR 31: marking COOKED before the plan got "nobody's marked it yet").
+func tutorial_words() -> void:
+	var ep = load("res://episode/episode.gd").new()
+	var hud = load("res://episode/hud.gd").new()
+	var frontier: Array = [fresh("patty").to_dict()]
+	var seen := {}
+	var wrong := {}
+	var keys := {}
+	var states := 0
+	while not frontier.is_empty():
+		var d: Dictionary = frontier.pop_back()
+		ep.rules = Rules.new()
+		ep.rules.from_dict(d)
+		var r: Rules = ep.rules
+		states += 1
+		ep.stats = ep.fresh_stats()
+		hud.rules = r
+		hud.mode = "foxes"
+		var tap: String = hud._next_tap().get("key", "")
+		var key: String = ep.why_key()
+		keys[key] = true
+		var marked: int = r.made.count(true)
+		var line: String = ep.resume_line()
+		if r.scanned:
+			var want: String = {"fox0": "plan", "fox1": "raw", "fox2": "check", "fox3": "cooked", "fox4": "coffee"}.get(tap, "?")
+			if not key.begins_with(want):
+				wrong["%s said while the guide asks for %s" % [key, tap]] = true
+			if (marked > 0) != ("%d of 2 marked" % marked in line) and not r.brief:
+				wrong["%d marked and coming back says: %s" % [marked, line]] = true
+			if r.brief and not "%d of 2 marked, %d checked" % [marked, r.verified.count(true)] in line:
+				wrong["the count is off coming back: " + line] = true
+			if (r.context == 0) != ("out of focus" in line):
+				wrong["Focus %d and coming back says: %s" % [r.context, line]] = true
+			if marked > 0 and key in ["plan", "raw"]:
+				wrong["asks where to start with %d marked" % marked] = true
+			if r.context == 0 and not (marked == 2 and r.brief) and key != "coffee_early":
+				wrong["no Focus before both marks and the reason is " + key] = true
+		for fox in 5:
+			for a in r.actions(fox):
+				if not a.enabled:
+					continue
+				var n := Rules.new()
+				n.from_dict(d)
+				n.act(fox, a.id, a.target)
+				var id := str([n.scanned, n.brief, n.made, n.verified, n.context, n.turns])
+				if not n.over() and not seen.has(id):
+					seen[id] = true
+					frontier.append(n.to_dict())
+	check(wrong.is_empty() and states > 60, "tutorial: what is said is true in all %d states of the puzzle (%s)" % [states, str(wrong.keys())])
+	for k in ep.WHY:
+		check(keys.has(k), "tutorial: the reason '%s' can come up" % k)
+	hud.free()
+	ep.free()

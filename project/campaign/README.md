@@ -61,7 +61,8 @@ xvfb-run -a godot --path project --rendering-driver opengl3 --resolution 390x844
   `tests/campaign_fight_clip.gd` records a fight.
 - The first fight teaches three ideas, each the first time it can be used and each with its reason (`battle_core.gd`
   `_teach`, `battle_view.gd` `_tip_words`): hit what an enemy hates and it falls over, so you go again (One More); hand
-  that go to a fox who has what the other one hates (BATON PASS); with everyone down nobody can hit back (SHIP IT). The
+  that go to a fox who has what the other one hates (BATON PASS); with everyone down nobody can hit back (SHIP IT). When the lead can't reach that fox
+  (the only one is on the Harness) the tips set the enemy up with Repro instead, for a sure knock-down (`teach_step`). The
   crew acts first and each enemy survives the first weakness hit it takes. Through the first arc a line under the chart
   says what its marks mean. `tests/campaign_first_fight.gd` checks the rules headless and the screens with xvfb-run.
 - `tests/campaign_turn_pick.gd` (needs xvfb-run): turns the phone in the middle of picking a target, then taps an enemy.

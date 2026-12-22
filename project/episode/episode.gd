@@ -526,6 +526,10 @@ func battle(enc: String) -> bool:
 		await outage()
 	elif resumed and enc == "drift" and rules.fable and not "fable" in stats.seen:
 		await fable_returns()
+	if resumed and enc == "patty" and why_key() != "":
+		await why(false)
+		stage.shot("battle", 0.5)
+		hud.line(resume_line())
 	at_controls = true
 	while not rules.over():
 		hud.hint = coach()
@@ -568,47 +572,61 @@ func battle(enc: String) -> bool:
 const WHY := {
 	"plan": ["Blitzo: Left, raw. Right, cooked. Easy! What if somebody turns the table?",
 		"Vig: Then we're guessing again. So we mark them, and we all use the same marks."],
-	"raw": ["Vig: Planning took some of our focus. We all share four, and most jobs use one.",
-		"Blitzo: So which one do I do first?", "Vig: Raw. That's the one that hurts somebody."],
+	"plan_late": ["Torque: Nice mark. Who else knows what it means?", "Vig: Nobody. So we write it down, and then everybody does."],
+	"raw": ["Blitzo: So which one do I do first?", "Vig: Raw. That's the one that hurts somebody."],
+	"raw_late": ["Vig: The raw one still looks like lunch. That's the one that hurts somebody."],
 	"cooked": ["Claude: And the safe one gets its own mark. Then Blitzo can find lunch without asking anybody."],
 	"coffee": ["Torque: My eyes are going. If I check it like this, I'll miss something."],
+	"coffee_early": ["Claude: I'm all out of focus. That's how the printer happened."],
 	"check": ["Claude: Both marked. Can Blitzo eat?", "Torque: You didn't check the printer either. Look at the cabinet.", "Claude: Fair."],
 }
+const FOCUS := "Vig: That took some of our focus. We all share four, and most jobs use one."
 
-## Which reason comes next, in the order the player is really doing things. "" when it has been said.
+## Which reason comes next, for what the player has really done so far and what the guide box will ask for.
+## "" when it has been said.
 func why_key() -> String:
 	if not rules.scanned or rules.over():
 		return ""
+	var both: bool = rules.made[0] and rules.made[1]
 	var key := "check"
-	if not rules.brief:
-		key = "plan"
+	if rules.context == 0:
+		key = "coffee" if both and rules.brief else "coffee_early"
+	elif not rules.brief:
+		key = "plan" if rules.made == [false, false] else "plan_late"
 	elif not rules.made[0]:
-		key = "raw"
+		key = "raw_late" if rules.made[1] else "raw"
 	elif not rules.made[1]:
 		key = "cooked"
-	elif rules.context == 0:
-		key = "coffee"
 	return "" if "why_" + key in stats.seen or "why_skip" in stats.seen else key
 
-func why() -> void:
+## `fresh`: a turn has just been played, so its result comes first. Coming back to a save it is only the reason,
+## if the game was left before it was said.
+func why(fresh := true) -> void:
 	var key := why_key()
-	if key == "" and not rules.over():
+	if key == "" and (not rules.over() or not fresh):
 		return
 	hud.beat = true
 	stage.show_tags(false)
-	# First what just happened, up close, until the player taps past it: the change on the plate is the
-	# proof that the last reason was a good one. Then the next reason, on whoever says it.
-	hud.waiting = true
-	hud.redraw()
-	await hud.advanced
-	if dead:
-		await never
-	if key != "":
-		stats.seen.append("why_" + key)
+	if fresh:
+		# First what just happened, up close, until the player taps past it: the change on the plate is the
+		# proof that the last reason was a good one. Then the next reason, on whoever says it.
+		hud.waiting = true
+		hud.redraw()
+		await hud.advanced
+		if dead:
+			await never
+	var lines: Array = WHY.get(key, []).duplicate()
+	var first_cost: bool = key != "" and rules.turns > 0 and not "why_focus" in stats.seen
+	if first_cost:
+		lines.push_front(FOCUS)
 	var steps: Array = []
-	for l in WHY.get(key, []):
+	for l in lines:
 		steps += [speaker_shot(["Vig", "Blitzo", "Torque", "Claude"].find(l.get_slice(":", 0))), l]
 	await scene(steps)
+	if key != "":                # said, so it counts as said: leaving half way through hears it again
+		stats.seen.append("why_" + key)
+	if first_cost:
+		stats.seen.append("why_focus")
 	hud.beat = false
 	stage.show_tags(not rules.over())
 	if skipping:                 # Skip here means "I know": the rest of the incident plays without them
@@ -706,10 +724,14 @@ func nudge() -> String:
 			return lines[1 if rules.musts_built() == 3 and rules.tray.is_empty() else 2]
 
 func resume_line() -> String:
-	if rules.enc == "patty" and rules.brief:
-		return "Vig: The plan’s on the table. %d of 2 marked, %d checked." % [rules.made.count(true), rules.verified.count(true)]
 	if rules.enc == "patty":
-		return "Vig: We know which one’s raw. Nobody’s marked it yet." if rules.scanned else "Vig: Two gray patties. One’s raw. Nobody’s looked yet."
+		if not rules.scanned:
+			return "Vig: Two gray patties. One’s raw. Nobody’s looked yet."
+		var marked: int = rules.made.count(true)
+		var line := "Vig: The plan’s on the table. %d of 2 marked, %d checked." % [marked, rules.verified.count(true)]
+		if not rules.brief:
+			line = "Vig: We know which one’s raw. Nobody’s marked it yet." if marked == 0 else "Vig: %d of 2 marked, and nobody’s written down what the marks mean." % marked
+		return line + (" We’re out of focus, too." if rules.context == 0 else "")
 	return "Vig: Where were we. Right. " + rules.objective()
 
 func coach() -> String:

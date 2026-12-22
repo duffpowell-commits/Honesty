@@ -387,25 +387,25 @@ const WHY_WEAK := {"tick": "A Ticket Tick is paperwork, and paperwork hates a st
 	"flaky": "A Flaky Test falls apart the moment you really test it."}
 
 func _tip_words() -> String:
-	if not core.teach or core.stats.all_outs > 0:
+	var a: Dictionary = core.teach_step()
+	if a.is_empty():
 		return ""
-	if core.extra and core.all_down():
+	if a.kind == "all_out":
 		return "They're all on the floor, so nobody can hit back. Tap SHIP IT! and everyone piles on at once."
-	var m: Dictionary = core.teach_move(core.cur)
-	if not m.is_empty() and (core.extra or not core.taught or core.chain.size() > 1):
-		var foe: Dictionary = core.units[m.target]
-		var sk: Dictionary = D.SKILL[m.skill]
-		return "%s Tap SKILL, then %s. It falls over, so you go again." % [
-			WHY_WEAK.get(foe.id, "%s can't stand %s moves." % [foe.name, D.TYPE_NAMES[sk.type]]), sk.name]
-	if core.extra:
-		for i in core.front + [core.bench]:
-			if not core.can_baton(i):
-				continue
-			var n: Dictionary = core.teach_move(i)
-			if not n.is_empty():
-				return "It's down, so you go again. %s doesn't mind anything you've got. %s has something it hates. Tap BATON PASS to hand over your go." % [
-					core.units[n.target].name, core.units[i].name]
-	return ""
+	var foe: Dictionary = core.units[a.target]
+	if a.get("ready", false):
+		return "%s is set up: the next hit is sure to knock it over. Tap ATTACK, then %s." % [foe.name, foe.name]
+	var again := "It's down, so you go again. " if core.extra else ""
+	if a.kind == "baton":
+		var to: String = core.units[a.to].name
+		if a.get("set_up", false):
+			return again + "Nobody up front has what %s hates, but %s can set it up. Tap BATON PASS to hand over your go." % [foe.name, to]
+		return again + "%s doesn't mind anything you've got. %s has something it hates. Tap BATON PASS to hand over your go." % [foe.name, to]
+	var sk: Dictionary = D.SKILL[a.skill]
+	if a.get("set_up", false):
+		return again + "Nobody up front has what %s hates, so set it up. Tap SKILL, then %s: the next hit on it is sure to knock it over." % [foe.name, sk.name]
+	return "%s Tap SKILL, then %s. It falls over, so you go again." % [
+		WHY_WEAK.get(foe.id, "%s can't stand %s moves." % [foe.name, D.TYPE_NAMES[sk.type]]), sk.name]
 
 ## `commands`: how many buttons share the screen with it.
 func _tip(commands: int) -> void:
