@@ -50,7 +50,7 @@ func _run() -> void:
 			var there: int = m.skel.find_bone(bones.get_bone_name(k))
 			apart = maxf(apart, INF if there < 0 else bones.get_bone_global_rest(k).origin.distance_to(m.skel.get_bone_global_rest(there).origin))
 		check(apart < 0.001, "%s has the approved rig's own bones, in the same places" % name)
-		check(m.idle_clip == "talk_kinemiq", "%s stands on the clip the gestures were posed over" % name)
+		check(m.idle_clip == "idle", "%s stands on his own idle, not on the arms-out talking clip" % name)
 		approved.free()
 		var overrides := 0
 		for part in m.fox.find_children("*", "MeshInstance3D", true, false):
@@ -87,26 +87,38 @@ func _run() -> void:
 			foot_rest = minf(foot_rest, m.skel.get_bone_global_rest(m.skel.find_bone(b)).origin.y)
 		var paw: float = lows[i] - (foot_rest - mesh_bottom)
 		check(absf(paw) < 0.015, "%s's lowest paw meets the floor in his idle (%.1f cm)" % [Stage.NAMES[i], paw * 100.0])
-	# Their idle plays (it is the rig's own clip, looped back and forth).
+	# Their idle plays (it is the rig's own clip).
 	for i in RIGS:
 		var m: Node3D = stage.mover(i)
-		check(m.player.is_playing() and m.player.current_animation == m.idle_clip, "%s plays his own talking idle" % Stage.NAMES[i])
-	# No walk clip yet: a move is a cut, never a slide.
+		check(m.player.is_playing() and m.player.current_animation == m.idle_clip, "%s plays his own idle" % Stage.NAMES[i])
+	# He walks there on his own walk clip, the planted paw keeping to the ground, and stops facing the line's way.
 	var t: Node3D = stage.mover(2)
-	var from: Vector3 = t.position
 	var line: Array = stage.crew.marks["line_torque"]
 	stage.go(2, "line_torque")
-	var between := false
+	var walked := 0
+	var slid: Array[float] = []
+	var jump := 0.0
+	var before := {}
 	var steps := 0
-	while t.busy() and steps < 300:
+	while t.busy() and steps < 400:
+		var was := t.position
 		stage.step(DT)
 		steps += 1
-		var on_from := t.position.distance_to(from) < 0.001
-		var on_to := Vector2(t.position.x - line[0].x, t.position.z - line[0].z).length() < 0.001
-		between = between or not (on_from or on_to)
-	check(not between and t.position.distance_to(Vector3(line[0].x, 0, line[0].z)) < 0.001, "Torque cuts to the line, never sliding between spots")
-	check(absf(wrapf(t.rotation.y - float(line[1]), -PI, PI)) < 0.001, "and faces the line's way")
-	check(t.rig.position.y == t.floor_y and t.floor_y > 0.5, "his rig holds the measured floor offset (%.3f m)" % t.floor_y)
+		jump = maxf(jump, t.position.distance_to(was))
+		if t.state() == "walk" and t.player.current_animation == "walk":
+			walked += 1
+		var feet := {}
+		for f in ["foot_l", "foot_r"]:
+			feet[f] = t.global_transform * t.fox.transform * t.rig.transform * _gpose(t.skel, t.skel.find_bone(f)).origin
+		if not before.is_empty() and t.speed >= t.walk_speed * 0.99:
+			var down: String = "foot_l" if feet.foot_l.y < feet.foot_r.y else "foot_r"
+			slid.append(Vector2(feet[down].x - before[down].x, feet[down].z - before[down].z).length() / DT)
+		before = feet
+	slid.sort()
+	check(walked > 20 and jump < 0.05, "Torque walks to the line (%d frames, never more than %.1f cm at once)" % [walked, jump * 100.0])
+	check(not slid.is_empty() and slid[slid.size() / 2] < 0.25, "and his planted paw keeps to the ground (%.2f m/s slip at %.2f m/s)" % [slid[slid.size() / 2] if slid.size() > 0 else INF, t.walk_speed])
+	check(Vector2(t.position.x - line[0].x, t.position.z - line[0].z).length() < 0.05 and absf(wrapf(t.rotation.y - float(line[1]), -PI, PI)) < deg_to_rad(2.0), "he stops on his mark, facing the line's way")
+	check(is_equal_approx(t.rig.position.y, t.floor_y) and t.floor_y > 0.5, "his rig holds the measured floor offset (%.3f m)" % t.floor_y)
 	# Acting is on for the rig foxes: Blitzo's stamp moves his arm off his idle.
 	var b: Node3D = stage.mover(1)
 	stage.gesture(1, "stamp_up")

@@ -14,6 +14,7 @@ const Story = preload("res://campaign/story.gd")
 const Arena = preload("res://campaign/arena.gd")
 const BattleView = preload("res://campaign/battle_view.gd")
 const Auto = preload("res://campaign/autoplayer.gd")
+const Acting = preload("res://episode/acting.gd")
 const SOUNDS := ["tap", "good", "bad", "boom", "stamp", "whoosh", "down", "up", "print", "win", "lose", "scan", "creak"]
 const MUSIC := {"theme": "res://episode/audio/theme.mp3", "field": "res://episode/audio/office_loop.ogg",
 	"battle": "res://campaign/audio/battle_loop.ogg", "boss": "res://campaign/audio/boss_loop.ogg"}
@@ -47,6 +48,7 @@ var players: Array = []
 var streams := {}
 var prefs := {"sound": true, "reduce": false}
 var skipping := false
+var said := 0                  # lines said without a gesture of their own, so small ones take turns
 var clock := 0.0
 var redraw := Callable()        # draws the screen being shown again, for the screen's new shape
 var say_label: Label            # the line being spoken (it is rebuilt if the phone turns mid-line)
@@ -548,12 +550,14 @@ func _stage_cast(cast, foes) -> void:
 func _gesture_for(words: String) -> String:
 	var w := words.strip_edges()
 	if w.ends_with("?"):
-		return ["shrug", "think"][w.length() % 2]
+		return ["ask", "think"][w.length() % 2]
 	if w.ends_with("!"):
 		return ["point", "hero"][w.length() % 2]
 	if w.begins_with("\"") or "letter" in w.to_lower():
 		return "hold_out"
-	return ["", "think", "", "point", "cross"][w.length() % 5]
+	# The rest are said with the arms down, or with a small turn of the paw every other line.
+	said += 1
+	return Acting.for_line(w, said)
 
 ## A mood for the line, so ears, head and (on rigs that have them) brows react. The approved fox
 ## rigs have no face bones, so on them this moves the ears and head only.

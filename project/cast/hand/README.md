@@ -12,6 +12,11 @@ No mesh or paint is copied from the approved rigs; the one picture reused is the
   wire goes in the front of the ear, over its edge and hangs. They are part of the head mesh and move with it.
 - **Clips:** `idle`, `chat` (one gesture each), `walk` (in place, 0.907 m/s), `talk_kinemiq` (the approved
   rig's own talking clip, unchanged).
+- **Paws:** relaxed, fingers curled (no finger bones). Four more shape keys, driven by `episode/acting.gd`: `open_l`,
+  `open_r` (a flat, open paw), `point_l`, `point_r` (one finger out). After rebuilding a model run
+  `python3 tools/rig/relax_hands.py cast/hand/<fox>.glb <size>` once (size: 1.03 Vig, 1.05 the other three).
+- **Arms in play:** `episode/acting.gd` poses the whole arm over `idle` and `walk`. `chat` and `talk_kinemiq` aren't used:
+  they hold the arms out. New arm numbers come from `tools/rig/solve_arm.py`; `tests/fox_arms_tests.gd` checks them.
 - **Textures:** colour 2048 JPEG, normals 1024 PNG.
 
 The campaign (`campaign/arena.gd` `RIG`) and the prologue (`episode/stage.gd`) both use these. The approved rigs

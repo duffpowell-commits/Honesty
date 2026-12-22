@@ -194,9 +194,6 @@ func add_fox(id: String, at: Vector3, yaw := PI) -> Dictionary:
 		m = RigMover.new()
 		root.add_child(m)
 		m.setup(load(RIG[id]).instantiate())
-		m.idle_clip = "idle"
-		m.player.get_animation("idle").loop_mode = Animation.LOOP_LINEAR
-		m.player.get_animation("talk_kinemiq").loop_mode = Animation.LOOP_PINGPONG
 	else:
 		m = FoxMover.new()
 		root.add_child(m)
@@ -315,6 +312,8 @@ func place(key: String, at: Vector3, yaw: float) -> void:
 	a.home = at
 	a.yaw = yaw
 	a.root.position = at
+	if a.mover is RigMover:
+		a.mover.carried = 0.0
 	a.rest = yaw
 	if a.turning != null and a.turning.is_valid():
 		a.turning.kill()
@@ -376,10 +375,6 @@ func _process(delta: float) -> void:
 		if not is_instance_valid(a.root) or not a.root.visible:
 			continue
 		if a.mover != null:
-			if RIG.has(a.id):
-				# At rest a fox stands in its own idle. The gestures were posed over the talking clip, so they play over that.
-				var resting: bool = a.act.pose_name == "" and not a.act.busy() and not a.down and not a.ko
-				a.mover.idle_clip = "idle" if resting else "talk_kinemiq"
 			a.mover.step(delta)
 			a.act.apply(delta)
 		if a.stars != null:
@@ -776,16 +771,23 @@ func hop(key: String) -> void:
 	t.tween_property(a.root, "position", a.home + Vector3(0, 0.4, 0), 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	t.tween_property(a.root, "position", a.home, 0.22).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
 
-## Walks an actor to a new home with a stepping bob (the rigs have no walk clips yet).
+## Walks an actor to a new home: a fox with a walk of its own steps there, anyone else goes with a stepping bob.
 func stroll(key: String, to: Vector3, yaw: float, time := 0.9) -> void:
 	var a: Dictionary = actors[key]
 	var from: Vector3 = a.root.position
 	a.home = to
 	a.yaw = yaw
+	var way := to - from
+	var steps: bool = a.mover is RigMover and a.mover.walk_clip != "" and not reduced \
+		and way.normalized().dot(Vector3(sin(yaw), 0, cos(yaw))) > 0.5
 	var t := create_tween().set_parallel(true)
 	t.tween_method(func(k: float):
 		var p := from.lerp(to, k)
-		p.y = absf(sin(k * PI * maxf(2.0, from.distance_to(to) * 2.5))) * 0.07
+		if steps:
+			# A sine ease covers the ground at this pace; the walk clip is hurried or slowed to match it.
+			a.mover.carried = sqrt(maxf(k * (1.0 - k), 0.0)) * PI * way.length() / time if k < 1.0 else 0.0
+		else:
+			p.y = absf(sin(k * PI * maxf(2.0, from.distance_to(to) * 2.5))) * 0.07
 		a.root.position = p, 0.0, 1.0, time).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	face_yaw(key, yaw, minf(0.35, time), true)
 
@@ -823,11 +825,11 @@ func go_round(key: String, to: Vector3, yaw: float, time := 0.6, lane := 0.0) ->
 	face_yaw(key, yaw, time, true)
 
 ## The crew closes in: each fox starts a few steps outside its corner and walks in to it.
-func close_in(keys: Array, time := 0.9) -> void:
+func close_in(keys: Array, time := 1.0) -> void:
 	for key in keys:
 		var a: Dictionary = actors[key]
 		var at: Vector3 = a.home
-		var out := (at - FIGHT).normalized() * 1.1
+		var out := (at - FIGHT).normalized() * 0.85
 		a.root.position = at + out
 		stroll(key, at, a.yaw, time)
 
