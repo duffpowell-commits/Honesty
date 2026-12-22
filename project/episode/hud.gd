@@ -47,7 +47,8 @@ var phone := false
 var tab := 0
 var history: Array[String] = []
 var prefs := {"reduce": false, "large": false, "sound": true}
-var unsaved := false         # the save file could not be written: the menu says so instead of promising
+var unsaved := false         # the last switch could not be written down: Settings says so
+var run_owed := false        # nor the last turn: Progress says so instead of promising
 var progress := {"chapter": "", "done": [], "mistakes": 0, "turns": 0}
 var logo: Texture2D
 var wide_art: Array = []     # the sideways title's paintings: [[texture, keep (Rect2, fractions), table top (fraction)], ...]
@@ -773,7 +774,7 @@ func _phone(s: Vector2) -> void:
 					HORIZONTAL_ALIGNMENT_RIGHT)
 				y += 30 * k
 			_text("Turns taken: %d\nWrong calls: %d\n%s" % [progress.turns, progress.mistakes,
-				"NOT SAVED: the save file can’t be written." if unsaved else "Saved automatically after every turn."],
+				"NOT SAVED: the save file can’t be written." if run_owed else "Saved automatically after every turn."],
 				Rect2(inner.position.x, y + 8 * k, inner.size.x, 80 * k), 12, DIM, Kit.MONO_FONT)
 		3:
 			var names := [["reduce", "Reduce motion"], ["large", "Larger text"], ["sound", "Sound"]]
