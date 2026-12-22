@@ -4,6 +4,9 @@
 #   - tests/title_layout.gd   at 390x844, 844x390, 1920x1080, 2340x1000: the painting full-bleed, foxes and lettering whole, buttons below them
 #   - tests/campaign_layout.gd at 390x844 and 844x390 from the title, 844x390 turning the phone on
 #     every screen, 844x390 through the studio days, 1920x1080 on the field
+#   - tests/campaign_target_taps.gd at 390x844 and 844x390: a tap on each of three enemies picks that enemy
+#   - tests/campaign_places.gd and tests/campaign_fight_route.gd: every fight is in the studio, and the crew
+#     goes back to the right place after losing, retrying, winning and changing arcs
 #   - tests/campaign_shots.gd  at 390x844 and 844x390 (screenshots, not a test) when WIDE_SHOTS is set
 # A run passes only if it prints its PASS line and the log has no script error.
 # Last line: WIDE CHECKS PASS or WIDE CHECKS FAIL.
@@ -36,6 +39,15 @@ win 844x390 "$out/layout-844x390-days.log" campaign_layout.gd "$secs" days
 judge "campaign layout 844x390, studio days" "$out/layout-844x390-days.log" "^CAMPAIGN LAYOUT PASS"
 win 1920x1080 "$out/layout-1920x1080.log" campaign_layout.gd "$secs" field
 judge "campaign layout 1920x1080, field" "$out/layout-1920x1080.log" "^CAMPAIGN LAYOUT PASS"
+for size in 390x844 844x390; do
+	win "$size" "$out/target-taps-$size.log" campaign_target_taps.gd ${WIDE_SHOTS:+"$WIDE_SHOTS/targets"}
+	judge "target taps $size" "$out/target-taps-$size.log" "^CAMPAIGN TARGET TAPS PASS"
+done
+for t in campaign_places campaign_fight_route; do      # where fights, stories and maps happen; no window needed
+	timeout 400 godot --headless --path . --script "res://tests/$t.gd" > "$out/$t.log" 2>&1
+	judge "$t" "$out/$t.log" "^CAMPAIGN .* PASS"
+	grep -E "^route|^PASS  " "$out/$t.log" | sed 's/^/      /'
+done
 if [ -n "${WIDE_SHOTS:-}" ]; then
 	for size in 390x844 844x390; do
 		win "$size" "$out/shots-$size.log" campaign_shots.gd "$WIDE_SHOTS/$size" 120 3 1.5 1.2

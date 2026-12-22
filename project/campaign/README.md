@@ -52,9 +52,13 @@ xvfb-run -a godot --path project --rendering-driver opengl3 --resolution 390x844
   --script res://tests/campaign_shots.gd -- /tmp/shots 60 1.0 1.0 1.2 [field|days]  # screenshots, not a test
 ```
 
+- `tests/campaign_fight_route.gd`: lose, change the lineup, lose, retry, win, back on the map; a second fight;
+  the boss, the outro, the days and the second arc, with the first arc's place gone. Real screens, autoplay off.
+- `tests/campaign_target_taps.gd` (needs xvfb-run): at 390x844 and 844x390, for every line-up, a real tap on an
+  enemy's button picks that enemy, buttons don't overlap and whole names show.
 - `tests/campaign_places.gd`: every fight in the first field is in the studio and the crew goes back after; no
   prop stands on the fight's floor; triangle and mesh budgets. `tests/campaign_stills.gd`: fixed pictures of
-  12 fights and every place. `tools/perf_campaign.gd`: triangles, draw calls and memory (needs xvfb-run).
+  12 fights and every place. `tools/perf_places.gd`: how long places take to load. `tools/perf_campaign.gd`: triangles, draw calls and memory (needs xvfb-run).
 - `tools/wide_checks.sh` (needs xvfb-run): the title and the campaign's screens at 390x844, 844x390
   and 1920x1080, every button on screen and at least 48 px sideways, no two overlapping, and the phone
   turned on every screen (`tests/campaign_layout.gd`, `tests/title_layout.gd`). CI job `screens`.
