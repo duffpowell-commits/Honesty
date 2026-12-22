@@ -293,6 +293,7 @@ const CREDITS := [
 	"Build: Claude, Codex",
 	"Rigs and art: Vig, Blitzo, the studio crew (placeholders until the art pass)",
 	"Music: Vig (\"Fox Office After Hours\"), placeholder battle loop",
+	"Some 3D models made with Meshy (CC BY 4.0). Fonts and engine: Settings, Licenses.",
 	"Built with AI collaborators. The game page says who did what.",
 	"Thanks for playing. The loop stays open.",
 ]

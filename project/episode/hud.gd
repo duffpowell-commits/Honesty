@@ -11,6 +11,7 @@ signal chose(id: String)     # a card, finisher or phone button
 const Rules = preload("res://episode/rules.gd")
 const Kit = preload("res://episode/kit.gd")
 const Voice = preload("res://voice.gd")
+const Licenses = preload("res://licenses.gd")
 const INK := Color("#141219")
 const CHAR := Color("#211f29")
 const GOLD := Color("#f2bf73")
@@ -789,9 +790,11 @@ func _phone(s: Vector2) -> void:
 						redraw(), "restart")
 			_button(Rect2(inner.position + Vector2(inner.size.x / 2.0 + 3 * k, 3 * (bh + 5 * k)), Vector2(inner.size.x / 2.0 - 3 * k, bh)),
 				"Title screen", "", 1, true, _choose.bind("title"), "title")
-			# Which build this is, so a review can name the exact commit it played.
-			_text("Build " + build_id(), Rect2(inner.position + Vector2(0, 4 * (bh + 5 * k) + 6 * k), Vector2(inner.size.x, bh)), 11, DIM,
-				Kit.MONO_FONT).set_meta("build", build_id())
+			# Which build this is, so a review can name the exact commit it played. Beside it, the licenses.
+			var row := Rect2(inner.position + Vector2(0, 4 * (bh + 5 * k)), Vector2(inner.size.x / 2.0 - 3 * k, bh))
+			_text("Build " + build_id(), Rect2(row.position + Vector2(0, 6 * k), row.size), 11, DIM, Kit.MONO_FONT).set_meta("build", build_id())
+			_button(Rect2(row.position + Vector2(inner.size.x / 2.0 + 3 * k, 0), row.size), "Licenses", "", 4, true,
+				func(): add_child(Licenses.new()), "licenses")
 
 ## The build stamp: `res://build_stamp.txt`, written from the commit by tools/stamp_build.sh just
 ## before an export (never committed). A build made without it says so.

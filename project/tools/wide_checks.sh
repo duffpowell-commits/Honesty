@@ -37,6 +37,10 @@ for size in 390x844 844x390 768x400 1920x1080 2340x1000; do
 	win "$size" "$out/title-$size.log" title_layout.gd "$out/title-$size.png"
 	judge "title $size" "$out/title-$size.log" "^TITLE LAYOUT PASS"
 done
+for size in 390x844 844x390; do      # Settings, Licenses: whole texts, readable, closes
+	win "$size" "$out/licenses-$size.log" licenses_tests.gd
+	judge "licenses $size" "$out/licenses-$size.log" "^LICENSES PASS"
+done
 win 390x844 "$out/layout-390x844.log" campaign_layout.gd "$secs" title
 judge "campaign layout 390x844" "$out/layout-390x844.log" "^CAMPAIGN LAYOUT PASS"
 win 844x390 "$out/layout-844x390.log" campaign_layout.gd "$secs" title
