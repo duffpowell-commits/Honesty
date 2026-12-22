@@ -12,9 +12,9 @@ extends Control
 const Stage = preload("res://episode/stage.gd")
 const Hud = preload("res://episode/hud.gd")
 const Rules = preload("res://episode/rules.gd")
+const SaveFile = preload("res://save_file.gd")
 const Wardrobe = preload("res://episode/wardrobe.gd")
 const Kit = preload("res://episode/kit.gd")
-const OLD_PREFS := "user://office_preferences.cfg"
 const V := Rules.VIG
 const B := Rules.BLITZO
 const T := Rules.TORQUE
@@ -49,7 +49,8 @@ signal never                    # nothing emits this: a scene that has been repl
 static var boot := "title"
 static var splashed := false   # the studio splash plays once, when the game opens
 const SPLASH_SECONDS := 2.5     # "title", or "resume" to go straight back in after a reload
-static var save_path := "user://episode_v1.cfg"   # the tests point this at a file of their own
+static var save_path := "user://episode_v1.cfg"   # the tests point this, and the next, at files of their own
+static var old_prefs_path := "user://office_preferences.cfg"   # the earlier build's settings, only ever read
 
 var view := TextureRect.new()     # the stage, drawn at the screen's real pixel size
 var port := SubViewport.new()
@@ -177,7 +178,7 @@ func _load() -> void:
 		unreadable = FileAccess.file_exists(save_path)
 		# First run: honour "reduce motion" if the player set it in the earlier build.
 		var old := ConfigFile.new()
-		if old.load(OLD_PREFS) == OK:
+		if old.load(old_prefs_path) == OK:
 			prefs.reduce = bool(old.get_value("accessibility", "reduce_motion", false))
 
 func _save(with_rules := true) -> void:
@@ -197,8 +198,8 @@ func _save(with_rules := true) -> void:
 func _keep(cfg: ConfigFile) -> bool:
 	# A save that can't be read may still be somebody's run: a new one goes beside it, never over it.
 	if unreadable:
-		unreadable = DirAccess.rename_absolute(save_path, save_path + ".unreadable") != OK
-	owed = cfg if unreadable or not _write(cfg) else null
+		unreadable = not SaveFile.set_aside(save_path)
+	owed = cfg if unreadable or not SaveFile.write(cfg, save_path) else null
 	unsaved = owed != null
 	_tell()
 	return owed == null
@@ -207,21 +208,8 @@ func _tell() -> void:
 	if hud != null:
 		hud.unsaved = unsaved
 		hud.run_owed = owed != null
-
-## The new save is written beside the old one, read back, and only then takes its place. A full disk can
-## cut a file short and still call it saved, so nothing but the bytes themselves counts.
-static func _write(cfg: ConfigFile) -> bool:
-	var beside := save_path + ".new"
-	var want := cfg.encode_to_text().to_utf8_buffer()
-	var f := FileAccess.open(beside, FileAccess.WRITE)
-	if f == null:
-		return false
-	f.store_buffer(want)
-	f.close()
-	return _whole(beside, want) and DirAccess.rename_absolute(beside, save_path) == OK
-
-static func _whole(path: String, want: PackedByteArray) -> bool:
-	return FileAccess.get_file_as_bytes(path) == want
+		if owed == null:
+			hud.leaving = ""
 
 ## Puts the switches in the save and leaves the rest of the file as it is; with a run still owed, the run goes
 ## in too. All of them, not just the one pressed: "reduce motion" may have come from the earlier build, and a
@@ -235,7 +223,7 @@ func _save_prefs() -> bool:
 			return false
 	for key in prefs:
 		cfg.set_value("prefs", key, prefs[key])
-	return _keep(cfg) if owed != null else _write(cfg)
+	return _keep(cfg) if owed != null else SaveFile.write(cfg, save_path)
 
 func has_run() -> bool:
 	return chapter != "opening" or not saved_rules.is_empty()
@@ -254,9 +242,17 @@ func _on_chose(id: String) -> void:
 			hud.waiting = false
 			hud.advanced.emit()
 		"restart":
+			var turn := owed
 			_save(false)
+			if owed != null and hud.leaving != id:
+				owed = turn           # still the turn that is owed, not the restart nobody has confirmed
+				_ask_first(id)
+				return
 			_reload("resume")
 		"title":
+			if owed != null and not _keep(owed) and hud.leaving != id:
+				_ask_first(id)
+				return
 			_reload("title")
 		_:
 			if id.begins_with("set:"):
@@ -264,6 +260,20 @@ func _on_chose(id: String) -> void:
 				prefs[key] = not prefs[key]
 				unsaved = not _save_prefs()
 				_apply_prefs()
+
+## The menu's way out with a save that can't be written: the scene stays, and the same button asks for a second tap.
+func _ask_first(id: String) -> void:
+	unsaved = owed != null
+	_tell()
+	hud.leaving = id
+	hud.redraw()
+
+## A card's way out: what is owed is tried until it is there or the player goes on without it.
+func _settle_save() -> void:
+	while owed != null and not _keep(owed):
+		if await card("NOT SAVED", "The save file can’t be written", "The phone may be full. Make some room and try again,\nor go on from your last save.",
+				[["again", "Try again"], ["go", "Go on anyway"]], Hud.RED) == "go":
+			return
 
 func _reload(how: String) -> void:
 	if owed != null:
@@ -602,6 +612,7 @@ func battle(enc: String) -> bool:
 				"There aren’t enough turns left to close this one.\nRetry the incident now, or play it out to the deadline.", [["retry", "Retry incident"], ["on", "Play it out"]], Hud.RED)
 			if call == "retry":
 				_save(false)
+				await _settle_save()
 				_reload("resume")
 				await never
 		hud.set_mode("foxes")
@@ -1054,6 +1065,7 @@ func lost() -> void:
 	await card("DEADLINE", rules.lose_line(),
 		"No hit points, remember. Only the clock.\nYou restart this incident with the mess you walked in with.", [["retry", "Retry incident"]], Hud.RED)
 	_save(false)
+	await _settle_save()
 	_reload("resume")
 
 # ---------------------------------------------------------------- beat 1: the cabinet opens
@@ -1426,6 +1438,7 @@ func _release_miss(spare: int, at: Vector3) -> void:
 		await card("RELEASE SLIPPED", "The Creep got a page out",
 			"That was one wrong call more than the morning had earned.\nThe release goes back to the top.", [["retry", "Try again"]], Hud.RED)
 		_save(false)
+		await _settle_save()
 		_reload("resume")
 		await never
 	pop("NO SPARE CALLS" if release_slips == spare else "%d SPARE" % (spare - release_slips), at, Hud.RED, 44)
@@ -1615,6 +1628,7 @@ func ending() -> void:
 	carry = 0
 	stats = fresh_stats()
 	_save(false)
+	await _settle_save()
 	if id == "campaign":
 		dead = true
 		get_tree().change_scene_to_file("res://campaign/campaign.tscn")
