@@ -9,6 +9,7 @@
 #     fox whose turn it is shows; and without a window: every attack lands on its own side and goes home
 #   - tests/campaign_places.gd and tests/campaign_fight_route.gd: every fight is in the studio, and the crew
 #     goes back to the right place after losing, retrying, winning and changing arcs
+#   - tests/campaign_foes.gd: every enemy has its model, clips, budgets and feet on the floor
 #   - tests/campaign_shots.gd  at 390x844 and 844x390 (screenshots, not a test) when WIDE_SHOTS is set
 # A run passes only if it prints its PASS line and the log has no script error.
 # Last line: WIDE CHECKS PASS or WIDE CHECKS FAIL.
@@ -51,7 +52,7 @@ for size in 390x844 844x390; do
 done
 timeout 400 godot --headless --fixed-fps 60 --path . --script res://tests/campaign_ring.gd > "$out/ring-moves.log" 2>&1
 judge "ring, every attack" "$out/ring-moves.log" "^CAMPAIGN RING PASS"
-for t in campaign_places campaign_fight_route; do      # where fights, stories and maps happen; no window needed
+for t in campaign_places campaign_fight_route campaign_foes; do      # where fights, stories and maps happen; no window needed
 	timeout 400 godot --headless --path . --script "res://tests/$t.gd" > "$out/$t.log" 2>&1
 	judge "$t" "$out/$t.log" "^CAMPAIGN .* PASS"
 	grep -E "^route|^PASS  " "$out/$t.log" | sed 's/^/      /'
