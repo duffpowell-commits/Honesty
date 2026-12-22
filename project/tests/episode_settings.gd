@@ -42,7 +42,7 @@ func _run() -> void:
 		for l in str(out[0]).split("\n"):
 			if l.begins_with("PASS") or l.begins_with("FAIL") or "SCRIPT ERROR" in l:
 				print(l)
-		check(code == 0 and "EPISODE SETTINGS PASS" in out[0], "all of that on a full disk")
+		check(code == 0 and "EPISODE SETTINGS PASS" in out[0] and not "SCRIPT ERROR" in out[0], "all of that on a full disk")
 	if "disk" in only:
 		await owed()
 	if only.is_empty() or "still" in only:
@@ -331,7 +331,46 @@ func leaving() -> void:
 		await process_frame
 	check(not is_instance_valid(here) and raw() == whole, "a second tap leaves, and the old save is whole")
 
-	# The deadline card's own way out.
+	# A confirmed restart, still with nowhere to write: the incident starts afresh from memory, and is still owed.
+	room_again()
+	clean()
+	saved_run("drift", false)
+	await open("resume")
+	await to_turn()
+	here = ep
+	whole = raw()
+	full_disk(100)
+	ep.rules.turns = 7
+	ep.rules.scanned = true
+	ep._save()
+	await to_settings()
+	for k in 3:
+		await tap("restart")
+	for k in 5:
+		await process_frame
+	ep = current_scene
+	check(not is_instance_valid(here) and ep.hud.card.get("title", "") == Episode.TITLES.drift[0] and ep.saved_rules.is_empty(), "a confirmed restart that can't be written starts the incident afresh, not from the old save")
+	check(await tap("card:go") and await to_turn() and ep.rules.turns == 0 and not ep.rules.scanned, "at turn one, with nothing looked at")
+	check(raw() == whole and ep.owed != null and ep.hud.run_owed, "the old save is whole, and the restart is still owed")
+	room_again()
+	ep._save()
+	check(turns_in_save() == 0, "with room it is written")
+
+	# The deadline card's own way out, going on without saving.
+	saved_run("drift", false)
+	await open("resume")
+	await to_turn()
+	here = ep
+	full_disk(100)
+	ep.lost()
+	await tap("card:retry")
+	await tap("card:go")
+	for k in 5:
+		await process_frame
+	ep = current_scene
+	check(not is_instance_valid(here) and ep.hud.card.get("title", "") == Episode.TITLES.drift[0], "Go on anyway restarts the incident too")
+
+	# And the same card with room again.
 	room_again()
 	clean()
 	saved_run("drift", false)

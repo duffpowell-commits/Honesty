@@ -326,7 +326,8 @@ func _main() -> void:
 				else:
 					state.data.step = "finale"
 			"days":
-				await days()
+				if not await days():
+					return
 				state.start_arc(state.data.arc + 1)
 				state.data.step = "arc_intro"
 			"finale":
@@ -343,8 +344,8 @@ func _main() -> void:
 				await card("CAMPAIGN COMPLETE", "The loop stays open.\nBattles: %d · Losses: %d · SHIP ITs: %d · Baton passes: %d · Dual techs: %d" % [
 					state.data.stats.battles, state.data.stats.losses, state.data.stats.all_outs, state.data.stats.batons, state.data.stats.duals],
 					[["title", "Title screen"]])
-				get_tree().reload_current_scene()
-				return
+				if await _leave():
+					return
 
 ## The title is up and nothing is being played: the only place the updater may speak.
 var titled := false
@@ -1115,7 +1116,8 @@ func _items_screen() -> void:
 
 # ---------------------------------------------------------------- studio days
 
-func days() -> void:
+## False only if the player quits to the title (after losing a practice fight).
+func days() -> bool:
 	arena.go_studio(_arcs_won())
 	play_music("theme")
 	await story(Story.DAYS_INTRO[mini(state.data.arc, Story.DAYS_INTRO.size() - 1)])
@@ -1150,7 +1152,7 @@ func days() -> void:
 		var res := state.do_activity(act, args)
 		if res.spar:
 			if not await fight(state.spar_foes(), 900 + state.data.arc * 10 + state.data.day, false, "battle"):
-				return
+				return false
 			arena.go_studio(_arcs_won())
 			play_music("theme")
 			state.finish_spar()
@@ -1162,6 +1164,7 @@ func days() -> void:
 		for r in res.rank_up:
 			await bond_scene(r[0], r[1], r[2])
 		state.save()
+	return true
 
 func _day_menu() -> String:
 	UI.clear(screen)

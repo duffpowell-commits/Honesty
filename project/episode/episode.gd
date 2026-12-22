@@ -47,6 +47,7 @@ const SOUNDS := ["tap", "good", "bad", "boom", "stamp", "whoosh", "down", "up", 
 signal never                    # nothing emits this: a scene that has been replaced waits on it for good
 
 static var boot := "title"
+static var carried: ConfigFile = null   # a restart that could not be written down, handed to the scene that plays it
 static var splashed := false   # the studio splash plays once, when the game opens
 const SPLASH_SECONDS := 2.5     # "title", or "resume" to go straight back in after a reload
 static var save_path := "user://episode_v1.cfg"   # the tests point this, and the next, at files of their own
@@ -144,7 +145,14 @@ static func fresh_stats() -> Dictionary:
 
 func _load() -> void:
 	var cfg := ConfigFile.new()
-	if cfg.load(save_path) == OK:
+	var read := cfg.load(save_path) == OK
+	unreadable = not read and FileAccess.file_exists(save_path)
+	if carried != null:
+		cfg = carried
+		carried = null
+		owed = cfg
+		read = true
+	if read:
 		# A save file is only a text file: anything in it may be the wrong kind of thing.
 		var at = cfg.get_value("run", "chapter", "opening")
 		chapter = at if at is String and at in ORDER else "opening"
@@ -175,7 +183,6 @@ func _load() -> void:
 			if v is bool:
 				prefs[key] = v
 	else:
-		unreadable = FileAccess.file_exists(save_path)
 		# First run: honour "reduce motion" if the player set it in the earlier build.
 		var old := ConfigFile.new()
 		if old.load(old_prefs_path) == OK:
@@ -271,13 +278,14 @@ func _ask_first(id: String) -> void:
 ## A card's way out: what is owed is tried until it is there or the player goes on without it.
 func _settle_save() -> void:
 	while owed != null and not _keep(owed):
-		if await card("NOT SAVED", "The save file can’t be written", "The phone may be full. Make some room and try again,\nor go on from your last save.",
+		if await card("NOT SAVED", "The save file can’t be written", "The phone may be full. Make some room and try again,\nor go on without saving.",
 				[["again", "Try again"], ["go", "Go on anyway"]], Hud.RED) == "go":
 			return
 
 func _reload(how: String) -> void:
-	if owed != null:
-		_keep(owed)      # one more try before what isn't in the file is gone
+	# One more try. A restart goes on from memory if it still can't be written, and stays owed; going to the title drops it.
+	if owed != null and not _keep(owed) and how == "resume":
+		carried = owed
 	dead = true
 	boot = how
 	get_tree().reload_current_scene()
