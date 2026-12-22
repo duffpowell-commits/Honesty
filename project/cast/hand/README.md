@@ -8,6 +8,8 @@ No mesh or paint is copied from the approved rigs; the one picture reused is the
 - **For the animator:** every head is cut along the lip line, with teeth, a tongue and the inside of the mouth
   behind it. Shape keys, all at 0: `jaw_open`, `bare`, `smile`, `frown`, `snarl`, `brow_up`, `brow_down`,
   `brow_sad`, `blink`, `tongue_out`. Use them or replace them with face bones.
+- **Earrings:** gold hoops on Torque, Vig and Blitzo; on Claude a steel hoop with a brass nut and a small brass hoop. Each
+  wire goes in the front of the ear, over its edge and hangs. They are part of the head mesh and move with it.
 - **Clips:** `idle`, `chat` (one gesture each), `walk` (in place, 0.907 m/s), `talk_kinemiq` (the approved
   rig's own talking clip, unchanged).
 - **Textures:** colour 2048 JPEG, normals 1024 PNG.
