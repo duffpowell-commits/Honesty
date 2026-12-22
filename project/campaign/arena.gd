@@ -779,16 +779,20 @@ func stroll(key: String, to: Vector3, yaw: float, time := 0.9) -> void:
 		a.root.position = p, 0.0, 1.0, time).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	face_yaw(key, yaw, minf(0.35, time), true)
 
-## The Harness and a fox trade places round the outside of the ring, never through the middle of it.
+## The Harness and a fox trade places round the outside of the ring, never through the middle of it, each in
+## a lane of their own: they pass shoulder to shoulder, not through each other.
 func swap_places(a_key: String, b_key: String) -> void:
 	var a: Dictionary = actors[a_key]
 	var b: Dictionary = actors[b_key]
 	var ah: Vector3 = a.home
 	var ay: float = a.get("rest", a.yaw)
-	go_round(a_key, b.home, b.get("rest", b.yaw), 0.6)
-	go_round(b_key, ah, ay, 0.6)
+	go_round(a_key, b.home, b.get("rest", b.yaw), 0.6, LANE)
+	go_round(b_key, ah, ay, 0.6, LANE)
 
-func go_round(key: String, to: Vector3, yaw: float, time := 0.6) -> void:
+## The path bows out round whoever stands between, and `lane` is how far to its own right it keeps.
+const LANE := 0.5
+const BOW := 0.55
+func go_round(key: String, to: Vector3, yaw: float, time := 0.6, lane := 0.0) -> void:
 	var a: Dictionary = actors[key]
 	var p: Vector3 = a.root.position - FIGHT
 	var q := to - FIGHT
@@ -796,12 +800,16 @@ func go_round(key: String, to: Vector3, yaw: float, time := 0.6) -> void:
 	var turn := wrapf(atan2(q.x, q.z) - a0, -PI, PI)
 	var r0 := Vector2(p.x, p.z).length()
 	var r1 := Vector2(q.x, q.z).length()
+	var on := func(k: float) -> Vector3:
+		var ang := a0 + turn * k
+		var r := lerpf(r0, r1, k) + sin(k * PI) * BOW * minf(absf(turn), 1.0)
+		return FIGHT + Vector3(sin(ang) * r, 0, cos(ang) * r)
 	a.home = to
 	var t := create_tween()
 	t.tween_method(func(k: float):
-		var ang := a0 + turn * k
-		var r := lerpf(r0, r1, k)
-		a.root.position = FIGHT + Vector3(sin(ang) * r, absf(sin(k * PI * 5.0)) * 0.08, cos(ang) * r), 0.0, 1.0, time).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		var ahead: Vector3 = (on.call(minf(k + 0.01, 1.0)) - on.call(maxf(k - 0.01, 0.0))).normalized()
+		a.root.position = on.call(k) + ahead.cross(Vector3.UP) * lane * sin(k * PI) + Vector3(0, absf(sin(k * PI * 5.0)) * 0.08, 0),
+		0.0, 1.0, time).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	face_yaw(key, yaw, time, true)
 
 ## The crew closes in: each fox starts a few steps outside its corner and walks in to it.

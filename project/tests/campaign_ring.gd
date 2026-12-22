@@ -6,7 +6,7 @@ extends SceneTree
 ##     turn it is can be seen, clear of the commands, under its arrow;
 ##   - every attack starts at its own spot, lands beside its target on the attacker's side, and goes home;
 ##     a hit pushes its target away from whoever landed it;
-##   - a swap goes round the outside, never through the enemies.
+##   - a swap goes round the outside, through neither the enemies nor another fox, at every corner, both ways.
 ##   xvfb-run -a godot --path project --rendering-driver opengl3 --resolution 390x844 \
 ##       --script res://tests/campaign_ring.gd
 ## Two halves, because the first needs a real window and the second needs even frames:
@@ -18,6 +18,7 @@ const State = preload("res://campaign/state.gd")
 const Arena = preload("res://campaign/arena.gd")
 const BattleView = preload("res://campaign/battle_view.gd")
 const Campaign = preload("res://campaign/campaign.gd")
+const SHOULDERS := 0.75        # metres between two foxes for them not to touch
 const MAX_HIDDEN := 0.12       # of an enemy's box on the screen that the boxes of nearer foxes may cover
 var checks := 0
 var fails := 0
@@ -26,6 +27,7 @@ var view: BattleView
 var name := ""
 var worst := 0.0
 var moves := false
+var nearest := {}
 
 func _initialize() -> void:
 	_run.call_deferred()
@@ -50,7 +52,9 @@ func _run() -> void:
 			if not foes in done:
 				done.append(foes)
 				await _line_up(arc, foes)
-	if not moves:
+	if moves:
+		print("closest in a swap: ", nearest)
+	else:
 		print("most of an enemy hidden behind a fox: %d%%" % roundi(worst * 100))
 	var half := "moves" if moves else "%dx%d" % [s.x, s.y]
 	print("CAMPAIGN RING PASS (%s, %d checks)" % [half, checks] if fails == 0 else "CAMPAIGN RING FAIL (%s, %d of %d)" % [half, fails, checks])
@@ -127,7 +131,8 @@ func _moves(crew: Array, them: Array) -> void:
 		await _strike(crew[k], them[0 if k % 2 else -1])
 	for k in them.size():
 		await _strike(them[k], crew[(k + 1) % 4])
-	await _swap(crew[1], view.keys[view.core.bench], them)
+	for f in crew:
+		await _swap(f, view.keys[view.core.bench], crew, them)
 
 ## Four sides, facing in, nobody inside anybody.
 func _stood(crew: Array, them: Array) -> void:
@@ -195,19 +200,26 @@ func _strike(who: String, whom: String) -> void:
 	ok(flat(a.root.position).distance_to(home) < 0.05 and flat(b.root.position).distance_to(to) < 0.08, "%s: someone isn't back on their spot" % what)
 	ok(absf(angle_difference(a.root.rotation.y, a.rest)) < 0.1, "%s doesn't turn back" % what)
 
-func _swap(out: String, inn: String, them: Array) -> void:
-	var a := flat(arena.actors[out].home)
-	var b := flat(arena.actors[inn].home)
-	arena.swap_places(out, inn)
-	var close := 99.0
-	var t := 0.0
-	while t < 0.8:
-		await process_frame
-		t += root.get_process_delta_time()
-		for f in [out, inn]:
-			for e in them:
-				close = minf(close, flat(arena.actors[f].root.position).distance_to(flat(arena.actors[e].home)) - arena.actors[e].girth)
-	ok(close > 0.4, "the swap passes %.2f m from an enemy" % close)
-	ok(flat(arena.actors[out].root.position).distance_to(b) < 0.05 and flat(arena.actors[inn].root.position).distance_to(a) < 0.05, "%s and %s didn't trade places" % [out, inn])
-	arena.swap_places(inn, out)
-	await create_timer(0.8).timeout
+## The Harness in for a fox and back out again: they never touch each other, the other three or an enemy.
+func _swap(out: String, bench: String, crew: Array, them: Array) -> void:
+	for pair in [[out, bench], [bench, out]]:
+		var a := flat(arena.actors[pair[0]].home)
+		var b := flat(arena.actors[pair[1]].home)
+		arena.swap_places(pair[0], pair[1])
+		var apart := {"each other": 99.0, "the others": 99.0, "an enemy": 99.0}
+		var t := 0.0
+		while t < 0.8:
+			await process_frame
+			t += root.get_process_delta_time()
+			var at := [flat(arena.actors[pair[0]].root.position), flat(arena.actors[pair[1]].root.position)]
+			apart["each other"] = minf(apart["each other"], at[0].distance_to(at[1]))
+			for k in 2:
+				for f in crew:
+					if f != out:
+						apart["the others"] = minf(apart["the others"], at[k].distance_to(flat(arena.actors[f].root.position)))
+				for e in them:
+					apart["an enemy"] = minf(apart["an enemy"], at[k].distance_to(flat(arena.actors[e].home)) - arena.actors[e].girth + SHOULDERS / 2.0)
+		for who in apart:
+			nearest[who] = minf(nearest.get(who, 99.0), apart[who])
+			ok(apart[who] > SHOULDERS, "swapping %s for %s passes %.2f m from %s" % [pair[0], pair[1], apart[who], who])
+		ok(flat(arena.actors[pair[0]].root.position).distance_to(b) < 0.05 and flat(arena.actors[pair[1]].root.position).distance_to(a) < 0.05, "%s and %s didn't trade places" % pair)
