@@ -13,11 +13,12 @@ const Kit = preload("res://episode/kit.gd")
 const Acting = preload("res://episode/acting.gd")
 const Wardrobe = preload("res://episode/wardrobe.gd")
 const RigMover = preload("res://fox_walk/rig_mover.gd")
-const VigMover = preload("res://fox_walk/vig_mover.gd")
 const FoxMover = preload("res://fox_walk/fox_mover.gd")
 const Place = preload("res://sets/place.gd")
-const RIG := {"vig": "res://cast/vig_rig/vig_rig_lidfix.glb", "blitzo": "res://cast/rigs/Blitzo-35k-KinemIQ-talking.glb",
-	"torque": "res://cast/rigs/Torque-35k-KinemIQ-talking.glb", "claude": "res://cast/rigs/Claude-35k-KinemIQ-talking.glb"}
+## The hand-built foxes: the approved designs on the approved 25-bone skeletons (cast/hand/README.md). The
+## prologue still uses the approved rigs themselves.
+const RIG := {"vig": "res://cast/hand/vig.glb", "blitzo": "res://cast/hand/blitzo.glb",
+	"torque": "res://cast/hand/torque.glb", "claude": "res://cast/hand/claude.glb"}
 const DRAPER_BODY := "res://cast/claude.glb"
 const DRAPER_GAIT := "res://cast/gait/claude.res"
 const ACT_INDEX := {"vig": 0, "blitzo": 1, "torque": 2, "claude": 3, "draper": 2}
@@ -188,9 +189,12 @@ func add_fox(id: String, at: Vector3, yaw := PI) -> Dictionary:
 	add_child(root)
 	var m: Node3D
 	if RIG.has(id):
-		m = (VigMover.new() if id == "vig" else RigMover.new())
+		m = RigMover.new()
 		root.add_child(m)
 		m.setup(load(RIG[id]).instantiate())
+		m.idle_clip = "idle"
+		m.player.get_animation("idle").loop_mode = Animation.LOOP_LINEAR
+		m.player.get_animation("talk_kinemiq").loop_mode = Animation.LOOP_PINGPONG
 	else:
 		m = FoxMover.new()
 		root.add_child(m)
@@ -485,6 +489,10 @@ func _process(delta: float) -> void:
 		if not is_instance_valid(a.root) or not a.root.visible:
 			continue
 		if a.mover != null:
+			if RIG.has(a.id):
+				# At rest a fox stands in its own idle. The gestures were posed over the talking clip, so they play over that.
+				var resting: bool = a.act.pose_name == "" and not a.act.busy() and not a.down and not a.ko
+				a.mover.idle_clip = "idle" if resting else "talk_kinemiq"
 			a.mover.step(delta)
 			a.act.apply(delta)
 		elif a.body != null and not a.ko:

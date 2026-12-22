@@ -1,0 +1,16 @@
+# Hand-built foxes
+
+Torque, Vig, Blitzo and Claude, modelled in code (Blender's Python module) to match the approved designs.
+No mesh or paint is copied from the approved rigs; the one picture reused is the studio logo on Vig's medal.
+
+- **Skeleton:** the approved 25 bones, same names, positions and rotations. No face bones yet.
+- **Default face:** mouth shut, calm. Nothing in the game moves the face, and no clip does.
+- **For the animator:** every head is cut along the lip line, with teeth, a tongue and the inside of the mouth
+  behind it. Shape keys, all at 0: `jaw_open`, `bare`, `smile`, `frown`, `snarl`, `brow_up`, `brow_down`,
+  `brow_sad`, `blink`, `tongue_out`. Use them or replace them with face bones.
+- **Clips:** `idle`, `chat` (one gesture each), `walk` (in place, 0.907 m/s), `talk_kinemiq` (the approved
+  rig's own talking clip, unchanged).
+- **Textures:** colour 2048 JPEG, normals 1024 PNG.
+
+The campaign uses these (`campaign/arena.gd` `RIG`). The prologue (`episode/stage.gd`) still uses the approved
+rigs, whose hashes its tests pin.
