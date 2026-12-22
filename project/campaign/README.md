@@ -54,6 +54,10 @@ xvfb-run -a godot --path project --rendering-driver opengl3 --resolution 390x844
 
 - `tests/campaign_fight_route.gd`: lose, change the lineup, lose, retry, win, back on the map; a second fight;
   the boss, the outro, the days and the second arc, with the first arc's place gone. Real screens, autoplay off.
+- `tests/campaign_ring.gd`: the four corners. With a window (390x844, 844x390): no fox stands in front of an enemy in
+  any fight shot, and the fox whose turn it is shows whole, clear of the commands. Headless with `--fixed-fps 60`: every
+  attack lands beside its target on the attacker's side and goes home, and swaps go round the outside.
+  `tests/campaign_fight_clip.gd` records a fight.
 - `tests/campaign_target_taps.gd` (needs xvfb-run): at 390x844 and 844x390, for every line-up, a real tap on an
   enemy's button picks that enemy, buttons don't overlap and whole names show.
 - `tests/campaign_places.gd`: every fight in the first field is in the studio and the crew goes back after; no

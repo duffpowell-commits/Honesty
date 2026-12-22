@@ -26,10 +26,17 @@ const MODEL := {"tick": ["res://episode/mobs/ticket_tick.glb", 1.0], "leech": ["
 	"hydra": ["res://episode/bosses/Drift-Five.glb", 2.7], "creep": ["res://episode/bosses/Scope-Creep-70k-768-mobile.glb", 2.9],
 	"fable": ["res://episode/bosses/fable_rigged.glb", 2.0]}
 ## Where the two sides stand: the crew in a shallow arc facing the enemy line.
+## (the field map, and the crew's line-up after a win).
 const PARTY_SPOTS := [Vector3(-1.9, 0, 2.3), Vector3(-0.65, 0, 2.75), Vector3(0.65, 0, 2.75), Vector3(1.9, 0, 2.3)]
-const BENCH_SPOT := Vector3(3.6, 0, 3.6)
-const FOE_SPOTS := [[Vector3(0, 0, -2.2)], [Vector3(-1.3, 0, -2.2), Vector3(1.3, 0, -2.2)],
-	[Vector3(-2.0, 0, -2.0), Vector3(0, 0, -2.5), Vector3(2.0, 0, -2.0)]]
+## A fight: the enemies in the middle of the ring rug and the crew boxing them in from its corners (Duff,
+## Dec 21: "open up the combat arena and place the foxes surrounding the enemies and boxing them in").
+## In card order, from the near left round the back to the near right. The near pair stands a little
+## closer in than the far pair, so on a phone held upright the four read as two clear columns.
+const FIGHT := Vector3(0, 0, 0.2)
+const RING_SPOTS := [Vector3(-2.1, 0, 2.2), Vector3(-2.5, 0, -1.8), Vector3(2.5, 0, -1.8), Vector3(2.1, 0, 2.2)]
+const BENCH_SPOT := Vector3(3.9, 0, -3.3)      # the Harness watches from outside it, at the back
+const FOE_SPOTS := [[Vector3(0, 0, 0)], [Vector3(-1.0, 0, 0.15), Vector3(1.0, 0, -0.15)],
+	[Vector3(-1.15, 0, 0.2), Vector3(0, 0, -0.75), Vector3(1.15, 0, 0.2)]]
 
 var actors := {}               # key -> actor dictionary (see _actor)
 var cam := Camera3D.new()
@@ -55,6 +62,8 @@ var sun_back: DirectionalLight3D
 var env := Environment.new()
 var deco := Node3D.new()
 var fx := Node3D.new()
+var arrow: Label3D      # over whoever's turn it is
+var marked := ""               # their key
 
 func _ready() -> void:
 	env.background_mode = Environment.BG_COLOR
@@ -243,13 +252,18 @@ func add_enemy(key: String, id: String, at: Vector3, yaw := 0.0) -> Dictionary:
 	a.body = body
 	a.id = id
 	a.float = e.get("villain", false) or e.model in ["grey:halluc", "grey:orb", "grey:loop", "grey:orphan"]
+	var box := AABB()
+	for m in body.find_children("*", "MeshInstance3D", true, false):
+		var bb := _global_aabb(m, body)
+		box = bb if box.size == Vector3.ZERO else box.merge(bb)
+	a.girth = clampf(maxf(box.size.x, box.size.z) / 2.0, 0.3, 1.5)      # how close a paw can get
 	place(key, at, yaw)
 	return a
 
 func _actor(key: String, root: Node3D, h: float, kind: String) -> Dictionary:
 	var a := {"key": key, "id": key, "root": root, "height": h, "kind": kind, "mover": null, "act": null, "body": null,
 		"home": Vector3.ZERO, "yaw": 0.0, "down": false, "ko": false, "float": false, "phase": Kit.noise(actors.size(), 5) * TAU,
-		"stars": null, "ring": null}
+		"stars": null, "ring": null, "girth": 0.35, "turning": null}
 	var ring := Kit.disc(root, 0.75 if kind == "enemy" else 0.55, 0.01, Vector3(0, 0.05, 0), Color("#ffffff"), 32)
 	ring.material_override = Kit.mat(Color(1, 1, 1, 0.0), 0.8, true).duplicate()
 	ring.visible = false
@@ -410,6 +424,9 @@ func place(key: String, at: Vector3, yaw: float) -> void:
 	a.home = at
 	a.yaw = yaw
 	a.root.position = at
+	a.rest = yaw
+	if a.turning != null and a.turning.is_valid():
+		a.turning.kill()
 	a.root.rotation = Vector3(0, yaw, 0)
 	a.down = false
 	a.ko = false
@@ -439,7 +456,17 @@ func look(key: String, point) -> void:
 	if a.get("act") != null:
 		a.act.look_at(point)
 
+## Whose turn it is: a disc in the fox's colour under it and an arrow over it, wherever in the ring it is.
 func select(key: String, on: bool, color := Color.WHITE) -> void:
+	marked = key if on and actors.has(key) else ""
+	if arrow == null:
+		arrow = Kit.sign(self, "▼", Vector3.ZERO, 120, color, preload("res://fonts/FreeSansBoldOblique.ttf"))
+		arrow.no_depth_test = true
+		arrow.render_priority = 9
+		arrow.outline_size = 26
+		arrow.outline_modulate = Color("#17110f")
+	arrow.visible = false
+	arrow.modulate = color.lightened(0.35)
 	for k in actors:
 		var a: Dictionary = actors[k]
 		var show: bool = on and k == key
@@ -469,6 +496,10 @@ func _process(delta: float) -> void:
 			a.body.scale = Vector3(1.0 / sq, sq, 1.0 / sq) if not a.down else a.body.scale
 		if a.stars != null:
 			a.stars.rotation.y += delta * 4.0
+	if arrow != null:
+		arrow.visible = marked != "" and actors.has(marked) and actors[marked].root.visible
+		if arrow.visible:
+			arrow.position = head(marked) + Vector3(sin(actors[marked].yaw), 0, cos(actors[marked].yaw)) * 0.12 + Vector3(0, actors[marked].height * 0.15 + 0.2 + (0.0 if reduced else absf(sin(clock * 3.2)) * 0.1), 0)
 	shake = maxf(0.0, shake - delta * 2.5)
 	var jitter := Vector3.ZERO
 	if shake > 0.0 and not reduced:
@@ -528,43 +559,57 @@ func frame(pos: Vector3, look_at_point: Vector3, time := 0.6, fov := 50.0) -> Tw
 	cam_tween.tween_property(self, "fov_ref", fov, time)
 	return cam_tween
 
-func shot_wide(time := 0.8) -> void:
+## The fight's own shots all stand on the south side, above the near pair's heads and looking down through
+## the gap between them, so nobody on the ring stands in front of an enemy. (`lean` moves the camera toward
+## the side of whoever is acting.)
+func _ring_shot(lean: float, time: float) -> void:
 	if tall():
-		frame(Vector3(0, 4.6, 8.6), Vector3(0, 0.6, -0.4), time, 70)
+		frame(FIGHT + Vector3(lean * 0.12, 4.5, 6.3), FIGHT + Vector3(lean * 0.08, -0.85, 0.25), time, 59)
 	else:
-		frame(Vector3(0, 4.2, 9.2), Vector3(0, 0.9, -0.6), time, 52)
+		frame(FIGHT + Vector3(lean * 0.08, 4.0, 7.9), FIGHT + Vector3(lean * 0.05, 0.95, -0.3), time, 65)
+
+func shot_wide(time := 0.8) -> void:
+	_ring_shot(0.0, time)
 	last_shot = shot_wide.bind(0.25)
 
-## Picking an enemy. Upright, the wide shot is so far off that three enemies share the space of one
-## button, and a tap on the first hit the second. This one steps in front of the crew, so they spread out.
+## Picking an enemy: in over the near pair, as close as shows every enemy whole, so three of them spread out
+## enough for each to have its own button (a tap on the first used to hit the second). Sideways they are
+## kept clear of the crew's cards down the left.
 func shot_targets(time := 0.35) -> void:
+	var at := FIGHT + (Vector3(0, 3.7, 4.1) if tall() else Vector3(-0.45, 3.5, 5.0))
+	var to := FIGHT + (Vector3(0, 0.0, 0) if tall() else Vector3(-0.45, 1.15, 0))
+	var ahead := (to - at).normalized()
+	var right := ahead.cross(Vector3.UP).normalized()
+	var up := right.cross(ahead)
+	var side := 0.0                # how far out the enemies reach from the middle of the picture, how far up and how far down
+	var tip := 0.0
+	var toe := 0.0
+	for k in actors:
+		if actors[k].kind != "enemy" or actors[k].ko:
+			continue
+		var g: float = actors[k].girth
+		for c in 8:
+			var p: Vector3 = actors[k].home + Vector3(g if c & 1 else -g, actors[k].height if c & 2 else 0.0, g if c & 4 else -g) - at
+			side = maxf(side, absf(p.dot(right)) / p.dot(ahead))
+			tip = maxf(tip, p.dot(up) / p.dot(ahead))
+			toe = maxf(toe, -p.dot(up) / p.dot(ahead))
+	var s := get_viewport().get_visible_rect().size
+	var need := 0.0
 	if tall():
-		frame(Vector3(0, 2.7, 2.2), Vector3(0, 0.35, -2.2), time, 64)
-		last_shot = shot_targets.bind(0.25)
-	else:
-		shot_wide(time)
+		need = maxf(side / 0.96, 0.44)
+	else:      # clear of the enemies' bars across the top; frame() takes the angle of a 16:9 picture
+		need = maxf(maxf(side / 0.72 * s.y / s.x, maxf(tip / 0.58, toe / 0.96)) * REF_ASPECT, 0.50)
+	frame(at, to, time, rad_to_deg(2.0 * atan(need)))
+	last_shot = shot_targets.bind(0.25)
 
-## A fight's resting shot, behind the crew looking at the enemy line.
+## A fight's resting shot.
 func shot_settle(time := 1.1) -> void:
-	if tall():
-		frame(Vector3(0, 3.8, 7.4), Vector3(0, -0.3, -2.0), time, 64)
-	else:
-		# Sideways: high enough over the crew that their backs sit low and the enemy line is clear.
-		frame(Vector3(0, 4.3, 7.6), Vector3(0, 0.3, -2.0), time, 60)
+	_ring_shot(0.0, time)
 	last_shot = shot_settle.bind(0.25)
 
-## Over the shoulder of a fox, looking at the enemy line: whose turn it is.
+## Whose turn it is: the ring from their side of the room.
 func shot_turn(key: String, time := 0.55) -> void:
-	var p: Vector3 = actors[key].root.position
-	var side := 1.0 if p.x <= 0.5 else -1.0
-	if tall():
-		# A phone held upright sees much less across: stand further back and higher, so the
-		# fox is a shoulder in the corner and the enemy line is the picture.
-		frame(p + Vector3(side * 1.0, 2.9, 3.9), Vector3(p.x * 0.25, -0.35, -2.6), time, 64)
-	else:
-		# Sideways: further back and higher than a TV shot, so the fox is a shoulder at the edge and the
-		# enemies sit in the middle, clear of the crew column and the commands.
-		frame(p + Vector3(side * 1.3, 2.6, 3.8), Vector3(p.x * 0.25, 0.5, -2.4), time, 56)
+	_ring_shot(clampf(actors[key].home.x - FIGHT.x, -2.5, 2.5), time)
 	last_shot = func(): if actors.has(key): shot_turn(key, 0.25)
 
 ## Sideways: wider than 1.15x the height (the episode HUD's rule). Anything else uses the upright shots.
@@ -607,8 +652,28 @@ func shot_enemy(key: String, time := 0.5) -> void:
 	frame(Vector3(p.x * 0.6 + 0.8, 1.0 + a.height * 0.35, p.z + 3.4 + a.height * 0.6), p + Vector3(0, a.height * 0.55, 0), time, 58 if tall() else 46)
 	last_shot = func(): if actors.has(key): shot_enemy(key, 0.25)
 
+## The same in a fight: from inside the ring, between the near pair, and never from behind `by`, whoever is
+## standing over it.
+func shot_foe(key: String, time := 0.5, by := "") -> void:
+	var a: Dictionary = actors[key]
+	var p: Vector3 = a.home
+	var x := p.x * 0.4
+	if actors.has(by):
+		x = p.x + (-1.2 if actors[by].home.x > p.x else 1.2)
+	x = clampf(x, -0.75, 0.75)      # the gap between the near pair
+	if tall():
+		frame(Vector3(x, 1.6 + a.height * 0.5, FIGHT.z + 3.2 + a.height * 0.6), p + Vector3(0, a.height * 0.5, 0), time, 60)
+	else:      # the cards are down the left and the enemies' bars across the top: hold it right and low of the middle
+		frame(Vector3(x, 1.7 + a.height * 0.5, FIGHT.z + 3.8 + a.height * 0.9), p + Vector3(-0.45, a.height * 0.5, 0), time, 64)
+	last_shot = func(): if actors.has(key): shot_foe(key, 0.25, by)
+
+## The crew after a win, with the studio's own wall and the trophies behind them.
 func shot_party(time := 0.6) -> void:
-	frame(Vector3(0.0, 2.0, -1.2), Vector3(0, 1.1, 2.6), time, 55)
+	if tall():
+		frame(Vector3(0.0, 2.1, -1.5), Vector3(0, 1.0, 2.6), time, 68)
+	else:
+		frame(Vector3(0.65, 2.1, -1.9), Vector3(0.65, 1.35, 2.6), time, 66)
+	last_shot = shot_party.bind(0.25)
 
 # ---------------------------------------------------------------- moves
 ## Each returns how long it takes, so a caller can await a timer of that length.
@@ -620,28 +685,98 @@ func hit_stop(seconds := 0.06) -> void:
 	await get_tree().create_timer(seconds, true, false, true).timeout
 	Engine.time_scale = base_speed
 
-## A fox (or enemy) runs at `target` and strikes, then steps back home.
+## Turns an actor to face a point, the short way round. `keep` also makes it the way it rests.
+func face(key: String, point: Vector3, time := 0.18, keep := false) -> void:
+	if not actors.has(key) or actors[key].ko:
+		return
+	var a: Dictionary = actors[key]
+	var d: Vector3 = point - a.home
+	if Vector2(d.x, d.z).length() < 0.05:
+		return
+	face_yaw(key, atan2(d.x, d.z), time, keep)
+
+func face_yaw(key: String, yaw: float, time := 0.18, keep := false) -> void:
+	var a: Dictionary = actors[key]
+	if keep:
+		a.rest = yaw
+	a.yaw = yaw
+	if a.turning != null and a.turning.is_valid():
+		a.turning.kill()
+	var to: float = a.root.rotation.y + wrapf(yaw - a.root.rotation.y, -PI, PI)
+	if time <= 0.0:
+		a.root.rotation.y = to
+		return
+	a.turning = create_tween()
+	a.turning.tween_property(a.root, "rotation:y", to, time).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+
+## Enemies in the ring have nowhere safe to look. All of them turn to `point`; with no point each one
+## goes back to watching the fox nearest to it that nobody else is watching.
+func hem_in(point = null, but := "") -> void:
+	var foxes := []
+	for k in actors:
+		if actors[k].kind == "fox" and actors[k].root.visible and not actors[k].ko and actors[k].home.distance_to(FIGHT) < 3.6:
+			foxes.append(actors[k].home)
+	for k in actors:
+		if actors[k].kind != "enemy" or k == but or actors[k].ko or actors[k].down:
+			continue
+		if point != null:
+			face(k, point, 0.3 + Kit.noise(k.hash() % 97) * 0.15, true)
+		elif foxes.size() > 0:
+			foxes.sort_custom(func(x, y): return x.distance_squared_to(actors[k].home) < y.distance_squared_to(actors[k].home))
+			face(k, foxes[0], 0.4, true)
+			if foxes.size() > 1:
+				foxes.remove_at(0)
+
+## A fox (or enemy) runs at `target` and strikes, then goes back to its own spot. It lands on its own side
+## of the target, just clear of it, and jumps anyone standing in the way.
 func lunge(key: String, target_key: String, kind := "melee") -> float:
 	var a: Dictionary = actors[key]
 	var from: Vector3 = a.home
-	var to: Vector3 = actors[target_key].root.position if actors.has(target_key) else from + Vector3(0, 0, -2)
-	var dir := (to - from)
+	var fwd := Vector3(sin(a.yaw), 0, cos(a.yaw))
+	var to: Vector3 = actors[target_key].home if actors.has(target_key) else from + fwd * 2.0
+	var dir := to - from
 	dir.y = 0
-	var go := from + dir * (0.62 if kind == "melee" else 0.12)
+	var gap: float = dir.length()
+	dir = dir.normalized()
+	var far := gap * 0.12
+	if kind == "melee":
+		far = maxf(gap * 0.3, gap - a.girth - 0.25 - (actors[target_key].girth if actors.has(target_key) else 0.4))
+	var go := from + dir * far
+	var over := _over(key, target_key, from, go)
+	face(key, to, 0.1)
 	pose(key, "reach" if kind == "melee" else "point", "angry")
 	var t := create_tween()
-	t.tween_property(a.root, "position", from - dir.normalized() * 0.25 + Vector3(0, 0.05, 0), 0.12).set_trans(Tween.TRANS_SINE)
-	t.tween_property(a.root, "position", go + Vector3(0, 0.25 if kind == "melee" else 0.0, 0), 0.16).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_IN)
+	t.tween_property(a.root, "position", from - dir * 0.25 + Vector3(0, 0.05, 0), 0.12).set_trans(Tween.TRANS_SINE)
+	t.tween_method(_leap.bind(a.root, from - dir * 0.25, go, over), 0.0, 1.0, 0.16).set_trans(Tween.TRANS_EXPO if over == 0.0 else Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
 	t.tween_property(a.root, "position", go, 0.06)
 	t.tween_callback(func(): pose(key, "stamp_down" if kind == "melee" else "present"))
 	t.tween_interval(0.22)
-	t.tween_property(a.root, "position", from, 0.32).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	t.tween_callback(func(): pose(key, ""))
+	t.tween_method(_leap.bind(a.root, go, from, over), 0.0, 1.0, 0.32).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	t.tween_callback(func():
+		pose(key, "")
+		if a.has("rest") and not a.ko:
+			face_yaw(key, a.rest, 0.25))
 	if a.kind == "enemy":
 		var lean := create_tween()
 		lean.tween_property(a.body, "rotation:x", 0.35, 0.28).set_trans(Tween.TRANS_BACK)
 		lean.tween_property(a.body, "rotation:x", 0.0, 0.4)
 	return 0.34   # the moment of impact
+
+func _leap(k: float, node: Node3D, from: Vector3, to: Vector3, high: float) -> void:
+	if is_instance_valid(node):
+		node.position = from.lerp(to, k) + Vector3(0, 4.0 * maxf(high, 0.06) * k * (1.0 - k), 0)
+
+## How high a leap from one point to another has to go to clear whoever is between them.
+func _over(key: String, target_key: String, from: Vector3, to: Vector3) -> float:
+	var high := 0.0
+	for k in actors:
+		var b: Dictionary = actors[k]
+		if k == key or k == target_key or b.kind != "enemy" or b.ko or not b.root.visible:
+			continue
+		var near := Geometry3D.get_closest_point_to_segment(b.home, from, to)
+		if near.distance_to(b.home) < b.girth + 0.3:
+			high = maxf(high, b.height * 1.1)
+	return high
 
 ## A spell-like move: wind-up pose and a hop, a ring of the move's colour.
 func cast(key: String, color: Color) -> float:
@@ -656,9 +791,13 @@ func cast(key: String, color: Color) -> float:
 	return 0.38
 
 ## Taking a hit: a flinch backwards, a twist, sparks; `big` for weak hits and crits.
-func flinch(key: String, color: Color, big := false) -> void:
+## The flinch is away from `by`, whoever landed it.
+func flinch(key: String, color: Color, big := false, by := "") -> void:
 	var a: Dictionary = actors[key]
-	var back := Vector3(sin(a.yaw), 0, cos(a.yaw)) * -0.35 * (1.6 if big else 1.0)
+	var away := Vector3(sin(a.yaw), 0, cos(a.yaw)) * -1.0
+	if actors.has(by) and by != key and actors[by].home.distance_to(a.home) > 0.1:
+		away = (a.home - actors[by].home).normalized()
+	var back := away * 0.35 * (1.6 if big else 1.0)
 	pose(key, "recoil", "worried")
 	var t := create_tween()
 	t.tween_property(a.root, "position", a.home + back, 0.08).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
@@ -762,15 +901,56 @@ func stroll(key: String, to: Vector3, yaw: float, time := 0.9) -> void:
 		var p := from.lerp(to, k)
 		p.y = absf(sin(k * PI * maxf(2.0, from.distance_to(to) * 2.5))) * 0.07
 		a.root.position = p, 0.0, 1.0, time).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	t.tween_property(a.root, "rotation:y", yaw, minf(0.35, time)).set_trans(Tween.TRANS_SINE)
+	face_yaw(key, yaw, minf(0.35, time), true)
 
+## The Harness and a fox trade places round the outside of the ring, never through the middle of it.
 func swap_places(a_key: String, b_key: String) -> void:
 	var a: Dictionary = actors[a_key]
 	var b: Dictionary = actors[b_key]
 	var ah: Vector3 = a.home
-	var ay: float = a.yaw
-	stroll(a_key, b.home, b.yaw, 0.5)
-	stroll(b_key, ah, ay, 0.5)
+	var ay: float = a.get("rest", a.yaw)
+	go_round(a_key, b.home, b.get("rest", b.yaw), 0.6)
+	go_round(b_key, ah, ay, 0.6)
+
+func go_round(key: String, to: Vector3, yaw: float, time := 0.6) -> void:
+	var a: Dictionary = actors[key]
+	var p: Vector3 = a.root.position - FIGHT
+	var q := to - FIGHT
+	var a0 := atan2(p.x, p.z)
+	var turn := wrapf(atan2(q.x, q.z) - a0, -PI, PI)
+	var r0 := Vector2(p.x, p.z).length()
+	var r1 := Vector2(q.x, q.z).length()
+	a.home = to
+	var t := create_tween()
+	t.tween_method(func(k: float):
+		var ang := a0 + turn * k
+		var r := lerpf(r0, r1, k)
+		a.root.position = FIGHT + Vector3(sin(ang) * r, absf(sin(k * PI * 5.0)) * 0.08, cos(ang) * r), 0.0, 1.0, time).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	face_yaw(key, yaw, time, true)
+
+## The crew closes in: each fox starts a few steps outside its corner and walks in to it.
+func close_in(keys: Array, time := 0.9) -> void:
+	for key in keys:
+		var a: Dictionary = actors[key]
+		var at: Vector3 = a.home
+		var out := (at - FIGHT).normalized() * 1.1
+		a.root.position = at + out
+		stroll(key, at, a.yaw, time)
+
+## After a win: a cut to the crew landing in a line for the picture. (Walking there took them through the camera.)
+func line_up(keys: Array) -> void:
+	for k in keys.size():
+		var a: Dictionary = actors[keys[k]]
+		var out: bool = a.ko
+		var fell: float = a.root.rotation.x
+		place(keys[k], PARTY_SPOTS[k % 4], PI)
+		a.ko = out
+		if out:
+			a.root.rotation.x = fell
+		else:
+			_stars(a, false)
+			hop(keys[k])
+	shot_party(0.0)
 
 # ---------------------------------------------------------------- effects
 
@@ -822,7 +1002,7 @@ func all_out_cloud(crew: Array, center: Vector3) -> float:
 	for key in crew:
 		var a: Dictionary = actors[key]
 		var t := create_tween()
-		t.tween_property(a.root, "position", center + Vector3(Kit.noise(a.root.get_index(), 2) - 0.5, 0.0, 0.6), 0.25).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_IN)
+		t.tween_property(a.root, "position", center + (a.home - center).normalized() * 0.6, 0.25).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_IN)
 		t.tween_callback(func(): a.root.visible = false)
 	var cloud := Node3D.new()
 	cloud.position = center

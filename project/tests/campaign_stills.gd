@@ -83,10 +83,16 @@ func _fight(f: Array) -> void:
 	view.chosen.emit({"kind": "attack", "target": view.core.alive(1)[0]})
 	await _hold(0.62)
 	await _snap(f[0] + "_4_hit")
-	arena.shot_enemy(view.keys[view.core.alive(1)[-1]], 0.0)
-	await _hold(0.25)
-	await _snap(f[0] + "_5_enemy")
 	view.menu.hide()
+	for w in 4:
+		arena.call("shot_foe" if arena.has_method("shot_foe") else "shot_enemy", view.keys[view.core.alive(1)[-1]], 0.0)
+		await _hold(0.05)
+	await _snap(f[0] + "_5_enemy")
+	for k in arena.actors:
+		if arena.actors[k].kind == "enemy":
+			arena.actors[k].root.visible = false
+	if arena.has_method("line_up"):
+		arena.call("line_up", view.core.front.map(func(i): return view.keys[i]))
 	for w in 6:
 		arena.shot_party(0.0)
 		await _hold(0.04)
