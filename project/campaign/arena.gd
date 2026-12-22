@@ -777,8 +777,12 @@ func stroll(key: String, to: Vector3, yaw: float, time := 0.9) -> void:
 	var from: Vector3 = a.root.position
 	a.home = to
 	a.yaw = yaw
+	if reduced:                          # reduced motion: he is simply there
+		a.root.position = to
+		face_yaw(key, yaw, 0.0, true)
+		return
 	var way := to - from
-	var steps: bool = a.mover is RigMover and a.mover.walk_clip != "" and not reduced \
+	var steps: bool = a.mover is RigMover and a.mover.walk_clip != "" \
 		and way.normalized().dot(Vector3(sin(yaw), 0, cos(yaw))) > 0.5
 	var t := create_tween().set_parallel(true)
 	t.tween_method(func(k: float):

@@ -275,7 +275,7 @@ func step(delta: float) -> void:
 			if absf(err) < stop_to_turn:
 				want_speed = walk
 			want_turn = clampf(err * 3.0, -steer_rate, steer_rate)
-		elif yaw_rate != 0.0 or absf(err) >= deg_to_rad(3.0):
+		elif yaw_rate != 0.0 or absf(err) >= deg_to_rad(1.0 if dist <= arrive_radius else 3.0):      # on the spot, down to what counts as facing it
 			if absf(err) >= deg_to_rad(0.5):
 				want_turn = signf(err) * minf(TURN_RATE, sqrt(2.0 * turn_accel * 0.8 * absf(err)))
 		else:
