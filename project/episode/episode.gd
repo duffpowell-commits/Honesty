@@ -287,6 +287,8 @@ func say(text: String) -> void:
 ## Strings are lines, numbers are pauses, anything else is something to do.
 func scene(steps: Array) -> void:
 	for s in steps:
+		if dead:
+			await never          # the scene was replaced while the last step was finishing
 		if s is String:
 			await say(s)
 		elif s is Callable:

@@ -182,13 +182,15 @@ func _newcomer_done() -> void:
 	check(jargon.is_empty(), "studio words in the tutorial: %s" % str(jargon.keys()))
 	check(signs.has("? before") and signs.has("RAW after") and signs.has("COOKED after") and signs.size() == 3,
 		"the patties' signs: %s" % str(signs.keys()))
+	if mode != "win":
+		return
 	for key in Episode.WHY:
 		for l in Episode.WHY[key]:
 			check(heard.has(l), "never heard why (%s): %s" % [key, l])
 	check(swapped, "the printer never swapped the patties")
 
 func finish(extra := "") -> void:
-	if mode == "win":
+	if mode in ["win", "menu"]:
 		_newcomer_done()
 	var lines: int = ep.hud.history.size() if is_instance_valid(ep) else 0
 	print("taps %d, smallest target %.0f px, simulated %.0f s%s" % [taps, small, sim, extra])
@@ -585,7 +587,10 @@ func _menu_run() -> bool:
 				tap(find(list, "fox2"))
 			elif hud.mode == "actions":
 				tap(find(list, "act:scan:-1"))
+			elif hud.waiting and ep.rules.scanned:      # Skip, while a fox is saying why the next step matters
+				tap(find(list, "skip"))
 			elif hud.mode == "foxes" and ep.rules.scanned:
+				check("why_skip" in ep.stats.seen and ep.why_key() == "" and not ep.skipping and not hud.beat, "Skip did not turn the reasons off for the incident")
 				tap(find(list, "menu"))
 				_go(7)
 		8:
@@ -681,7 +686,7 @@ func _wrap_up() -> void:
 	for need in ["WE COME IN PEACE", "Oh. That's us.", "the logo we threw out", "He's offline. Budget ran out.", "Give me three turns.",
 			"I sign last", "Might've upgraded him a little.", "help with the cleaning?", "Let's finish it together.", "Don't touch it.", "Working as intended.",
 			"That was quick.", "make me want a second look", "We had meetings.", "This is the copy we needed.",
-			"It says all four passed, though.", "I can't tell either. Give me a second to scan them."]:
+			"It says all four passed, though.", "ONE IS RAW. GUESS.", "Then we don't guess. We find out.", "I didn't even have to ask."]:
 		check(need in said or mode != "win", "never said: " + need)
 	var cards := ["SLOP WARS", "INCIDENT 1", "ALL CHECKS PASSED", "INCIDENT 2", "INCIDENT 3", "INCIDENT 4", "FINAL INCIDENT", "SHIPPED", "EPISODE COMPLETE"]
 	for need in cards:
