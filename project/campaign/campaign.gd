@@ -346,6 +346,11 @@ func _main() -> void:
 				get_tree().reload_current_scene()
 				return
 
+## The title is up and nothing is being played: the only place the updater may speak.
+var titled := false
+func on_title() -> bool:
+	return titled
+
 func _title(loaded: Dictionary) -> void:
 	UI.clear(screen)
 	arena.hide_foxes()
@@ -358,7 +363,9 @@ func _title(loaded: Dictionary) -> void:
 	if not loaded.is_empty():
 		ids.append("continue")
 	show_screen(func(): _draw_title(not loaded.is_empty()))
+	titled = not autoplay
 	var id := await wait_for(ids)
+	titled = false
 	match id:
 		"continue":
 			state = State.new(loaded)

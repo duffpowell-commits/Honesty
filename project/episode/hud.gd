@@ -789,8 +789,19 @@ func _phone(s: Vector2) -> void:
 						redraw(), "restart")
 			_button(Rect2(inner.position + Vector2(inner.size.x / 2.0 + 3 * k, 3 * (bh + 5 * k)), Vector2(inner.size.x / 2.0 - 3 * k, bh)),
 				"Title screen", "", 1, true, _choose.bind("title"), "title")
-			# Which build this is, so a review can name the exact commit it played.
-			_text("Build " + build_id(), Rect2(inner.position + Vector2(0, 4 * (bh + 5 * k) + 6 * k), Vector2(inner.size.x, bh)), 11, DIM,
+			# Which build this is, so a review can name the exact commit it played. A phone build from the download
+			# page can also look for a newer one here.
+			var row := Rect2(inner.position + Vector2(0, 4 * (bh + 5 * k)), Vector2(inner.size.x, bh))
+			var up := get_node_or_null("/root/Updater")
+			if up != null and up.on:
+				row.size.x = inner.size.x / 2.0 - 3 * k
+				_button(Rect2(row.position + Vector2(inner.size.x / 2.0 + 3 * k, 0), row.size), "Check for updates", "", 4, true, func():
+					up.look(true)
+					redraw()
+					await up.checked
+					if is_inside_tree() and phone:
+						redraw(), "update")
+			_text("Build " + build_id() + ("" if up == null or up.said == "" else "\n" + up.said), Rect2(row.position + Vector2(0, 6 * k), row.size), 11, DIM,
 				Kit.MONO_FONT).set_meta("build", build_id())
 
 ## The build stamp: `res://build_stamp.txt`, written from the commit by tools/stamp_build.sh just
