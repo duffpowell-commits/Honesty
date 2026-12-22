@@ -22,15 +22,15 @@ var still := false             # reduced motion: no idle, the rest pose instead;
 static func has(id: String) -> bool:
 	return Table.FOES.has(id)
 
-## `room` is half of how wide it may stand: a wide one comes in smaller when three share the ring.
-func setup(id: String, phase := 0.0, room := INF) -> void:
+## `room` is the most it may take up, half its width and its height: a big one comes in smaller when three share the ring.
+func setup(id: String, phase := 0.0, room := Vector2.INF) -> void:
 	var f: Dictionary = Table.FOES[id]
 	var scene: Node3D = load("res://foes/%s.glb" % id).instantiate()
 	add_child(scene)
 	var parts := scene.find_children("*", "MeshInstance3D", true, false)
 	var box: AABB = parts.map(func(p): return p.get_aabb()).reduce(func(a, b): return a.merge(b))
 	var half := maxf(box.size.x, box.size.z) / 2.0
-	k = minf(f.get("tall", f.h * SIZE) / f.h, room / half)
+	k = minf(f.get("tall", f.h * SIZE) / f.h, minf(room.x / half, room.y / f.h))
 	height = f.h * k
 	face = f.face * k
 	girth = half * k
