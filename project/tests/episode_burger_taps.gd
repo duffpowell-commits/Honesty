@@ -142,6 +142,7 @@ func _run() -> void:
 			if first == "plain":
 				tap(burger(0))
 				check(ep.chapter == "patty", who + ": the raw one was served")
+				check(ep.hud.words.begins_with("Not that one."), "%s: nobody stopped the raw one; the words up are “%s”" % [who, ep.hud.words])
 				check(await wait_for(["choice:lines"]) != "", who + ": no second try after the raw one")
 			tap(burger(1))
 			await process_frame
