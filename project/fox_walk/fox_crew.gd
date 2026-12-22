@@ -11,7 +11,7 @@ extends Node3D
 ## ["emote", clip], ["wait", seconds], ["place", mark] (no walk), ["hurry", true/false] (run the
 ## long legs from here on). A new cue for a fox replaces
 ## what it had left. A mark can be held by one fox at a time: a fox sent to a held mark sends the
-## holder home and waits until it has stepped clear. With `reduced` on, every cue lands at once.
+## holder home and waits until it has stepped clear. With `reduced` on, every cue lands at once and a standing fox keeps still.
 
 signal settled   # every fox has finished its cue and stands still
 
@@ -166,7 +166,8 @@ func _step_once(delta: float) -> void:
 			_next(n)   # waiting for a held mark to clear, or for the paws to settle before an emote
 		elif not movers[n].busy():
 			left_from.erase(n)
-		movers[n].step(delta)
+		# Reduced motion: a fox who is standing holds that pose; the idle's breathing doesn't run.
+		movers[n].step(0.0 if reduced and not movers[n].busy() else delta)
 
 func _next(fox_name: String) -> void:
 	var m: Node3D = movers[fox_name]
