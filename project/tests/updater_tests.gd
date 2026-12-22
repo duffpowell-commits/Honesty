@@ -157,6 +157,20 @@ func _run() -> void:
 	check(await until(func(): return up.state == "ready"), "it couldn't be downloaded again after a refused file")
 	check(up.get("handed") == 3, "the fresh file wasn't handed over")
 
+	# Play starts in the very frame the download ends, or Install is pressed: nothing goes to Android, the offer goes.
+	if shots == "":
+		var before: int = up.handed
+		stage.title = false
+		up.go.pressed.emit()
+		check(up.handed == before and up.sheet == null, "Install opened Android's installer over play")
+		stage.title = true
+		check(await until(func(): return up.sheet != null), "the offer didn't come back after play")
+		up.go.pressed.emit()
+		stage.title = false
+		up._on_apk(HTTPRequest.RESULT_SUCCESS, 200, PackedStringArray(), PackedByteArray())
+		check(up.handed == before and up.sheet == null, "a download that ended as play began went to Android")
+		stage.title = true
+
 	# A big file isn't held to a piece a frame: 24 MB is 384 pieces of the default size.
 	var big := PackedByteArray()
 	big.resize(24 << 20)

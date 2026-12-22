@@ -205,6 +205,9 @@ func _go() -> void:
 func _on_apk(result: int, code: int, _h: PackedStringArray, _b: PackedByteArray) -> void:
 	if sheet == null:
 		return
+	if not _on_title():
+		_shut()
+		return
 	go.disabled = false
 	if result != HTTPRequest.RESULT_SUCCESS or code != 200:
 		state = "failed"
@@ -213,8 +216,12 @@ func _on_apk(result: int, code: int, _h: PackedStringArray, _b: PackedByteArray)
 		state = "ready"
 		_install()
 
-## Hands the file to Android, but only if it is still, byte for byte, the one the page named.
+## Hands the file to Android, but only while the title is still up (the scene can change in the very frame a download
+## ends or a button is pressed) and only if it is still, byte for byte, the one the page named.
 func _install() -> bool:
+	if not _on_title():
+		_shut()
+		return false
 	if not FileAccess.file_exists(APK) or FileAccess.get_sha256(APK) != offer.sha256:
 		if FileAccess.file_exists(APK):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(APK))
