@@ -111,7 +111,7 @@ static func bar(parent: Node, rect: Rect2, frac: float, color: Color, back := Co
 static func set_bar(bg: ColorRect, frac: float, time := 0.35) -> void:
 	var fg: ColorRect = bg.get_node("fill")
 	var to := Vector2(bg.size.x * clampf(frac, 0.0, 1.0), bg.size.y)
-	if time <= 0.0:
+	if time <= 0.0 or still:
 		fg.size = to
 		return
 	bg.create_tween().tween_property(fg, "size", to, time).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)

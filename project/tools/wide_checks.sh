@@ -15,7 +15,8 @@
 #   - tests/campaign_foes.gd: every enemy has its model, clips, budgets and feet on the floor
 #   - tests/four_fox_tests.gd and tests/fox_arms_tests.gd: the crew walks to its marks, stands with the arms down and
 #     the fingers curled, and gestures are short
-#   - tests/campaign_settings.gd: Reduce motion and Sound, from the opening's menu and the map's, reach the campaign
+#   - tests/campaign_settings.gd at 390x844 and 844x390: Reduce motion and Sound by real taps, the opening's save survives
+#     them, and with motion reduced nothing but an attack moves
 #   - tests/campaign_shots.gd  at 390x844 and 844x390 (screenshots, not a test) when WIDE_SHOTS is set
 # A run passes only if it prints its PASS line and the log has no script error.
 # Last line: WIDE CHECKS PASS or WIDE CHECKS FAIL.
@@ -64,6 +65,10 @@ for size in 390x844 844x390; do
 	win "$size" "$out/first-fight-$size.log" campaign_first_fight.gd
 	judge "first fight $size" "$out/first-fight-$size.log" "^CAMPAIGN FIRST FIGHT PASS"
 done
+for size in 390x844 844x390; do
+	win "$size" "$out/settings-$size.log" campaign_settings.gd
+	judge "settings and reduced motion $size" "$out/settings-$size.log" "^CAMPAIGN SETTINGS PASS"
+done
 win 390x844 "$out/turn-pick.log" campaign_turn_pick.gd
 judge "turning the phone while picking a target" "$out/turn-pick.log" "^CAMPAIGN TURN PICK PASS"
 timeout 400 godot --headless --fixed-fps 60 --path . --script res://tests/campaign_ring.gd > "$out/ring-moves.log" 2>&1
@@ -73,7 +78,7 @@ for t in campaign_places campaign_fight_route campaign_foes campaign_first_fight
 	judge "$t" "$out/$t.log" "^CAMPAIGN .* PASS"
 	grep -E "^route|^PASS  " "$out/$t.log" | sed 's/^/      /'
 done
-for t in four_fox_tests:'FOUR FOX' fox_arms_tests:'FOX ARMS' campaign_settings:'CAMPAIGN SETTINGS'; do      # the crew stands, walks and gestures like people do; the player's settings hold
+for t in four_fox_tests:'FOUR FOX' fox_arms_tests:'FOX ARMS'; do      # the crew stands, walks and gestures like people do
 	timeout 400 godot --headless --path . --script "res://tests/${t%%:*}.gd" > "$out/${t%%:*}.log" 2>&1
 	judge "${t%%:*}" "$out/${t%%:*}.log" "^${t##*:} PASS"
 done

@@ -789,13 +789,16 @@ func _banner(text: String, color: Color) -> void:
 	UI.slide_in(p, Vector2(-W(), 0), 0.22)
 	var t := p.create_tween()
 	t.tween_interval(0.9)
-	t.tween_property(p, "position:x", W() + 40, 0.2).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_IN)
+	if UI.still:
+		t.tween_property(p, "modulate:a", 0.0, 0.2)
+	else:
+		t.tween_property(p, "position:x", W() + 40, 0.2).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_IN)
 	t.tween_callback(p.queue_free)
 
 func _float_text(text: String, color: Color) -> void:
 	var l := UI.label(over, text, Vector2(20, H() * 0.3), 26, color, UI.SLANT, W() - 40, HORIZONTAL_ALIGNMENT_CENTER)
 	var t := l.create_tween()
-	t.tween_property(l, "position:y", H() * 0.27, 0.8)
+	t.tween_property(l, "position:y", H() * (0.3 if UI.still else 0.27), 0.8)
 	t.parallel().tween_property(l, "modulate:a", 0.0, 0.8).set_delay(0.3)
 	t.tween_callback(l.queue_free)
 
