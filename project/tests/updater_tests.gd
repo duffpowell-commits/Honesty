@@ -41,11 +41,17 @@ func _process(_delta: float) -> bool:
 			asked.append(path)
 			var body: PackedByteArray = files.get(path, PackedByteArray())
 			var head := "HTTP/1.1 %s\r\nContent-Length: %d\r\nConnection: close\r\n\r\n" % ["200 OK" if files.has(path) else "404 Not Found", body.size()]
-			p[0].put_data(head.to_utf8_buffer() + body)
 			peers.erase(p)
-			held.append(p[0])
+			sending.append([p[0], head.to_utf8_buffer() + body, 0])
+	for s in sending:
+		s[0].poll()
+		while s[2] < s[1].size():             # as fast as the other end takes it
+			var sent: Array = s[0].put_partial_data(s[1].slice(s[2], s[2] + (1 << 20)))
+			if sent[0] != OK or sent[1] == 0:
+				break
+			s[2] += sent[1]
 	return false
-var held: Array = []
+var sending: Array = []
 
 func post(code: int, sum: String) -> void:
 	files["version.json"] = JSON.stringify({"code": code, "apk": "slop-wars-%d.apk" % code, "sha256": sum}).to_utf8_buffer()
@@ -150,6 +156,26 @@ func _run() -> void:
 	up.go.pressed.emit()
 	check(await until(func(): return up.state == "ready"), "it couldn't be downloaded again after a refused file")
 	check(up.get("handed") == 3, "the fresh file wasn't handed over")
+
+	# A big file isn't held to a piece a frame: 24 MB is 384 pieces of the default size.
+	var big := PackedByteArray()
+	big.resize(24 << 20)
+	var c := HashingContext.new()
+	c.start(HashingContext.HASH_SHA256)
+	c.update(big)
+	files["slop-wars-50.apk"] = big
+	post(50, c.finish().hex_encode())
+	fresh(44)
+	await until(func(): return up.sheet != null)
+	Engine.max_fps = 30
+	var from := Engine.get_process_frames()
+	up.go.pressed.emit()
+	check(await until(func(): return up.state == "ready", 30.0), "a 24 MB file never arrived")
+	var took := Engine.get_process_frames() - from
+	Engine.max_fps = 0
+	check(took < 150, "a 24 MB file took %d frames" % took)
+	files["slop-wars-50.apk"] = apk
+	post(50, sum)
 
 	# Later holds until the player asks.
 	fresh(44)

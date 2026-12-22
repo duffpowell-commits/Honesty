@@ -97,6 +97,10 @@ func _fetch(what: String, done: Callable, wait: float, file := "") -> void:
 	http.max_redirects = 8
 	http.timeout = wait
 	http.download_file = file
+	# Off the main thread, a megabyte at a time: by default it takes one 64 KB piece a drawn frame, which at 30 frames
+	# a second is a minute and a half for this game however good the signal is.
+	http.use_threads = true
+	http.download_chunk_size = 1 << 20
 	add_child(http)
 	http.request_completed.connect(done, CONNECT_ONE_SHOT)
 	if http.request(page + what) != OK:
