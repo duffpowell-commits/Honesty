@@ -603,6 +603,7 @@ func lunch(known: bool, lines: bool, inside := false) -> void:
 		bit.tag.text = "" if known else "WHICH ONE?"
 
 func show_table(on: bool) -> void:
+	_stop_shuffle()
 	table.visible = on
 	for bit in patties:
 		bit.node.show()
@@ -617,7 +618,9 @@ func eat_raw() -> void:
 ## The printer's last word on lunch: the signs flip over, face down, and the two patties change places. Only the
 ## marks on the patties still say which is which (a sign left readable would now name the wrong one).
 const FACE_DOWN := -PI * 1.5 + 0.07
+var shuffles: Array[Tween] = []
 func shuffle_table(time := 0.6) -> void:
+	_stop_shuffle()
 	for p in 2:
 		var bit: Dictionary = patties[p]
 		var there: Vector3 = patties[1 - p].at
@@ -628,12 +631,19 @@ func shuffle_table(time := 0.6) -> void:
 			bit.card.rotation = Vector3(FACE_DOWN, 0, 0)
 			continue
 		var tw := create_tween().set_trans(Tween.TRANS_SINE)
+		shuffles.append(tw)
 		tw.tween_property(bit.card, "rotation", Vector3(FACE_DOWN, 0, 0), time * 0.5).set_ease(Tween.EASE_IN)
 		tw.parallel().tween_property(bit.card, "position", flat, time * 0.5)
 		# Round each other, one in front and one behind, so they never pass through.
 		var mid: Vector3 = (bit.at + there) / 2.0 + Vector3(0, 0, 0.21 if p == 0 else -0.13)
 		tw.tween_property(bit.node, "position", mid, time * 0.5).set_ease(Tween.EASE_IN)
 		tw.tween_property(bit.node, "position", there, time * 0.5).set_ease(Tween.EASE_OUT)
+
+## A swap still running would carry on moving the patties after they've been put in their places (Skip).
+func _stop_shuffle() -> void:
+	for tw in shuffles:
+		tw.kill()
+	shuffles.clear()
 
 # ---------------------------------------------------------------- False Green: the build board
 

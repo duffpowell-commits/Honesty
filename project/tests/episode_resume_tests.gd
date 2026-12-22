@@ -2,7 +2,8 @@ extends SceneTree
 ## Leaving the game and pressing Continue, at every moment of Duff's burger and the scene after it (Codex, Dec 22:
 ## leaving just after the win kept the win and lost the marks the next scene is about). Plays it for real, copies the
 ## save at each new line, button and card, then comes back from each copy: the same step is asked for, the table looks
-## right, and it plays on to Incident 1. Then every incident, left on its winning turn.
+## right, and it plays on to Incident 1. The copies include the instant a tap is taken, and the step to expect is
+## counted here, tap by tap, not read back from the game. Then every incident, left on its winning turn.
 ##   godot --headless --path . --script res://tests/episode_resume_tests.gd
 ## Last line: EPISODE RESUME PASS or EPISODE RESUME FAIL.
 const Episode = preload("res://episode/episode.gd")
@@ -11,6 +12,7 @@ const STEPS := ["look", "mark", "lines"]      # the three taps
 const SAVE := "user://episode_resume_tests.cfg"
 var fails := 0
 var ep: Node
+var made := 0      # how many of the three taps this test has made
 
 func check(ok: bool, what: String) -> void:
 	if not ok:
@@ -65,6 +67,8 @@ func tap() -> void:
 	elif h.waiting:
 		h.advanced.emit()
 	elif asked() != "":
+		if asked() == STEPS[mini(made, 2)]:
+			made += 1
 		h.chose.emit(asked())      # the first button is the right one
 
 ## Everything the set shows apart from the foxes: what is out, and what it says.
@@ -115,10 +119,14 @@ func _run() -> void:
 		var now := moment()
 		if now != last:
 			last = now
-			moments.append([now, FileAccess.get_file_as_bytes(SAVE), int(ep.stats.lunch) if ep.chapter == "patty" else 3])
+			moments.append([now, FileAccess.get_file_as_bytes(SAVE), made])
 			if ep.chapter == "greenlight" and live == "" and ep.hud.waiting:
 				live = marks()
+		var before := made
 		tap()
+		if made > before:      # left with the thumb still down: no frame has run since the tap
+			moments.append(["the tap on " + STEPS[before], FileAccess.get_file_as_bytes(SAVE), made])
+	check(made == 3, "straight through took %d of the three taps" % made)
 	check("COOKED seen inside lines at -0.2" in live and "RAW seen inside at 0.2" in live, "played straight through, the table was: " + live)
 	check(moments.size() > 20, "only %d moments between the first tap and Incident 1" % moments.size())
 	var kinds := {}
@@ -126,7 +134,8 @@ func _run() -> void:
 	for m in moments:
 		kinds[m[1].get_string_from_utf8()] = true
 		await open(m[1])
-		if ep.chapter == "patty":
+		check((ep.chapter == "patty") == (m[2] < 3), "left at “%s”, %d taps made: came back to %s" % [m[0], m[2], ep.chapter])
+		if ep.chapter == "patty" and m[2] < 3:
 			var end: float = ep.clock + 60.0
 			while asked() == "" and ep.clock < end:
 				if ep.hud.waiting:

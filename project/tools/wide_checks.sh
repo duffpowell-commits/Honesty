@@ -14,6 +14,8 @@
 #   - tests/campaign_places.gd and tests/campaign_fight_route.gd: every fight is in the studio, and the crew
 #     goes back to the right place after losing, retrying, winning and changing arcs
 #   - tests/episode_settings.gd: the opening's switches never cost a saved run, and Reduce motion holds the room still
+#   - tests/episode_burger_taps.gd at 390x844 and 844x390: the opening's three taps, left the instant each is taken,
+#     are never asked for twice; Skip anywhere in the printer's swap leaves each ring on its own burger
 #   - tests/campaign_foes.gd: every enemy has its model, clips, budgets and feet on the floor
 #   - tests/four_fox_tests.gd and tests/fox_arms_tests.gd: the crew walks to its marks, stands with the arms down and
 #     the fingers curled, and gestures are short
@@ -77,6 +79,11 @@ timeout 400 godot --headless --fixed-fps 60 --path . --script res://tests/campai
 judge "ring, every attack" "$out/ring-moves.log" "^CAMPAIGN RING PASS"
 timeout 300 godot --headless --fixed-fps 30 --path . --script res://tests/episode_settings.gd > "$out/episode-settings.log" 2>&1
 judge "the opening's settings: a save is never lost to a switch, Reduce motion holds still" "$out/episode-settings.log" "^EPISODE SETTINGS PASS"
+for size in 390x844 844x390; do
+	timeout 900 xvfb-run -a godot --path . --fixed-fps 60 --rendering-driver opengl3 --resolution "$size" \
+		--script res://tests/episode_burger_taps.gd > "$out/burger-$size.log" 2>&1
+	judge "Duff's burger by touch $size" "$out/burger-$size.log" "^EPISODE BURGER TAPS PASS"
+done
 for t in campaign_places campaign_fight_route campaign_foes campaign_first_fight; do      # where fights, stories and maps happen; no window needed
 	timeout 400 godot --headless --path . --script "res://tests/$t.gd" > "$out/$t.log" 2>&1
 	judge "$t" "$out/$t.log" "^CAMPAIGN .* PASS"

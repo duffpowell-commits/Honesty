@@ -27,6 +27,11 @@ judge "leaving and continuing at every moment" "$out/resume_tests.log" "EPISODE 
 timeout 300 xvfb-run -a godot --path . --rendering-driver opengl3 --resolution 844x390 \
 	--script res://tests/episode_bad_save.gd > "$out/bad_save.log" 2>&1
 judge "bad save" "$out/bad_save.log" "EPISODE BAD SAVE PASS"
+for size in 844x390 390x844; do      # Duff's burger by touch: left the instant a tap is taken; Skip all through the swap
+	timeout 900 xvfb-run -a godot --path . --fixed-fps 60 --rendering-driver opengl3 --resolution "$size" \
+		--script res://tests/episode_burger_taps.gd > "$out/burger-$size.log" 2>&1
+	judge "burger taps $size" "$out/burger-$size.log" "EPISODE BURGER TAPS PASS"
+done
 for size in 844x390 390x844; do      # round 1: speaker shots, no line twice, portrait Skip clear
 	timeout 600 xvfb-run -a godot --path . --rendering-driver opengl3 --resolution "$size" \
 		--script res://tests/opening_framing.gd > "$out/framing-$size.log" 2>&1

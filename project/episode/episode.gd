@@ -1101,6 +1101,7 @@ func lunch() -> void:
 	_save(false)
 	if step < 1:
 		await tap_one("Torque: They're the same from out here. I'll look inside.", [["look", "Torque", "Look inside both", T]])
+		_lunch_done(1)
 		stage.gesture(T, "scan")
 		stage.sweep()
 		sfx("scan")
@@ -1110,9 +1111,9 @@ func lunch() -> void:
 		await scene([1.2, "Torque: Left one's raw. Right one's cooked.", func(): stage.lunch(true, false), 0.5,
 			"Blitzo: They've gone gray again.", "Vig: So now we know, and nobody else will."])
 		skipping = false
-		_lunch_done(1)
 	if step < 2:
 		await tap_one("Claude: I'll put grill lines on the good one. Then anybody can tell.", [["mark", "Claude", "Grill lines on the cooked one", C]])
+		_lunch_done(2)
 		stage.play(C, ["stamp_down", 0.5])
 		await pause(0.3)
 		stage.lunch(true, true)
@@ -1121,7 +1122,6 @@ func lunch() -> void:
 		hud.cinema = true
 		await scene([0.9, "Claude: Three lines. Three lines is fine."])
 		skipping = false
-		_lunch_done(2)
 	# The printer's last word: the signs go down and the plates change places. Only the mark still tells.
 	hud.cinema = true
 	await scene([1.1,                 # it looks settled; then it isn't
@@ -1148,6 +1148,7 @@ func lunch() -> void:
 	stage.lunch(true, true, true)
 	hud.quiet = false
 
+## Saved as the tap is taken, before anybody says a word about it: leaving then must not ask for the same tap again.
 func _lunch_done(n: int) -> void:
 	stats["lunch"] = n
 	_save(false)

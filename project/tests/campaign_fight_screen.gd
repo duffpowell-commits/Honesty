@@ -39,10 +39,20 @@ func said() -> Array:
 func has(words: Array, part: String) -> bool:
 	return words.any(func(w): return part in w)
 
+## A finger on the glass there, and off again: whatever is on top gets it.
+func tap(at: Vector2) -> void:
+	for down in [true, false]:
+		var ev := InputEventMouseButton.new()
+		ev.button_index = MOUSE_BUTTON_LEFT
+		ev.pressed = down
+		ev.position = at
+		ev.global_position = at
+		root.push_input(ev, true)
+
 func press(words: String) -> void:
 	for b in view.menu.get_children():
 		if b is Button and b.text == words:
-			b.pressed.emit()
+			tap(b.get_global_rect().get_center())
 			return
 	ok(false, "no %s button" % words)
 
