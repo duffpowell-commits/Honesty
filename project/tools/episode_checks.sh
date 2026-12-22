@@ -22,6 +22,8 @@ run() {  # mode:size
 export -f run; export out
 godot --headless --path . --script res://tests/episode_rules_tests.gd > "$out/rules.log" 2>&1
 judge "rules" "$out/rules.log" "EPISODE RULES PASS"
+timeout 300 godot --headless --path . --script res://tests/episode_resume_tests.gd > "$out/resume_tests.log" 2>&1
+judge "leaving and continuing after each win" "$out/resume_tests.log" "EPISODE RESUME PASS"
 timeout 300 xvfb-run -a godot --path . --rendering-driver opengl3 --resolution 844x390 \
 	--script res://tests/episode_bad_save.gd > "$out/bad_save.log" 2>&1
 judge "bad save" "$out/bad_save.log" "EPISODE BAD SAVE PASS"

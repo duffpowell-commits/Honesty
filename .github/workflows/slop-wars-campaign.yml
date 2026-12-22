@@ -58,6 +58,11 @@ jobs:
         run: |
           timeout 600 godot --headless --path project --script res://tests/episode_rules_tests.gd 2>&1 | tee rules.log
           grep -q 'EPISODE RULES PASS' rules.log
+      - name: Leaving after a win and pressing Continue
+        run: |
+          timeout 600 godot --headless --path project --script res://tests/episode_resume_tests.gd 2>&1 | tee resume.log
+          grep -q '^EPISODE RESUME PASS' resume.log
+          ! grep -E 'SCRIPT ERROR|Parse Error' resume.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
