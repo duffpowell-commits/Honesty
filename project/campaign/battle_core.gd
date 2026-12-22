@@ -36,6 +36,8 @@ var events: Array = []
 var stats := {"weak_hits": 0, "downs": 0, "batons": 0, "all_outs": 0, "duals": 0, "scans": 0, "turns": 0, "fox_downs": 0}
 var bonds := {}                # "a|b" -> rank (for dual techs)
 var lead := ""                 # the run's lead: never passes to the Harness (they stay on the front line)
+var teach := false             # the very first fight: see _teach
+var taught := false            # the crew has had a One More in it
 var items := {}                # item -> count (shared with the run; the view writes it back)
 
 ## party: [{id, lv, hp, sp, role, mhp, msp, atk, def, agi, skills}] from the run (state.gd builds it),
@@ -62,10 +64,38 @@ func setup(party: Array, foes: Array, opts := {}) -> void:
 		for h in hooks:
 			hooks[h] = false      # nobody is running the hooks
 	_start_round()
-	if opts.get("ambush", false):
+	teach = opts.get("teach", false)
+	if teach:
+		_teach()
+	elif opts.get("ambush", false):
 		# The party gets a free first turn: every enemy waits until the next round.
 		queue = queue.filter(func(i): return units[i].side == 0)
 	_next()
+
+## The first fight of a run has one thing to show: hit a weakness, the enemy goes down, you get One More
+## (Duff, Dec 21). So the crew acts before the enemies in its first round; a fox who can do it right away
+## goes first, with that enemy's chart already read; and no enemy is finished off by the first weakness hit
+## it takes (_strike), so there is a knock-down to see.
+func _teach() -> void:
+	queue = queue.filter(func(i): return units[i].side == 0)
+	for i in queue:
+		var m := teach_move(i)
+		if not m.is_empty():
+			queue.erase(i)
+			queue.push_front(i)
+			_reveal(m.target)
+			return
+
+## A skill the fox at `i` can use on one standing enemy it is weak to, or {}.
+func teach_move(i: int) -> Dictionary:
+	for s in units[i].skills:
+		var sk: Dictionary = D.SKILL[s]
+		if sk.kind != "attack" or sk.target != "one" or sk.sp > units[i].sp:
+			continue
+		for t in alive(1):
+			if units[t].aff.get(sk.type, "") == "weak" and not units[t].down:
+				return {"skill": s, "target": t}
+	return {}
 
 func _fox_unit(p: Dictionary) -> Dictionary:
 	var f: Dictionary = D.FOX[p.id]
@@ -310,6 +340,7 @@ func act(a: Dictionary) -> Array:
 		return events.slice(start)
 	if knocked:
 		extra = true
+		taught = true
 		chain = chain if chain.size() > 0 else [cur]
 		events.append({"t": "one_more", "who": cur, "all_down": all_down()})
 	else:
@@ -500,6 +531,9 @@ func _strike(src: int, dst: int, power: float, type: String) -> bool:
 		return false
 	var n := 0 if aff == "null" else maxi(1, int(round(dmg)))
 	d.hp = maxi(0, d.hp - n)
+	if teach and d.side == 1 and aff == "weak" and not d.get("shown", false):
+		d["shown"] = true
+		d.hp = maxi(1, d.hp)
 	var downed := false
 	if (aff == "weak" or crit) and not d.guard and d.hp > 0 and not d.down:
 		d.hits += 1

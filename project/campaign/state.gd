@@ -241,10 +241,11 @@ func battle_opts(seed: int) -> Dictionary:
 	return {"difficulty": data.difficulty, "seed": seed, "hooks": data.field.get("hooks", {}), "base": data.base,
 		"known": data.known, "bonds": bond_ranks(), "items": data.items, "lead": data.lead}
 
-func new_battle(foes: Array, seed: int, ambush := false) -> Core:
+func new_battle(foes: Array, seed: int, ambush := false, teach := false) -> Core:
 	var b := Core.new()
 	var o := battle_opts(seed)
 	o["ambush"] = ambush
+	o["teach"] = teach
 	b.setup(party(), foes, o)
 	return b
 

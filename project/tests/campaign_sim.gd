@@ -53,7 +53,7 @@ func play(lead: String, diff: String, style: String, verbose: bool) -> Dictionar
 	var out := {"finished": false, "battles": 0, "losses": 0, "max_retries": 0, "levels": "", "arc": 0, "why": "", "actions": 0}
 	var start_actions := actions
 	# The first fight, in the cold open.
-	if not fight(s, [["tick", 1], ["flaky", 1]], 1, style, out, false):
+	if not fight(s, [["tick", 1], ["flaky", 1]], 1, style, out, false, true):
 		out.why = "tutorial"
 		return out
 	for arc in D.ARCS.size():
@@ -115,10 +115,10 @@ func pick_next(s: State) -> int:
 				return i
 	return opts[0]
 
-func fight(s: State, foes: Array, seed: int, style: String, out: Dictionary, ambush: bool) -> bool:
+func fight(s: State, foes: Array, seed: int, style: String, out: Dictionary, ambush: bool, teach := false) -> bool:
 	var snap := s.snapshot()
 	for attempt in 6:
-		var b := s.new_battle(foes, seed + attempt * 31, ambush)
+		var b := s.new_battle(foes, seed + attempt * 31, ambush, teach)
 		var steps := 0
 		while b.phase in ["input", "enemy"] and steps < 3000:
 			steps += 1

@@ -301,7 +301,7 @@ func _main() -> void:
 			"tutorial":
 				await story(Story.TUTORIAL_PRE)
 				state.data.field = {"hooks": {"lint": true, "guard": true, "budget": true}}
-				if not await fight([["tick", 1], ["flaky", 1]], 11, false, "battle"):
+				if not await fight([["tick", 1], ["flaky", 1]], 11, false, "battle", true):
 					return
 				await story(Story.TUTORIAL_POST)
 				state.start_arc(0)
@@ -719,7 +719,7 @@ func _draw_pick(title: String, pool: Array, animate: bool) -> void:
 
 ## Plays a fight in the studio, wherever the crew was, and goes back there after. On a loss: retry, drop to Safe Mode, or change the lineup. Returns
 ## false only if the player quits to the title.
-func fight(foes: Array, seed: int, ambush: bool, kind: String) -> bool:
+func fight(foes: Array, seed: int, ambush: bool, kind: String, teach := false) -> bool:
 	var snap := state.snapshot()
 	var tries := 0
 	var from := arena.place_now
@@ -727,7 +727,7 @@ func fight(foes: Array, seed: int, ambush: bool, kind: String) -> bool:
 	while true:
 		play_music("boss" if kind in ["mid", "boss"] else "battle")
 		UI.clear(screen)
-		var b := state.new_battle(foes, seed + tries * 31, ambush)
+		var b := state.new_battle(foes, seed + tries * 31, ambush, teach)
 		var view := BattleView.new()
 		view.core = b
 		view.arena = arena
@@ -735,6 +735,7 @@ func fight(foes: Array, seed: int, ambush: bool, kind: String) -> bool:
 		view.auto = autoplay
 		view.show_menus = demo_menus
 		view.lead = state.data.lead
+		view.legend = state.data.arc == 0
 		screen.add_child(view)
 		var won: bool = await view.run()
 		view.queue_free()

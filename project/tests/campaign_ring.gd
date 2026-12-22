@@ -53,6 +53,8 @@ func _run() -> void:
 			if not foes in done:
 				done.append(foes)
 				await _line_up(arc, foes)
+	if not moves:
+		await _lists()
 	if moves:
 		print("closest in a swap: ", nearest)
 	else:
@@ -156,6 +158,53 @@ func _words_fit() -> void:
 	for g in view.trim.rects():
 		for w in said:
 			ok(not g.grow(-1.0).intersects(w[1].grow(-1.0)), "gold scrollwork at %s is on '%s' at %s" % [g, w[0], w[1]])
+
+## Every list of choices at its longest, all the skills, items and dual techs a fox can have: each choice says
+## its name and what it does, whole, on its own button, one above the other.
+func _lists() -> void:
+	name = "lists"
+	var st := State.new(State.fresh("vig", "normal"))
+	st.start_arc(0)
+	for id in D.FOXES:
+		st.data.foxes[id].lv = 30
+	var layer := CanvasLayer.new()
+	root.add_child(layer)
+	view = BattleView.new()
+	view.core = st.new_battle([["tick", 1], ["flaky", 1]], 5, false)
+	view.arena = arena
+	layer.add_child(view)
+	view.stand()
+	for key in D.DUAL:
+		view.core.bonds[key] = 99
+	for it in D.ITEM:
+		view.core.items[it] = 9
+	for i in view.core.front:
+		view.core.phase = "input"
+		view.core.cur = i
+		view.core.extra = true
+		view.core.chain = [i]
+		for mode in ["skill", "item", "dual", "baton"]:
+			view._show_menu(mode)
+			var rows := 0
+			for b in view.menu.get_children():
+				if not b is Button or b.text == "BACK":
+					continue
+				rows += 1
+				var box: StyleBox = b.get_theme_stylebox("normal")
+				var title: float = b.get_theme_font("font").get_string_size(b.text, HORIZONTAL_ALIGNMENT_LEFT, -1, b.get_theme_font_size("font_size")).x
+				ok(title <= b.size.x - box.content_margin_left - box.content_margin_right + 1.0, "'%s' is cut off" % b.text)
+				var says: Array = b.get_children().filter(func(c): return c is Label)
+				ok(says.size() == 1, "'%s' doesn't say what it does" % b.text)
+				if says.size() == 1:
+					var l: Label = says[0]
+					var px := l.get_theme_font_size("font_size")
+					var words: Vector2 = l.get_theme_font("font").get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, px)
+					ok(words.x <= l.size.x + 1.0, "'%s' is cut off at %d px" % [l.text, px])
+					ok(l.position.y + words.y <= b.size.y and l.position.y >= box.content_margin_top + b.get_theme_font("font").get_height(b.get_theme_font_size("font_size")) - 4.0, "'%s' runs into its name or out of its button" % l.text)
+					ok(b.position.y + b.size.y <= view.size.y, "'%s' is off the bottom" % b.text)
+			ok(rows > 0 or mode == "dual", "no %s list" % mode)
+	layer.queue_free()
+	arena.clear_enemies()
 
 ## Four sides, facing in, nobody inside anybody.
 func _stood(crew: Array, them: Array) -> void:
