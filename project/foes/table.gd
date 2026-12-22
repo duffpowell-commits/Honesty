@@ -18,7 +18,7 @@ const FOES := {
 	"halluc": {"h": 1.72, "face": 1.30},
 	"hydra": {"h": 2.55, "face": 1.75, "tall": 2.45},
 	"leech": {"h": 1.72, "face": 1.32},
-	"lint": {"h": 1.38, "face": 0.72},
+	"lint": {"h": 1.48, "face": 0.72},
 	"loop": {"h": 2.62, "face": 2.22, "tall": 2.40},
 	"loopling": {"h": 1.50, "face": 1.20},
 	"maximus": {"h": 2.35, "face": 1.86, "tall": 2.30},

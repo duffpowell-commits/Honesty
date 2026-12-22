@@ -22,27 +22,32 @@ var still := false             # reduced motion: no idle, the rest pose instead;
 static func has(id: String) -> bool:
 	return Table.FOES.has(id)
 
-func setup(id: String, phase := 0.0) -> void:
+## `room` is half of how wide it may stand: a wide one comes in smaller when three share the ring.
+func setup(id: String, phase := 0.0, room := INF) -> void:
 	var f: Dictionary = Table.FOES[id]
-	k = f.get("tall", f.h * SIZE) / f.h
-	height = f.h * k
-	face = f.face * k
 	var scene: Node3D = load("res://foes/%s.glb" % id).instantiate()
 	add_child(scene)
+	var parts := scene.find_children("*", "MeshInstance3D", true, false)
+	var box: AABB = parts.map(func(p): return p.get_aabb()).reduce(func(a, b): return a.merge(b))
+	var half := maxf(box.size.x, box.size.z) / 2.0
+	k = minf(f.get("tall", f.h * SIZE) / f.h, room / half)
+	height = f.h * k
+	face = f.face * k
+	girth = half * k
 	scene.scale = Vector3.ONE * k
-	var box := AABB()
-	for part in scene.find_children("*", "MeshInstance3D", true, false):
-		box = part.get_aabb() if box.size == Vector3.ZERO else box.merge(part.get_aabb())
+	for part in parts:
 		var m := ShaderMaterial.new()
 		m.shader = LOOK
 		m.set_shader_parameter("paint", load("res://foes/%s.webp" % id))
 		if part.name == "whole":             # the same fox as the crew's, gone cold
 			m.set_shader_parameter("paint", load(f.whole))
 			m.set_shader_parameter("tint", Color(0.78, 0.9, 1.0))
+			m.set_shader_parameter("lift", 2.0)                       # his coat is the brown of the room: open it up
+			m.set_shader_parameter("edge_light", Color("#7fe9ff"))    # and light him in his own cold colour
+			m.set_shader_parameter("edge", 1.5)
 		part.material_override = m
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		part.extra_cull_margin = height      # a lunge or a fall reaches past the resting box
-	girth = maxf(box.size.x, box.size.z) / 2.0 * k
 	player = scene.find_children("*", "AnimationPlayer", true, false)[0]
 	player.get_animation("idle").loop_mode = Animation.LOOP_LINEAR
 	player.animation_finished.connect(_finished)

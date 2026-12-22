@@ -93,10 +93,11 @@ func stand() -> void:
 		arena.pose(id, "type")
 	var foes := core.alive(1)
 	var spots: Array = Arena.FOE_SPOTS[clampi(foes.size(), 1, 3) - 1]
+	var room: float = Arena.FOE_ROOM[spots.size() - 1]
 	for k in foes.size():
 		var i: int = foes[k]
 		keys[i] = "u%d" % i
-		arena.add_enemy(keys[i], core.units[i].id, Arena.FIGHT + spots[k], 0.0)
+		arena.add_enemy(keys[i], core.units[i].id, Arena.FIGHT + spots[k], 0.0, room)
 	arena.hem_in()
 
 ## Puts the fight on the arena and plays it. Returns true on a win.

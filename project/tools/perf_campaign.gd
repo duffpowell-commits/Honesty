@@ -23,7 +23,7 @@ func _run() -> void:
 			arena.add_fox("draper", Arena.BENCH_SPOT, PI)
 			var foes: Array = {0: ["tick", "tick", "lint"], 2: ["creep"], 4: ["autopilot", "loop"]}[i]
 			for k in foes.size():
-				arena.add_enemy("e%d" % k, foes[k], Arena.FIGHT + Arena.FOE_SPOTS[foes.size() - 1][k], 0.0)
+				arena.add_enemy("e%d" % k, foes[k], Arena.FIGHT + Arena.FOE_SPOTS[foes.size() - 1][k], 0.0, Arena.FOE_ROOM[foes.size() - 1])
 			for sh in ["shot_settle", "shot_wide", "shot_party"]:
 				arena.call(sh, 0.0)
 				await _count("fight arc%d %s" % [i + 1, sh])

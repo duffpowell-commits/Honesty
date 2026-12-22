@@ -34,6 +34,7 @@ const RING_SPOTS := [Vector3(-2.1, 0, 2.2), Vector3(-2.5, 0, -1.8), Vector3(2.5,
 const BENCH_SPOT := Vector3(3.9, 0, -3.3)      # the Harness watches from outside it, at the back
 const FOE_SPOTS := [[Vector3(0, 0, 0)], [Vector3(-1.0, 0, 0.15), Vector3(1.0, 0, -0.15)],
 	[Vector3(-1.15, 0, 0.2), Vector3(0, 0, -0.75), Vector3(1.15, 0, 0.2)]]
+const FOE_ROOM := [1.5, 0.92, 0.74]            # half of how wide each may stand there, clear of the next one
 
 var actors := {}               # key -> actor dictionary (see _actor)
 var cam := Camera3D.new()
@@ -225,13 +226,13 @@ func _dress_draper(fox: Node3D) -> void:
 	tail.rotation_degrees = Vector3(12, 0, -14)
 
 ## Adds an enemy; `key` is unique per battle unit (an id can appear twice).
-func add_enemy(key: String, id: String, at: Vector3, yaw := 0.0) -> Dictionary:
+func add_enemy(key: String, id: String, at: Vector3, yaw := 0.0, room := 1.5) -> Dictionary:
 	var root := Node3D.new()
 	root.name = key
 	add_child(root)
 	var rig := Foe.new()
 	root.add_child(rig)
-	rig.setup(id, Kit.noise(actors.size(), 5) * 3.0)
+	rig.setup(id, Kit.noise(actors.size(), 5) * 3.0, room)
 	rig.still = reduced
 	var h := rig.height
 	var shadow := Kit.disc(root, 0.55 * clampf(h / 1.6, 0.6, 1.8), 0.002, Vector3(0, 0.04, 0), Color(0.05, 0.03, 0.08, 0.4), 20)
