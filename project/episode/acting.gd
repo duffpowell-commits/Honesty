@@ -8,10 +8,12 @@ extends RefCounted
 ##   a.play(["stamp_up", 0.25, "stamp_down", 0.6, ""])   # a little sequence, then back to neutral
 ##   a.talk(1.8); a.look_at(point); a.mood("worried")
 
+const ArmPoses = preload("res://episode/arm_poses.gd")
 const VIG := 0
 const BLITZO := 1
 const TORQUE := 2
 const CLAUDE := 3
+const DRAPER := 4
 ## Degrees about each bone's own X, Y, Z (the rig's rest axes are the world's: +Z is the nose,
 ## +Y up). An arm hangs down: X below zero swings it forward and up; Z swings it out to the side.
 const POSES := {
@@ -56,6 +58,7 @@ const HABITS := [
 	{"tail": [30.0, 3.1], "sway": 3.0, "ear": 0.0, "bob": 2.4},     # Blitzo: can't stand still
 	{"tail": [5.0, 0.6], "sway": 0.6, "ear": 14.0, "bob": 0.0},     # Torque: ears like radar dishes
 	{"tail": [10.0, 1.6], "sway": 1.6, "ear": 6.0, "bob": 0.6},     # Claude: a twitch when he thinks
+	{"tail": [9.0, 0.7], "sway": 0.9, "ear": 0.0, "bob": 0.0},      # Draper: all the time in the world
 ]
 ## Arms on the approved rigs (the hand-built foxes). They have no finger bones and their rests are turned, so
 ## their arms aren't turned bone by bone like POSES: each arm is nine plain numbers, and it is always the
@@ -63,43 +66,17 @@ const HABITS := [
 ##   [upper arm forward of hanging, out from the body, elbow bend, forearm turned in, wrist bend, forearm
 ##    roll (the back of the paw), wrist out, shoulder raised, paw: 0 relaxed, 1 open, 2 one finger out]
 ## R is the arm on the fox's own left (+X), as in POSES. An arm a pose doesn't name keeps to how the fox stands.
-## The numbers come from where the paw should be (tools/rig/solve_arm.py).
+## The numbers come from where the paw should be, solved for each fox (tools/rig/solve_arm.py writes arm_poses.gd).
 const HANG := [1, 11, 17, 6, 8, 0, 0, 0, 0]
-const ARMS := {
-	"point": {"R": [33, 13, 73, 30, -15, 61, 15, 0, 2]},
-	"point_up": {"R": [41, 17, 132, 28, -1, 84, 8, 0, 2]},
-	"think": {"R": [50, 22, 127, 73, -6, -31, 30, 0, 0], "L": [23, 6, 85, 74, 33, -5, -13, 0, 0]},
-	"steeple": {"R": [10, 16, 101, 65, 21, -7, 15, 0, 0], "L": [10, 16, 101, 65, 21, -7, 15, 0, 0]},
-	"cross": {"R": [54, -1, 133, 81, 11, -22, 1, 0, 0], "L": [42, 2, 78, 80, 40, -27, -5, 0, 0]},
-	"facepalm": {"L": [71, 26, 102, 78, 9, -50, 26, 0, 1]},
-	"head_grab": {"R": [110, 46, 101, 86, -24, 4, 3, 4, 0], "L": [110, 46, 101, 86, -24, 4, 3, 4, 0]},
-	"shrug": {"R": [-23, 16, 104, 12, 16, -78, 24, 9, 1], "L": [-23, 16, 104, 12, 16, -78, 24, 9, 1]},
-	"arms_up": {"R": [125, 29, 71, 39, -20, 65, 4, 6, 0], "L": [125, 29, 71, 39, -20, 65, 4, 6, 0]},
-	"recoil": {"R": [0, 21, 133, 38, 26, 77, 21, 6, 1], "L": [6, 25, 118, 34, 22, 77, 18, 6, 1]},
-	"slump": {"R": [9, 8, 10, 4, 6, 0, 0, -7, 0], "L": [9, 8, 10, 4, 6, 0, 0, -7, 0]},
-	"stamp_up": {"R": [127, 22, 72, 46, -30, 76, 10, 5, 0]},
-	"stamp_down": {"R": [15, 13, 79, 34, -30, 54, 12, 0, 0]},
-	"type": {"R": [8, 13, 85, 36, -10, 80, 15, 0, 0], "L": [8, 13, 85, 36, -10, 80, 15, 0, 0]},
-	"scan": {"R": [40, 20, 108, 56, -6, -8, 22, 0, 0], "L": [23, 6, 85, 74, 33, -5, -13, 0, 0]},
-	"write": {"R": [6, 14, 92, 46, -27, 48, 5, 0, 0], "L": [2, 12, 94, 48, 0, -78, 5, 0, 1]},
-	"present": {"R": [-10, 14, 105, 7, 3, -64, 13, 0, 1]},
-	"hold_out": {"R": [5, 12, 102, 38, -5, -37, 8, 0, 0], "L": [5, 12, 102, 38, -5, -37, 8, 0, 0]},
-	"check_hands": {"R": [5, 11, 108, 31, -2, -94, 11, 0, 1], "L": [5, 11, 108, 31, -2, -94, 11, 0, 1]},
-	"stumble": {"R": [-20, 40, 70, 11, 8, 40, 20, 5, 1], "L": [20, 44, 50, 18, -7, 40, 18, 5, 1]},
-	"reach": {"R": [49, 11, 58, 29, -20, 56, 15, 0, 0]},
-	"hero": {"R": [-15, 44, 37, 95, 26, 41, 14, 0, 0], "L": [-15, 44, 37, 95, 26, 41, 14, 0, 0]},
-	"stop": {"R": [30, 15, 102, 30, 29, 98, 15, 0, 1]},
-	"sign": {"R": [6, 14, 92, 46, -27, 48, 5, 0, 0], "L": [2, 12, 94, 48, 0, -78, 5, 0, 1]},
-	"salute": {"R": [98, 43, 91, 99, -17, -17, 21, 0, 1]},
-	"sticker": {"R": [30, 13, 74, 36, -8, 57, 18, 0, 0]},
-	"say": {"R": [-20, 12, 102, 18, 16, -36, 12, 0, 1]},
-}
+const ARMS := ArmPoses.POSES      # one table a fox, in the order above
+
 ## How each fox stands when nothing is asked of him.
 const STAND := [
-	{"R": [2, 10, 14, 5, 8, 0, 0, 0, 0], "L": [-22, 19, 73, 29, -12, 14, -10, 0, 0]},      # Vig: a paw at his pocket
+	{"R": [2, 10, 14, 5, 8, 0, 0, 0, 0], "L": [-9, 14, 36, 11, 2, 6, -2, 0, 0]},          # Vig: upright, one arm a little bent
 	{"R": [-15, 44, 37, 95, 26, 41, 14, 0, 0], "L": [4, 13, 24, 8, 10, 0, 0, -3, 0]},      # Blitzo: a paw on his hip
 	{"R": [-2, 13, 20, 8, 10, 0, 0, 0, 0], "L": [-2, 13, 20, 8, 10, 0, 0, 0, 0]},          # Torque: square and still
 	{"R": [6, 12, 26, 10, 14, -10, 0, -4, 0], "L": [3, 11, 20, 8, 10, 0, 0, -4, 0]},       # Claude: tired shoulders
+	{"R": [0, 11, 16, 6, 8, 0, 0, 0, 0], "L": [3, 14, 83, 44, -33, 24, -23, 0, 0]},      # Draper: a paw at the end of his scarf
 ]
 ## Small talk, each in his own way; the second one is the other arm, so two lines in a row don't look the same.
 const SAY := [
@@ -107,12 +84,14 @@ const SAY := [
 	[{"L": [-14, 18, 108, 16, 10, -50, 16, 0, 1]}, {"L": [0, 16, 84, 24, -10, 20, 8, 3, 0]}],
 	[{"R": [-12, 13, 88, 26, 14, 24, 8, 0, 1]}, {"L": [-14, 13, 74, 24, 10, 10, 6, 0, 0]}],
 	[{"R": [-18, 13, 92, 22, 14, -60, 14, 3, 1]}, {"L": [-16, 13, 96, 20, 14, -50, 12, 0, 1]}],
+	[{"R": [-18, 13, 92, 12, 10, -58, 14, 0, 1]}, {"R": [-12, 12, 72, 16, 8, -30, 8, 0, 0]}],
 ]
 const ASK := [
 	{"R": [-22, 13, 96, 10, 14, -72, 18, 2, 1]},
 	{"R": [-23, 16, 100, 12, 16, -78, 24, 8, 1], "L": [-23, 16, 100, 12, 16, -78, 24, 8, 1]},
 	{"R": [-20, 13, 90, 12, 10, -60, 14, 0, 1]},
 	{"R": [-23, 15, 92, 12, 16, -76, 20, 7, 1], "L": [-21, 15, 86, 14, 16, -70, 18, 7, 1]},
+	{"R": [-18, 14, 86, 8, 8, -66, 16, 1, 1]},
 ]
 ## A gesture is a moment: after this many seconds the arms go back to how the fox stands. A pose that isn't
 ## here is a way of standing and lasts until the next one.
@@ -380,7 +359,7 @@ static func _arm(v: Array) -> PackedFloat32Array:
 	return out
 
 func _aim_arms(pose: String) -> void:
-	var set_to: Dictionary = ARMS.get(pose, {})
+	var set_to: Dictionary = ARMS[who].get(pose, {})
 	if pose == "say":
 		set_to = SAY[who][lines % 2]
 		lines += 1
@@ -467,7 +446,7 @@ func _pose_arm(a: Dictionary, x: PackedFloat32Array, heading: Basis) -> void:
 	var d2 := _down(m, x[0] + x[2], x[1] - x[3])
 	var d3 := _down(m, x[0] + x[2] + x[4], x[1] - x[3] + x[6])
 	var back := Vector3(m, 0.05, 0.28)
-	var roll := -m * deg_to_rad(x[5])
+	var roll := m * deg_to_rad(x[5])
 	var up1 := (back - d1 * back.dot(d1)).normalized().rotated(d1, roll * 0.25)
 	var up2 := (back - d2 * back.dot(d2)).normalized().rotated(d2, roll)
 	var up3 := (back - d3 * back.dot(d3)).normalized().rotated(d3, roll)

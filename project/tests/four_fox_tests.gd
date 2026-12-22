@@ -119,6 +119,36 @@ func _run() -> void:
 	check(not slid.is_empty() and slid[slid.size() / 2] < 0.25, "and his planted paw keeps to the ground (%.2f m/s slip at %.2f m/s)" % [slid[slid.size() / 2] if slid.size() > 0 else INF, t.walk_speed])
 	check(Vector2(t.position.x - line[0].x, t.position.z - line[0].z).length() < 0.05 and absf(wrapf(t.rotation.y - float(line[1]), -PI, PI)) < deg_to_rad(2.0), "he stops on his mark, facing the line's way")
 	check(is_equal_approx(t.rig.position.y, t.floor_y) and t.floor_y > 0.5, "his rig holds the measured floor offset (%.3f m)" % t.floor_y)
+	# Called off mid-walk, a fox brakes and stands: no command and no watchdog needed (the crew's is 30 s).
+	for i in [2, 0]:
+		var name: String = Stage.NAMES[i]
+		var m: Node3D = stage.mover(i)
+		stage.go(i, "row_" + name)
+		for k in 300:
+			stage.step(DT)
+			if m.speed > 0.5:
+				break
+		var going: float = m.speed
+		var left: Vector3 = m.position
+		stage.crew.cue(name, [])
+		var braking := 0
+		while m.busy() and braking < 150:
+			stage.step(DT)
+			braking += 1
+		check(going > 0.5 and not m.busy() and m.state() == "idle" and not m.player.current_animation.ends_with("walk_inplace") and m.player.current_animation != "walk",
+			"%s called off mid-walk stops and stands (%.1f s, %.2f m on)" % [name, braking * DT, m.position.distance_to(left)])
+	# A turn of a degree or two from rest is made and ends, both ways.
+	for i in [2, 0]:
+		var m: Node3D = stage.mover(i)
+		for by in [1.2, 2.0, 2.9, -1.5, -2.5]:
+			var want: float = m.rotation.y + deg_to_rad(by)
+			m.face_to(want)
+			var turning := 0
+			while m.busy() and turning < 150:
+				stage.step(DT)
+				turning += 1
+			var off := absf(rad_to_deg(wrapf(m.rotation.y - want, -PI, PI)))
+			check(not m.busy() and off < 1.0, "%s turns %.1f degrees from rest and settles (%.1f s, %.2f off)" % [Stage.NAMES[i], by, turning * DT, off])
 	# Acting is on for the rig foxes: Blitzo's stamp moves his arm off his idle.
 	var b: Node3D = stage.mover(1)
 	stage.gesture(1, "stamp_up")

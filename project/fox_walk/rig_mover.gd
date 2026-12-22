@@ -213,6 +213,8 @@ func step(delta: float) -> void:
 	elif not done:
 		done = true
 		arrived.emit()
+	elif done and (speed > 0.0 or yaw_rate != 0.0):
+		_brake(delta)
 	var moving := speed > 0.0 or yaw_rate != 0.0 or (carried > 0.0 and walk_clip != "")
 	if moving:
 		_loop(walk_clip, BLEND)
@@ -262,13 +264,20 @@ func _walk(delta: float) -> void:
 		if absf(err) < stop_to_turn:
 			want_speed = walk
 		want_turn = clampf(err * 3.0, -steer_rate, steer_rate)
-	elif yaw_rate != 0.0 or absf(err) >= deg_to_rad(3.0):
+	elif yaw_rate != 0.0 or absf(err) >= deg_to_rad(1.0 if dist <= arrive_radius else 3.0):      # on the spot, down to what counts as facing it
 		if absf(err) >= deg_to_rad(0.5):
 			want_turn = signf(err) * minf(TURN_RATE * (HURRY_TURN if hurry else 1.0), sqrt(2.0 * turn_accel * 0.8 * absf(err)))
 	else:
 		want_speed = walk
 	speed = move_toward(speed, want_speed, accel * delta)
 	yaw_rate = move_toward(yaw_rate, want_turn, turn_accel * delta)
+	rotation.y = wrapf(rotation.y + yaw_rate * delta, -PI, PI)
+	position += Basis(Vector3.UP, rotation.y) * Vector3.BACK * speed * delta
+
+## Called off mid-walk or mid-turn: slows to a stand where he is.
+func _brake(delta: float) -> void:
+	speed = move_toward(speed, 0.0, accel * delta)
+	yaw_rate = move_toward(yaw_rate, 0.0, turn_accel * delta)
 	rotation.y = wrapf(rotation.y + yaw_rate * delta, -PI, PI)
 	position += Basis(Vector3.UP, rotation.y) * Vector3.BACK * speed * delta
 

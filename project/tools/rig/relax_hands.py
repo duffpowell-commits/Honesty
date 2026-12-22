@@ -112,7 +112,7 @@ def main(path, size):
         world = lambda x: x @ axes * size + h
         new[mine], new_n[mine] = world(done["rest"][0]), done["rest"][1] @ axes
         for k in ("open", "point"):
-            keys["%s_%s" % (k, side)] = (mine, world(done[k][0]) - world(done["rest"][0]))
+            keys["%s_%s" % (k, side)] = (mine, world(done[k][0]) - world(done["rest"][0]), (done[k][1] - done["rest"][1]) @ axes)
         print("%s paw: %d points, fingertips move %.0f mm" % (side, len(mine), 1000 * np.linalg.norm(new[mine] - at[mine], axis=1).max()))
 
     def write(i, data):
@@ -132,12 +132,16 @@ def main(path, size):
         return len(j["bufferViews"]) - 1
 
     for k in ("open_l", "open_r", "point_l", "point_r"):
-        index, move = keys[k]
-        move = move.astype("<f4")
-        j["accessors"].append({"componentType": 5126, "count": len(at), "type": "VEC3", "min": [float(min(0, v)) for v in move.min(0)],
-            "max": [float(max(0, v)) for v in move.max(0)], "sparse": {"count": len(index), "indices": {"bufferView": add(index.astype("<u4").tobytes()),
-            "componentType": 5125}, "values": {"bufferView": add(move.tobytes())}}})
-        prim["targets"].append({"POSITION": len(j["accessors"]) - 1})
+        index, *moves = keys[k]
+        target = {}
+        # the normals go along, or a folded finger is lit as if it still stood out
+        for what, move in zip(("POSITION", "NORMAL"), moves):
+            move = move.astype("<f4")
+            j["accessors"].append({"componentType": 5126, "count": len(at), "type": "VEC3", "min": [float(min(0, v)) for v in move.min(0)],
+                "max": [float(max(0, v)) for v in move.max(0)], "sparse": {"count": len(index), "indices": {"bufferView": add(index.astype("<u4").tobytes()),
+                "componentType": 5125}, "values": {"bufferView": add(move.tobytes())}}})
+            target[what] = len(j["accessors"]) - 1
+        prim["targets"].append(target)
         names.append(k)
         mesh["weights"].append(0)
     while len(blob) % 4:

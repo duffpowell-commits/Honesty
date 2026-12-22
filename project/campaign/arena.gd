@@ -777,8 +777,12 @@ func stroll(key: String, to: Vector3, yaw: float, time := 0.9) -> void:
 	var from: Vector3 = a.root.position
 	a.home = to
 	a.yaw = yaw
+	if reduced:                          # reduced motion: he is simply there
+		a.root.position = to
+		face_yaw(key, yaw, 0.0, true)
+		return
 	var way := to - from
-	var steps: bool = a.mover is RigMover and a.mover.walk_clip != "" and not reduced \
+	var steps: bool = a.mover is RigMover and a.mover.walk_clip != "" \
 		and way.normalized().dot(Vector3(sin(yaw), 0, cos(yaw))) > 0.5
 	var t := create_tween().set_parallel(true)
 	t.tween_method(func(k: float):
@@ -820,7 +824,7 @@ func go_round(key: String, to: Vector3, yaw: float, time := 0.6, lane := 0.0) ->
 	var t := create_tween()
 	t.tween_method(func(k: float):
 		var ahead: Vector3 = (on.call(minf(k + 0.01, 1.0)) - on.call(maxf(k - 0.01, 0.0))).normalized()
-		a.root.position = on.call(k) + ahead.cross(Vector3.UP) * lane * sin(k * PI) + Vector3(0, absf(sin(k * PI * 5.0)) * 0.08, 0),
+		a.root.position = on.call(k) + ahead.cross(Vector3.UP) * lane * sin(k * PI) + Vector3(0, 0.0 if reduced else absf(sin(k * PI * 5.0)) * 0.08, 0),
 		0.0, 1.0, time).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	face_yaw(key, yaw, time, true)
 

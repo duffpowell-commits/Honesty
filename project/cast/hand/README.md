@@ -13,10 +13,15 @@ No mesh or paint is copied from the approved rigs; the one picture reused is the
 - **Clips:** `idle`, `chat` (one gesture each), `walk` (in place, 0.907 m/s), `talk_kinemiq` (the approved
   rig's own talking clip, unchanged).
 - **Paws:** relaxed, fingers curled (no finger bones). Four more shape keys, driven by `episode/acting.gd`: `open_l`,
-  `open_r` (a flat, open paw), `point_l`, `point_r` (one finger out). After rebuilding a model run
-  `python3 tools/rig/relax_hands.py cast/hand/<fox>.glb <size>` once (size: 1.03 Vig, 1.05 the other three).
+  `open_r` (a flat, open paw), `point_l`, `point_r` (one finger out).
+- **Cuffs:** Torque's, Vig's and Claude's turned-back cuffs sit just below the elbow and follow the forearm.
+- **After rebuilding a model**, from `project/`, once each and in this order:
+  `python3 tools/rig/relax_hands.py cast/hand/<fox>.glb <size>` (1.03 Vig, 1.05 the other three), then
+  `python3 tools/rig/ride_cuffs.py cast/hand/<fox>.glb <metres>` (0.085 Torque, 0.07 Vig and Claude; not the others).
 - **Arms in play:** `episode/acting.gd` poses the whole arm over `idle` and `walk`. `chat` and `talk_kinemiq` aren't used:
-  they hold the arms out. New arm numbers come from `tools/rig/solve_arm.py`; `tests/fox_arms_tests.gd` checks them.
+  they hold the arms out. The poses are in `episode/arm_poses.gd`, which `tools/rig/solve_arm.py` writes: each one is solved
+  for each fox, because Torque's forearm is 0.165 m and Vig's 0.288. `tests/fox_arms_tests.gd` checks them, and doesn't
+  replace looking at every pose close up.
 - **Textures:** colour 2048 JPEG, normals 1024 PNG.
 
 The campaign (`campaign/arena.gd` `RIG`) and the prologue (`episode/stage.gd`) both use these. The approved rigs
