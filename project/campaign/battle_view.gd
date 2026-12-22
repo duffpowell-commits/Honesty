@@ -11,12 +11,14 @@ const UI = preload("res://campaign/ui.gd")
 const Core = preload("res://campaign/battle_core.gd")
 const Auto = preload("res://campaign/autoplayer.gd")
 const Arena = preload("res://campaign/arena.gd")
+const Filigree = preload("res://campaign/filigree.gd")
 
 var core: Core
 var arena: Arena
 var game: Node                 # campaign.gd, for sound
 var auto := false
 var keys := {}                 # unit index -> arena key
+var trim := Filigree.new()     # gold scrollwork in the corners
 var top := Control.new()       # enemy chips
 var cards := Control.new()     # party cards
 var menu := Control.new()      # commands
@@ -25,7 +27,7 @@ var intel: Label
 var hook_row: Label
 var menu_mode := "main"
 var pending := {}              # the action being built (skill picked, waiting for a target)
-var lead := ""
+var lead := ""                 # who leads the run (the cards show the job alone: "ORCH LEAD" ran into the next one)
 var show_menus := false        # autoplay still draws the command menu for a moment (screenshots)
 var pick_no := 0               # which _pick_target call is the latest
 var picking := []              # [action, kind] while waiting for a target, so a turned phone redraws it
@@ -38,7 +40,7 @@ const COL_TOP := 104.0
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for layer in [top, cards, menu, over]:
+	for layer in [trim, top, cards, menu, over]:
 		layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(layer)
@@ -161,6 +163,7 @@ func _sfx(n: String, pitch := 1.0) -> void:
 
 func _draw_top() -> void:
 	UI.clear(top)
+	trim.fit(size, wide(), card_rect(0).merge(card_rect(3)))
 	var foes := core.alive(1)
 	var w: float = (W() - 24) / maxf(1, foes.size())
 	var x0 := 12.0
@@ -224,7 +227,7 @@ func _draw_cards() -> void:
 		UI.panel(cards, Rect2(x + 2, y, w - 4, 124), Color(0.1, 0.08, 0.12, 0.94) if not on else Color(0.32, 0.22, 0.1, 0.96), 0.0, UI.GOLD if on else Color(0, 0, 0, 0))
 		UI.portrait(cards, u.id, Rect2(x + 8, y + 6, 46, 46))
 		UI.label(cards, u.name, Vector2(x + 58, y + 4), 18, UI.CREAM, UI.SLANT, w - 60)
-		UI.label(cards, D.ROLE[u.role].short + (" LEAD" if u.id == lead else ""), Vector2(x + 58, y + 28), 14, D.ROLE[u.role].color, UI.MONO)
+		UI.label(cards, D.ROLE[u.role].short, Vector2(x + 58, y + 28), 14, D.ROLE[u.role].color, UI.MONO)
 		UI.label(cards, "HP %d" % u.hp, Vector2(x + 8, y + 56), 15, UI.CREAM, UI.MONO)
 		UI.bar(cards, Rect2(x + 8, y + 76, w - 20, 9), float(u.hp) / u.mhp, UI.GREEN if u.hp > u.mhp * 0.3 else UI.RED)
 		UI.label(cards, "SP %d" % u.sp, Vector2(x + 8, y + 86), 15, UI.CREAM, UI.MONO)
@@ -246,7 +249,7 @@ func _draw_cards_wide() -> void:
 		var ph := minf(44.0, r.size.y - 50.0)
 		UI.portrait(cards, u.id, Rect2(x + 6, y + 6, ph, ph))
 		UI.label(cards, u.name, Vector2(x + ph + 14, y + 4), 18, UI.CREAM, UI.SLANT, r.size.x - ph - 20)
-		UI.label(cards, D.ROLE[u.role].short + (" LEAD" if u.id == lead else ""), Vector2(x + ph + 14, y + 26), 14, D.ROLE[u.role].color, UI.MONO)
+		UI.label(cards, D.ROLE[u.role].short, Vector2(x + ph + 14, y + 26), 14, D.ROLE[u.role].color, UI.MONO)
 		var by := y + r.size.y - 40.0
 		UI.label(cards, "HP %d" % u.hp, Vector2(x + 8, by - 2), 14, UI.CREAM, UI.MONO)
 		UI.bar(cards, Rect2(x + 80, by + 5, r.size.x - 90, 8), float(u.hp) / u.mhp, UI.GREEN if u.hp > u.mhp * 0.3 else UI.RED)

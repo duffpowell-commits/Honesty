@@ -6,6 +6,7 @@ extends SceneTree
 ##     turn it is can be seen, clear of the commands, under its arrow;
 ##   - every attack starts at its own spot, lands beside its target on the attacker's side, and goes home;
 ##     a hit pushes its target away from whoever landed it;
+##   - the crew's cards hold their own words, and the gold scrollwork sits on no word and no button;
 ##   - a swap goes round the outside, through neither the enemies nor another fox, at every corner, both ways.
 ##   xvfb-run -a godot --path project --rendering-driver opengl3 --resolution 390x844 \
 ##       --script res://tests/campaign_ring.gd
@@ -86,6 +87,7 @@ func _line_up(arc: int, foes: Array) -> void:
 	view = BattleView.new()
 	view.core = st.new_battle(team, 5, false)
 	view.arena = arena
+	view.lead = "vig"
 	layer.add_child(view)
 	arena.set_reduced(true)        # the shots cut, so each one can be read at once
 	view.stand()
@@ -116,6 +118,7 @@ func _turns(crew: Array, them: Array) -> void:
 		for e in them:
 			var look := Vector2(sin(arena.actors[e].yaw), cos(arena.actors[e].yaw))
 			ok(look.dot((flat(arena.actors[crew[k]].home) - flat(arena.actors[e].home)).normalized()) > 0.99, "%s doesn't turn to %s" % [e, crew[k]])
+		_words_fit()
 	arena.shot_targets(0.0)
 	_seen(crew, them, "while picking a target")
 	# The close-up of a hit, whoever lands it: the fox landing it stands beside its target by then.
@@ -133,6 +136,26 @@ func _moves(crew: Array, them: Array) -> void:
 		await _strike(them[k], crew[(k + 1) % 4])
 	for f in crew:
 		await _swap(f, view.keys[view.core.bench], crew, them)
+
+## The crew's cards hold their own words, and the gold scrollwork is on no word and no button.
+func _words_fit() -> void:
+	var said := []
+	for layer in [view.top, view.cards, view.menu]:
+		for n in layer.find_children("*", "Label", true, false) + layer.find_children("*", "Button", true, false):
+			var r: Rect2 = n.get_global_rect()
+			if n is Label:
+				if n.text == "":
+					continue
+				r.size = n.get_theme_font("font").get_multiline_string_size(n.text, HORIZONTAL_ALIGNMENT_LEFT, n.size.x if n.autowrap_mode else -1.0, n.get_theme_font_size("font_size"))
+			said.append([n.text, r])
+			if layer == view.cards and n is Label:
+				var inside := false
+				for k in 4:
+					inside = inside or view.card_rect(k).grow(0.5).encloses(Rect2(r.position + Vector2(0, 4), Vector2(r.size.x, 1)))
+				ok(inside, "'%s' runs out of its card (%s)" % [n.text, r])
+	for g in view.trim.rects():
+		for w in said:
+			ok(not g.grow(-1.0).intersects(w[1].grow(-1.0)), "gold scrollwork at %s is on '%s' at %s" % [g, w[0], w[1]])
 
 ## Four sides, facing in, nobody inside anybody.
 func _stood(crew: Array, them: Array) -> void:
