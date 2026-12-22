@@ -38,8 +38,8 @@ func _run() -> void:
 		foe.setup(id)
 		foe.hold("idle", 0.02)
 		foe.rotation.y = -0.22
-		cam.size = LOOK[id][1] * 2.0 * Foe.SIZE
-		cam.position = Vector3(0, LOOK[id][0] * Foe.SIZE, 6)
+		cam.size = LOOK[id][1] * 2.0 * foe.k
+		cam.position = Vector3(0, LOOK[id][0] * foe.k, 6)
 		for f in 4:
 			await process_frame
 		await RenderingServer.frame_post_draw

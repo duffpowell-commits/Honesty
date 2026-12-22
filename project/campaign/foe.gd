@@ -8,8 +8,9 @@ extends Node3D
 const Table = preload("res://foes/table.gd")
 const LOOK = preload("res://foes/foe.gdshader")
 const CLIPS := ["idle", "attack", "cast", "hit", "down", "ko"]
-## Bigger than life by this much: an enemy has to be nameable on a phone held upright.
+## The small ones are bigger than life by this much: an enemy has to be nameable on a phone held upright.
 const SIZE := 1.25
+var k := SIZE                  # what this one is scaled by
 var height := 1.4
 var face := 1.2                # how high the eyes are: where a close-up looks
 var player: AnimationPlayer
@@ -22,7 +23,7 @@ static func has(id: String) -> bool:
 
 func setup(id: String, phase := 0.0) -> void:
 	var f: Dictionary = Table.FOES[id]
-	var k: float = f.get("k", 1.0) * SIZE
+	k = f.get("tall", f.h * SIZE) / f.h
 	height = f.h * k
 	face = f.face * k
 	var scene: Node3D = load("res://foes/%s.glb" % id).instantiate()

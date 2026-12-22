@@ -57,7 +57,11 @@ func _model(id: String) -> void:
 	var most := TRIS_BOSS if D.ENEMY[id].get("boss", false) else TRIS_SMALL
 	ok(tris > 1500 and tris <= most, "%s is %d triangles, budget %d" % [id, tris, most])
 	ok(box.position.y > -0.06 and box.position.y < 0.3, "%s stands on the floor: lowest point %.2f" % [id, box.position.y])
-	ok(absf(box.end.y * Foe.SIZE - foe.height) < 0.35 * foe.height, "%s is %.2f tall and says %.2f" % [id, box.end.y * Foe.SIZE, foe.height])
+	ok(absf(box.end.y * foe.k - foe.height) < 0.35 * foe.height, "%s is %.2f tall and says %.2f" % [id, box.end.y * foe.k, foe.height])
+	if D.ENEMY[id].get("boss", false):
+		ok(foe.height <= 2.6, "%s is %.2f tall: past 2.6 its head is behind the name plates on a phone held sideways" % [id, foe.height])
+	else:
+		ok(foe.height >= 1.2, "%s is %.2f tall: under 1.2 nobody can tell what it is on a phone held upright" % [id, foe.height])
 	foe.free()
 
 ## The arena's calls, in the order a fight makes them.

@@ -821,7 +821,7 @@ func _hydra() -> void:
 		var head := BoneAttachment3D.new()  # follows the head; what the rules hang on it lives here
 		head.bone_name = "h%d3" % h
 		hydra_bones.add_child(head)
-		var k: float = 1.0 / (hydra_foe.scale.x * Foe.SIZE)    # labels and tape in metres, whatever the model's scale
+		var k: float = 1.0 / (hydra_foe.scale.x * hydra_foe.k)    # labels and tape in metres, whatever the model's scale
 		var plate := Kit.box(head, Vector3(0.26, 0.26, 0.02) * k, Vector3(0, -0.36, 0.26) * k, Color("#141018"))
 		Kit.picture(plate, Wardrobe.WRONG, Vector2(0.24, 0.24) * k, Vector3(0, 0, 0.012) * k)
 		var tape := Kit.box(head, Vector3(0.56, 0.13, 0.7) * k, Vector3(0, -0.06, 0.16) * k, Color("#d9c38a"))
