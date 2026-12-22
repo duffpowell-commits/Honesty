@@ -2,6 +2,7 @@
 import sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from props import *
 W2, NZ, SZ, H = 7.0, -6.4, 8.2, 6.2
+RING_Z = .2      # arena.gd FIGHT
 PIVOT = {"pendulum": (-4.25, 1.52, NZ+.24), "bugbag": (-5.25, 3.35, NZ+1.35)}
 def shell():
     fl = ["#7a4f33", "#6e462d", "#83573a", "#74492f"]; q = random.Random(2)
@@ -43,11 +44,12 @@ def shell():
         with at((W2, 0, -2.65), (0, -90, 0)):
             for k in range(11): box((2.4, .235, .07), (0, .13+k*.245, -.04), mat("#59656a", "metal"), bev=.02)
             [box((.16, 2.9, .2), (x, 1.42, .02), wood(DARK, True)) for x in (-1.27, 1.27)]; box((2.8, .26, .32), (0, 2.86, .05), wood(DARK)); quad(1.3, .5, (0, 3.32, .03), img("dock", .35), thick=.03)
-    with grp("n"):      # rugs: dark and quiet, where the fight happens
-        cyl(2.45, .016, (0, .008, -2.2), mat("#8c7446", "cloth"), 48); cyl(2.36, .02, (0, .012, -2.2), mat("#26343a", "cloth"), 48); cyl(1.62, .024, (0, .013, -2.2), mat("#8c7446", "cloth"), 40); cyl(1.57, .028, (0, .014, -2.2), mat("#2b3b41", "cloth"), 40)
-        box((6.4, .02, 2.5), (0, .01, 2.75), mat("#8a6a46", "cloth"), bev=0); box((6.16, .026, 2.26), (0, .012, 2.75), mat("#4a2f2c", "cloth"), bev=0); box((5.8, .03, 1.9), (0, .013, 2.75), mat("#573733", "cloth"), bev=0)
+    with grp("n"):      # the ring: one big dark rug in the middle of the open floor, where every fight happens
+        for r, y, c in ((3.8, .016, "#8c7446"), (3.68, .02, "#26343a"), (2.16, .024, "#8c7446"), (2.1, .028, "#2b3b41")): cyl(r, y, (0, y/2+.001, RING_Z), mat(c, "cloth"), 72)
+        Z = 6.1      # the crew's old rug, by the couch
+        box((6.4, .02, 2.5), (0, .01, Z), mat("#8a6a46", "cloth"), bev=0); box((6.16, .026, 2.26), (0, .012, Z), mat("#4a2f2c", "cloth"), bev=0); box((5.8, .03, 1.9), (0, .013, Z), mat("#573733", "cloth"), bev=0)
         for x in (-3.2, 3.2):
-            for k in range(20): box((.16, .012, .03), (x+(.08 if x > 0 else -.08), .008, 1.56+k*.125), mat("#c9b184", "cloth"), bev=0)
+            for k in range(20): box((.16, .012, .03), (x+(.08 if x > 0 else -.08), .008, Z-1.19+k*.125), mat("#c9b184", "cloth"), bev=0)
 def north():
     ink = mat("#b02a20")
     with grp("n"):
@@ -106,7 +108,7 @@ def north():
         # ---- west: the cabinet nobody built; east: shipping, the server closet
         with at((-W2+.06, 0, -2.75), (0, 90, 0)): cabinet()
         with at((-W2+.5, 1.38, -2.8), (0, 90, 0)): printer_body()
-        P = [(-W2+.82, 1.5, -2.50), (-W2+1.02, 1.32, -2.45), (-W2+1.05, .9, -2.40), (-W2+1.02, .4, -2.36), (-W2+1.2, .05, -2.30), (-W2+1.75, .03, -2.00), (-W2+2.2, .03, -2.15)]
+        P = [(-W2+.82, 1.5, -2.50), (-W2+1.02, 1.32, -2.45), (-W2+1.05, .9, -2.40), (-W2+1.02, .4, -2.36), (-W2+1.2, .05, -2.30), (-W2+1.45, .03, -2.22)]      # short of the fight camera's edge: a loose end of paper there looked like a mistake
         for a, b in zip(P, P[1:]):
             bm = bmesh.new(); v = [bm.verts.new(q) for q in ((a[0], a[1], a[2]+.21), (b[0], b[1], b[2]+.21), (b[0], b[1], b[2]-.21), (a[0], a[1], a[2]-.21))]; bm.faces.new(v); bm.faces.new([bm.verts.new(x.co-Vector((.006, .006, 0))) for x in v][::-1]); emit(bm, mat(PAPER), Matrix.Identity(4))
         with at((W2-.1, 0, .35), (0, -90, 0)): server_rack()

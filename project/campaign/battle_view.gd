@@ -82,12 +82,13 @@ func stand() -> void:
 	var f := 0
 	for i in core.front:
 		var id: String = core.units[i].id
-		arena.add_fox(id, Arena.PARTY_SPOTS[f], PI)
+		var at: Vector3 = Arena.FIGHT + Arena.RING_SPOTS[f]
+		arena.add_fox(id, at, atan2(Arena.FIGHT.x - at.x, Arena.FIGHT.z - at.z))
 		keys[i] = id
 		f += 1
 	if core.bench >= 0:
 		var id: String = core.units[core.bench].id
-		arena.add_fox(id, Arena.BENCH_SPOT, PI * 1.2)
+		arena.add_fox(id, Arena.BENCH_SPOT, atan2(Arena.FIGHT.x - Arena.BENCH_SPOT.x, Arena.FIGHT.z - Arena.BENCH_SPOT.z))
 		keys[core.bench] = id
 		arena.pose(id, "type")
 	var foes := core.alive(1)
@@ -95,14 +96,16 @@ func stand() -> void:
 	for k in foes.size():
 		var i: int = foes[k]
 		keys[i] = "u%d" % i
-		arena.add_enemy(keys[i], core.units[i].id, spots[k], 0.0)
+		arena.add_enemy(keys[i], core.units[i].id, Arena.FIGHT + spots[k], 0.0)
+	arena.hem_in()
 
 ## Puts the fight on the arena and plays it. Returns true on a win.
 func run() -> bool:
 	stand()
 	var foes := core.alive(1)
-	# An entrance: the camera swings in over the enemy line, then settles behind the crew.
-	arena.frame(Vector3(0, 2.3, -4.9), Vector3(0, 0.9, 0.6), 0.0, 60)
+	# An entrance: close on the enemies while the crew closes in around them, then up and back.
+	arena.close_in(core.front.map(func(i): return keys[i]))
+	arena.frame(Arena.FIGHT + Vector3(0.4, 1.7, 3.9), Arena.FIGHT + Vector3(0, 0.9, 0), 0.0, 62)
 	arena.shot_settle(1.1 if not auto else 0.3)
 	_draw_top()
 	_draw_cards()
@@ -263,6 +266,7 @@ func _show_menu(mode: String) -> void:
 	var u: Dictionary = core.units[core.cur]
 	arena.select(keys[core.cur], true, D.FOX[u.id].color)
 	arena.shot_turn(keys[core.cur])
+	arena.hem_in(arena.actors[keys[core.cur]].home)
 	var acts := core.legal()
 	var x := W() - 250
 	var y := H() - 150
@@ -297,11 +301,14 @@ func _show_menu(mode: String) -> void:
 					b.pressed.connect(r[2])
 					UI.slide_in(b, Vector2(260, 0), 0.22, k * 0.035)
 				return
-			y -= rows.size() * 70
-			UI.label(menu, u.name + ("  ·  ONE MORE" if core.extra else ""), Vector2(x - 40, y - 34), 24, UI.GOLD if core.extra else UI.CREAM, UI.SLANT)
+			# More than four commands stand in two stacks: one tall stack hid the fox at the near right corner.
+			var stacks := 1 if rows.size() <= 4 else 2
+			var deep := ceili(rows.size() / float(stacks))
+			y -= deep * 70
+			UI.label(menu, u.name + ("  ·  ONE MORE" if core.extra else ""), Vector2(x - 40, y - 34) if stacks == 1 else Vector2(24, y - 34), 24, UI.GOLD if core.extra else UI.CREAM, UI.SLANT)
 			for k in rows.size():
 				var r: Array = rows[k]
-				var b := UI.button(menu, r[0], Rect2(x - k * 9, y + k * 70, 236, 62), r[1], 28)
+				var b := UI.button(menu, r[0], Rect2(x - k * 9 if stacks == 1 else 14.0 + (k / deep) * 260.0, y + (k % deep) * 70, 236 if stacks == 1 else 250, 62), r[1], 28 if stacks == 1 else 26)
 				b.pressed.connect(r[2])
 				UI.slide_in(b, Vector2(260, 0), 0.22, k * 0.035)
 		"skill", "item", "dual", "baton":
@@ -483,7 +490,8 @@ func _present(ev: Array) -> void:
 				var who: String = keys[e.who]
 				if core.units[e.who].side == 1:
 					arena.select(who, true, UI.RED)
-					arena.shot_enemy(who, 0.4)
+					arena.hem_in(null, who)
+					arena.shot_foe(who, 0.4)
 					await _wait(0.35)
 			"stand":
 				arena.stand_up(keys[e.who])
@@ -506,7 +514,7 @@ func _present(ev: Array) -> void:
 				while j < ev.size() and ev[j].t in ["hit", "absorb", "heal", "buff", "sp", "guard_hook"]:
 					hits.append(ev[j])
 					j += 1
-				await _land(e.who, hits, "melee")
+				await _land(e.who, hits, "melee", UI.GOLD, e.partner)
 				k = j
 				_draw_top()
 				_draw_cards()
@@ -552,11 +560,10 @@ func _present(ev: Array) -> void:
 			"win":
 				_sfx("win")
 				arena.select("", false)
-				arena.shot_party(0.8)
+				arena.line_up(core.front.map(func(i): return keys[i]))
 				for i in core.front:
 					if not core.units[i].ko:
 						arena.pose(keys[i], ["arms_up", "hero", "salute", "present"][i % 4], "happy")
-						arena.hop(keys[i])
 				_banner("CLEAR!", UI.GOLD)
 				await _wait(1.6)
 			"lose":
@@ -594,7 +601,8 @@ func _act(e: Dictionary, ev: Array, k: int) -> void:
 	await _land(e.who, hits, style, color)
 
 ## Plays a move's travel, then each of its results in time with the impact.
-func _land(src: int, hits: Array, style: String, color := UI.GOLD) -> void:
+## A dual tech's `partner` comes at the same enemy from their own side.
+func _land(src: int, hits: Array, style: String, color := UI.GOLD, partner := -1) -> void:
 	var who: String = keys[src]
 	var target := -1
 	for h in hits:
@@ -602,21 +610,31 @@ func _land(src: int, hits: Array, style: String, color := UI.GOLD) -> void:
 			target = h.dst
 			break
 	var impact := 0.3
+	if target >= 0:
+		arena.face(who, arena.actors[keys[target]].home, 0.12)
+		if core.units[src].side == 0:
+			arena.hem_in(arena.actors[who].home)
+		else:
+			arena.shot_turn(keys[target], 0.2)      # an enemy's blow: back out to see who it goes for
 	if style == "melee" and target >= 0:
 		_sfx("whoosh")
+		if partner >= 0:
+			arena.lunge(keys[partner], keys[target])
 		impact = arena.lunge(who, keys[target])
 	else:
 		_sfx("up" if hits.size() > 0 and hits[0].t in ["heal", "buff"] else "whoosh")
 		impact = arena.cast(who, color)
 	await _wait(impact)
 	if target >= 0 and core.units[src].side == 0 and hits.size() == 1:
-		arena.shot_enemy(keys[target], 0.15)
+		arena.shot_foe(keys[target], 0.15, who)
 	for h in hits:
-		_result(h)
+		_result(h, who)
 		await _wait(0.12 if hits.size() > 1 else 0.05)
 	await _wait(0.5)
+	if style != "melee":
+		arena.face_yaw(who, arena.actors[who].rest, 0.25)
 
-func _result(h: Dictionary) -> void:
+func _result(h: Dictionary, by := "") -> void:
 	match h.t:
 		"hit":
 			var key: String = keys[h.dst]
@@ -627,7 +645,7 @@ func _result(h: Dictionary) -> void:
 				arena.number(at, "BLOCK", UI.DIM, 56)
 				_sfx("bad", 0.8)
 				return
-			arena.flinch(key, c, big)
+			arena.flinch(key, c, big, by)
 			arena.number(at, str(h.dmg), UI.CREAM if core.units[h.dst].side == 1 else UI.RED, 84 if big else 66)
 			if h.aff == "weak":
 				arena.number(at + Vector3(0, 0.45, 0), "WEAK!", Color("#ff5a4a"), 64)
@@ -667,8 +685,9 @@ func _result(h: Dictionary) -> void:
 
 # ---------------------------------------------------------------- cut-ins
 
+## A band under the enemies' bars, over the back wall: in the middle of the screen it hid the enemies.
 func _banner(text: String, color: Color) -> void:
-	var p := UI.panel(over, Rect2(-20, H() * 0.36, W() + 40, 64), Color(color, 0.92), -0.25)
+	var p := UI.panel(over, Rect2(-20, H() * (0.165 if not wide() else 0.205), W() + 40, 64), Color(color, 0.92), -0.25)
 	var l := UI.label(p, text, Vector2(30, 6), 34, UI.INK if color.get_luminance() > 0.45 else UI.CREAM, UI.SLANT, W() - 20, HORIZONTAL_ALIGNMENT_CENTER)
 	l.add_theme_constant_override("outline_size", 0)
 	UI.slide_in(p, Vector2(-W(), 0), 0.22)
@@ -792,8 +811,8 @@ func _all_out(e: Dictionary, ev: Array, k: int) -> void:
 	var keys_crew := []
 	for i in crew:
 		keys_crew.append(keys[i])
-	arena.frame(Vector3(0, 5.5, 4.5), Vector3(0, 0.8, -2.2), 0.4, 55)
-	var dur := arena.all_out_cloud(keys_crew, Vector3(0, 0, -2.0))
+	arena.shot_settle(0.4)
+	var dur := arena.all_out_cloud(keys_crew, Arena.FIGHT)
 	await _wait(dur)
 	var j := k + 1
 	while j < ev.size() and ev[j].t == "hit":

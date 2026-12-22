@@ -10,8 +10,8 @@ const State = preload("res://campaign/state.gd")
 const Arena = preload("res://campaign/arena.gd")
 const Campaign = preload("res://campaign/campaign.gd")
 const Place = preload("res://sets/place.gd")
-## The floor the fight uses: both lines, the bench, lunges between them, and head room.
-const CLEAR := AABB(Vector3(-4.1, 0.12, -3.9), Vector3(8.2, 3.1, 8.2))
+## The floor the fight uses: the ring, room to close in on it from outside, the bench, and head room.
+const CLEAR := AABB(Vector3(-4.6, 0.12, -3.7), Vector3(9.2, 3.1, 9.3))
 const MAX_TRIS := {"office": 60000, "prologue": 30000}
 const MAX_TRIS_ARC := 40000
 var checks := 0

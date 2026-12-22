@@ -5,6 +5,8 @@
 #   - tests/campaign_layout.gd at 390x844 and 844x390 from the title, 844x390 turning the phone on
 #     every screen, 844x390 through the studio days, 1920x1080 on the field
 #   - tests/campaign_target_taps.gd at 390x844 and 844x390: a tap on each of three enemies picks that enemy
+#   - tests/campaign_ring.gd at 390x844 and 844x390: the crew boxes in every line-up, no fox hides an enemy, the
+#     fox whose turn it is shows; and without a window: every attack lands on its own side and goes home
 #   - tests/campaign_places.gd and tests/campaign_fight_route.gd: every fight is in the studio, and the crew
 #     goes back to the right place after losing, retrying, winning and changing arcs
 #   - tests/campaign_shots.gd  at 390x844 and 844x390 (screenshots, not a test) when WIDE_SHOTS is set
@@ -43,6 +45,12 @@ for size in 390x844 844x390; do
 	win "$size" "$out/target-taps-$size.log" campaign_target_taps.gd ${WIDE_SHOTS:+"$WIDE_SHOTS/targets"}
 	judge "target taps $size" "$out/target-taps-$size.log" "^CAMPAIGN TARGET TAPS PASS"
 done
+for size in 390x844 844x390; do
+	win "$size" "$out/ring-$size.log" campaign_ring.gd
+	judge "ring $size" "$out/ring-$size.log" "^CAMPAIGN RING PASS"
+done
+timeout 400 godot --headless --fixed-fps 60 --path . --script res://tests/campaign_ring.gd > "$out/ring-moves.log" 2>&1
+judge "ring, every attack" "$out/ring-moves.log" "^CAMPAIGN RING PASS"
 for t in campaign_places campaign_fight_route; do      # where fights, stories and maps happen; no window needed
 	timeout 400 godot --headless --path . --script "res://tests/$t.gd" > "$out/$t.log" 2>&1
 	judge "$t" "$out/$t.log" "^CAMPAIGN .* PASS"

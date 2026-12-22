@@ -27,6 +27,8 @@ In the arcs the crew has a camp behind it, screen left, with one thing from each
 
 ## Rules
 
+- The fight is on the big round rug in the middle of the studio: the enemies inside the brass line, a fox at each
+  corner outside it (`arena.gd` `FIGHT`, `RING_SPOTS`, `FOE_SPOTS`; the rug is `RING_Z` in `tools/sets/office.py`).
 - Nothing stands where the fight does (`tests/campaign_places.gd` checks the floor and the budgets).
 - Warm wood, off-white, charcoal and brass for furniture; a fox's colour goes on small things only.
 - Rebuild with `tools/sets/build.sh [set]`. After a rebuild, look at `tests/campaign_stills.gd`'s pictures.

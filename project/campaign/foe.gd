@@ -13,6 +13,7 @@ const SIZE := 1.25
 var k := SIZE                  # what this one is scaled by
 var height := 1.4
 var face := 1.2                # how high the eyes are: where a close-up looks
+var girth := 0.5               # half of how wide it stands
 var player: AnimationPlayer
 var down := false
 var gone := false
@@ -29,7 +30,9 @@ func setup(id: String, phase := 0.0) -> void:
 	var scene: Node3D = load("res://foes/%s.glb" % id).instantiate()
 	add_child(scene)
 	scene.scale = Vector3.ONE * k
+	var box := AABB()
 	for part in scene.find_children("*", "MeshInstance3D", true, false):
+		box = part.get_aabb() if box.size == Vector3.ZERO else box.merge(part.get_aabb())
 		var m := ShaderMaterial.new()
 		m.shader = LOOK
 		m.set_shader_parameter("paint", load("res://foes/%s.webp" % id))
@@ -39,6 +42,7 @@ func setup(id: String, phase := 0.0) -> void:
 		part.material_override = m
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		part.extra_cull_margin = height      # a lunge or a fall reaches past the resting box
+	girth = maxf(box.size.x, box.size.z) / 2.0 * k
 	player = scene.find_children("*", "AnimationPlayer", true, false)[0]
 	player.get_animation("idle").loop_mode = Animation.LOOP_LINEAR
 	player.animation_finished.connect(_finished)
