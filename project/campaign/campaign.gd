@@ -298,7 +298,7 @@ func _main() -> void:
 				await story(Story.CAMP_INTRO)
 				state.data.step = "roles"
 			"roles":
-				await roles_screen("Give everyone a job. The lead is marked (lead). The Harness stays off the front line and runs the hooks.")
+				await roles_screen("Each job has its own moves. The Harness stays back and keeps watch. Not sure? This line-up works.")
 				state.data.step = "tutorial"
 			"tutorial":
 				await story(Story.TUTORIAL_PRE)

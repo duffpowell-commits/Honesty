@@ -153,7 +153,45 @@ func solve(from: Rules) -> Array:
 		frontier = next
 	return []
 
+## The opening and Incident 1 are for somebody who has never seen the game or a line of code (Duff, Dec 22):
+## no studio words in them, the signs don't give the answer away before anybody has looked, and every step
+## comes with its reason.
+const JARGON := ["context", "sync", "proof", "glint", "sear", "verify", "cue", "driver", "commit", "repo", "merge", "deploy", "scan"]
+var jargon := {}
+var signs := {}
+var swapped := false
+func _newcomer(r: Rules) -> void:
+	if ep.chapter == "greenlight" and ep.stage.patties[0].node.position.x > ep.stage.patties[1].node.position.x + 0.3:
+		swapped = true
+	if ep.chapter not in ["opening", "patty"] or ep.hud.phone or ep.hud.card.get("title", "") == "SLOP WARS":
+		return
+	for c in ep.hud.box.get_children():
+		if c is Label and not c.is_queued_for_deletion():
+			for w in c.text.to_lower().replace("\n", " ").split(" ", false):
+				if w.strip_edges().trim_suffix(".").trim_suffix(",").trim_suffix(":") in JARGON:
+					jargon[c.text] = true
+	for p in 2:
+		var bit: Dictionary = ep.stage.patties[p]
+		if ep.stage.table.visible:
+			var looked: bool = ep.chapter == "patty" and r.scanned and ep.hud.mode in ["foxes", "actions"]
+			var hidden: bool = ep.chapter == "opening" or not r.scanned
+			if looked or hidden:
+				signs[bit.name.text + (" after" if looked else " before")] = true
+
+func _newcomer_done() -> void:
+	check(jargon.is_empty(), "studio words in the tutorial: %s" % str(jargon.keys()))
+	check(signs.has("? before") and signs.has("RAW after") and signs.has("COOKED after") and signs.size() == 3,
+		"the patties' signs: %s" % str(signs.keys()))
+	if mode != "win":
+		return
+	for key in Episode.WHY:
+		for l in Episode.WHY[key]:
+			check(heard.has(l), "never heard why (%s): %s" % [key, l])
+	check(swapped, "the printer never swapped the patties")
+
 func finish(extra := "") -> void:
+	if mode in ["win", "menu"]:
+		_newcomer_done()
 	var lines: int = ep.hud.history.size() if is_instance_valid(ep) else 0
 	print("taps %d, smallest target %.0f px, simulated %.0f s%s" % [taps, small, sim, extra])
 	# What a person would have to read, and how often they had to choose: the raw numbers behind any
@@ -204,6 +242,7 @@ func _process(delta: float) -> bool:
 		outage_from = r.turns
 	if r.enc == "drift" and outage_from >= 0 and outage_turns < 0 and r.fable:
 		outage_turns = r.turns - outage_from
+	_newcomer(r)
 	if OS.has_environment("TOUCH_DEBUG") and frames % 150 == 0:
 		print("[%d] %s mode=%s waiting=%s skipping=%s words=%s taps=%d" % [frames, ep.chapter, ep.hud.mode, ep.hud.waiting, ep.skipping, ep.hud.words.left(40), taps])
 	if ep.at_controls and r.enc == "patty" and not r.over() and ep.hud.card.is_empty() and not ep.hud.phone:
@@ -218,7 +257,7 @@ func _process(delta: float) -> bool:
 			check(guide.get("key") == "fox4", "blocked Verify must point to Coffee")
 			for item in ep.hud.buttons():
 				if item.key == "fox2":
-					check(item.disabled and item.sub == "Verify needs" and item.cue == ["1 Context", null], "the Verify resource blocker is hidden")
+					check(item.disabled and item.sub == "Checking needs" and item.cue == ["1 Focus", null], "the Verify resource blocker is hidden")
 	_fit_check()
 	if not dbl_again.is_empty():
 		# The game drops a second tap for HOLD_MS of real time. On a slow machine this frame can come
@@ -408,7 +447,7 @@ func _process(delta: float) -> bool:
 			if b.is_empty():
 				finish()
 				return false
-			check(b.sub.contains("Context") or b.sub.begins_with("Free"), "button doesn’t state its cost: " + b.sub)
+			check(b.sub.contains("Focus") or b.sub.begins_with("Free"), "button doesn’t state its cost: " + b.sub)
 			tap(b)
 			_stepped(r, step)
 		"choices":
@@ -548,7 +587,10 @@ func _menu_run() -> bool:
 				tap(find(list, "fox2"))
 			elif hud.mode == "actions":
 				tap(find(list, "act:scan:-1"))
+			elif hud.waiting and ep.rules.scanned:      # Skip, while a fox is saying why the next step matters
+				tap(find(list, "skip"))
 			elif hud.mode == "foxes" and ep.rules.scanned:
+				check("why_skip" in ep.stats.seen and ep.why_key() == "" and not ep.skipping and not hud.beat, "Skip did not turn the reasons off for the incident")
 				tap(find(list, "menu"))
 				_go(7)
 		8:
@@ -644,7 +686,7 @@ func _wrap_up() -> void:
 	for need in ["WE COME IN PEACE", "Oh. That's us.", "the logo we threw out", "He's offline. Budget ran out.", "Give me three turns.",
 			"I sign last", "Might've upgraded him a little.", "help with the cleaning?", "Let's finish it together.", "Don't touch it.", "Working as intended.",
 			"That was quick.", "make me want a second look", "We had meetings.", "This is the copy we needed.",
-			"It says all four passed, though.", "I can't tell either. Give me a second to scan them."]:
+			"It says all four passed, though.", "ONE IS RAW. GUESS.", "Then we don't guess. We find out.", "I didn't even have to ask."]:
 		check(need in said or mode != "win", "never said: " + need)
 	var cards := ["SLOP WARS", "INCIDENT 1", "ALL CHECKS PASSED", "INCIDENT 2", "INCIDENT 3", "INCIDENT 4", "FINAL INCIDENT", "SHIPPED", "EPISODE COMPLETE"]
 	for need in cards:

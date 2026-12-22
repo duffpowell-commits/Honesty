@@ -81,7 +81,7 @@ def draw(names, out):
         p = f"{out}/{n}.png"
         A[n]().resize([x//S for x in A[n]().size], Image.LANCZOS).save(p)
 class Pics(dict): pass
-# ---------------------------------------------------------------- Auto-Approve, Ticket Tick, Context Leech, Backlog Brute
+# ---------------------------------------------------------------- Auto-Approve, Ticket Tick, Focus Leech, Backlog Brute
 A["eye_auto"] = lambda: iris("#f3ecd2", "#46a86c", "#143522", "wide", (0, .05), .7)
 A["eye_tick"] = lambda: iris("#f2dcae", "#d8541f", "#3a0f0a", "slit", (0, 0), .8)
 A["eye_leech"] = lambda: iris("#d9ecd9", "#2f8f8a", "#0d2f36", "round", (0, 0), .74, tired=True)
@@ -123,7 +123,7 @@ def jug():
     return im
 @art
 def jug_label():
-    im, d = new(420, 180, "#e6dabd"); d.rectangle(B(8, 8, 412, 172), outline="#1d5f68", width=7*S); T(d, 210, 60, "CONTEXT", SER, 62, "#1d5f68"); T(d, 210, 126, "128k, NOW 3", MONO, 40, RED); return grime(im)
+    im, d = new(420, 180, "#e6dabd"); d.rectangle(B(8, 8, 412, 172), outline="#1d5f68", width=7*S); T(d, 210, 60, "FOCUS", SER, 62, "#1d5f68"); T(d, 210, 126, "3 DROPS LEFT", MONO, 36, RED); return grime(im)
 def tkface(k_):
     im, d = new(420, 300, ("#e0c58f", "#d9d0b4", "#dcb98a")[k_]); d.rectangle(B(12, 12, 408, 288), outline="#7a3420", width=6*S); T(d, 210, 262, ("#0001, 9 YEARS OLD", "DUPLICATE OF #0003", "ALREADY DONE")[k_], MONO, 27, "#7a3420"); [d.ellipse(B(x-9, y-9, x+9, y+9), fill="#5a4030") for x in (0, 420) for y in range(20, 300, 32)]; return grime(im, 26, 20+k_)
 for _k in range(3): A["tkface%d" % _k] = (lambda k_: lambda: tkface(k_))(_k)

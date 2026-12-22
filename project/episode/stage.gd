@@ -43,6 +43,7 @@ static var SHOTS := {
 	"office": [Vector3(0.1, 2.5, 7.4), Vector3(0.1, 1.1, -0.4), 40.0],
 	"desk_row": [Vector3(-0.4, 1.8, 3.4), Vector3(-0.2, 1.25, -1.2), 42.0],
 	"plate": [Vector3(0.5, 1.55, 2.6), Vector3(0.9, 1.15, -0.1), 34.0],
+	"lunch": [Vector3(1.55, 2.15, 2.35), Vector3(1.75, 1.5, 0.3), 34.0],      # the table alone: both patties, both signs
 	"claude": [Vector3(0.2, 1.6, 2.1), Vector3(1.2, 1.35, -0.3), 36.0],
 	"cabinet": [Vector3(1.2, 1.5, 3.4), Vector3(3.0, 1.0, -0.4), 34.0],
 	"cabinet_low": [Vector3(1.6, 0.6, 2.4), Vector3(3.0, 1.2, -0.5), 40.0],
@@ -564,17 +565,18 @@ func _table() -> void:
 			Kit.box(sear, Vector3(0.03, 0.012, 0.26), Vector3(-0.09 + b * 0.09, 0.05, 0), Color("#3a2620")).rotation.y = 0.35
 		var card := Kit.box(table, Vector3(0.45, 0.2, 0.02), at + Vector3(0, 0.2, -0.3), Color("#f2dfb5"))
 		card.rotation.x = -0.25
-		var name_tag := Kit.sign(card, Rules.PATTIES[p], Vector3(0, 0.035, 0.012), 30, Color("#493530"), Kit.MONO_FONT, false)
+		var name_tag := Kit.sign(card, "?", Vector3(0, 0.035, 0.012), 30, Color("#493530"), Kit.MONO_FONT, false)
 		name_tag.outline_size = 0
-		var tag := Kit.sign(card, "AWAITING PROOF", Vector3(0, -0.05, 0.012), 13, Color("#685449"), Kit.MONO_FONT, false)
+		var tag := Kit.sign(card, "WHICH ONE?", Vector3(0, -0.05, 0.012), 13, Color("#685449"), Kit.MONO_FONT, false)
 		tag.outline_size = 0
-		patties.append({"node": patty, "glint": glint, "sear": sear, "tag": tag})
+		patties.append({"node": patty, "glint": glint, "sear": sear, "tag": tag, "name": name_tag, "card": card, "at": at, "card_at": card.position})
 	brief_sheet = Kit.box(table, Vector3(0.3, 0.012, 0.22), Vector3(0, 1.022, 0.36), Color("#fff6d8"))
 	Kit.box(brief_sheet, Vector3(0.2, 0.004, 0.02), Vector3(0, 0.008, -0.05), Color("#b05e18"))
 	Kit.box(brief_sheet, Vector3(0.2, 0.004, 0.02), Vector3(0, 0.008, 0.02), Color("#493530"))
 	sync_patty(false, [false, false], [false, false])
 
-## The plate as the rules have it. `wet` 0 or 1 marks the patty somebody just did the wrong thing to.
+## The plate as the rules have it. `wrong` 0 or 1 marks the patty somebody just did the wrong thing to.
+## Nobody knows which patty is which until Torque has looked: until then both signs say "?".
 func sync_patty(brief: bool, made: Array, verified: Array, wrong := -1, scanned := false) -> void:
 	brief_sheet.visible = brief
 	for p in 2:
@@ -582,13 +584,41 @@ func sync_patty(brief: bool, made: Array, verified: Array, wrong := -1, scanned 
 		bit.glint.visible = (p == 0 and made[0]) or (wrong == p and p == 1)
 		bit.sear.visible = (p == 1 and made[1]) or (wrong == p and p == 0)
 		bit.node.material_override = Kit.mat(Color("#c97474") if p == 0 and made[0] else (Color("#995b39") if p == 1 and made[1] else Color("#8f8b8d")))
-		bit.tag.text = "PROOF OK" if verified[p] else "AWAITING PROOF"
-		if scanned and not made[p]:      # what the scan found, written where it applies
-			bit.tag.text = ["GLINT: BLITZO", "SEAR: CLAUDE"][p]
+		var looked: bool = scanned or made[p] or verified[p]
+		bit.name.text = Rules.PATTIES[p] if looked else "?"
+		bit.tag.text = "WHICH ONE?" if not looked else "NO MARK YET"
+		if made[p]:
+			bit.tag.text = "CHECKED" if verified[p] else "NOT CHECKED"
+		elif looked and brief:           # the plan says who does what
+			bit.tag.text = ["SHINE: BLITZO", "LINES: CLAUDE"][p]
 		bit.tag.modulate = Color("#235f48") if verified[p] else Color("#685449")
 
 func show_table(on: bool) -> void:
 	table.visible = on
+	for bit in patties:
+		bit.node.position = bit.at
+		bit.card.position = bit.card_at
+		bit.card.rotation = Vector3(-0.25, 0, 0)
+
+## The printer's last word on lunch: the signs fall over and the two patties change places. Only the marks
+## on the patties still say which is which.
+func shuffle_table(time := 0.6) -> void:
+	for p in 2:
+		var bit: Dictionary = patties[p]
+		var there: Vector3 = patties[1 - p].at
+		var flat: Vector3 = bit.card_at + Vector3(0, -0.13, -0.06)
+		if reduced or time <= 0.0:
+			bit.node.position = there
+			bit.card.position = flat
+			bit.card.rotation = Vector3(-1.5, 0, 0)
+			continue
+		var tw := create_tween().set_trans(Tween.TRANS_SINE)
+		tw.tween_property(bit.card, "rotation", Vector3(-1.5, 0, 0), time * 0.5).set_ease(Tween.EASE_IN)
+		tw.parallel().tween_property(bit.card, "position", flat, time * 0.5)
+		# Round each other, one in front and one behind, so they never pass through.
+		var mid: Vector3 = (bit.at + there) / 2.0 + Vector3(0, 0, 0.21 if p == 0 else -0.13)
+		tw.tween_property(bit.node, "position", mid, time * 0.5).set_ease(Tween.EASE_IN)
+		tw.tween_property(bit.node, "position", there, time * 0.5).set_ease(Tween.EASE_OUT)
 
 # ---------------------------------------------------------------- False Green: the build board
 

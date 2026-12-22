@@ -27,6 +27,7 @@ const CAMP_INTRO := [
 	"Blitzo: Which human?",
 	"Duff: (from the hallway) Somebody say human?",
 	"Vig: That one.",
+	"Claude: He plays everything we make and tells us if it's any fun. Without him we're just making things at each other.",
 	{"cast": ["vig", "blitzo", "torque", "claude", "draper"]},
 	"A scarf crosses the window. Then, for once, it comes in through the door.",
 	"Draper: Don't panic. I've read the letter. The kerning is criminal.",
@@ -34,17 +35,18 @@ const CAMP_INTRO := [
 	"Draper: They sent one to every studio in town. Three of them already stopped answering their phones. I'd like us not to be four.",
 	{"pose": ["lead", "hero"]},
 	"Lead: Then we go and get them before they get to Duff.",
-	"Torque: Before anyone goes anywhere: roles. Somebody calls it, somebody builds, somebody reviews, somebody breaks it on purpose.",
-	"Torque: And somebody stays on the hooks. Our hooks watch every place we go. If they cut them, we're working blind.",
+	"Torque: Before anyone goes anywhere: jobs. One of us calls the shots, one builds, one checks, and one breaks things on purpose, before somebody else does.",
+	"Torque: And one stays back to keep watch. We leave tripwires everywhere we go. We call them hooks. If they cut those, we can't see what's coming.",
 	"Vig: {lead} picks. {lead} is leading this one.",
 ]
 const TUTORIAL_PRE := [
 	{"foes": [], "shot": "wide"},
-	"Something crawls out of the printer tray. Two somethings.",
-	"Blitzo: A Ticket Tick and a Flaky Test. Old friends.",
-	"Torque: Watch the weakness chart. Build, Break, Review, Test, Ship. Hit what it's weak to and it goes down.",
-	"Vig: Knock one down and you get One More. Knock them all down and we ship it.",
-	"Draper: And if you've got One More and nothing to hit, pass the baton. I'm on the hooks; pass it to me and I'll swap in.",
+	"Something crawls out of the printer tray. Two somethings. They head straight for Duff's door.",
+	"Blitzo: The flat one's a Ticket Tick. It's a chore with legs. The other's a Flaky Test. It only works when you're not looking.",
+	"Claude: They get to Duff, nobody plays the game, and the letter wins.",
+	"Vig: Then they don't get to Duff.",
+	"Torque: Don't just swing at them. Everything has one thing it can't stand. Hit it with that and it falls over.",
+	"Blitzo: And while it's on the floor, you get another go!",
 ]
 const TUTORIAL_POST := [
 	"Claude: That was almost too easy.",
@@ -52,7 +54,7 @@ const TUTORIAL_POST := [
 	"Draper: Then let's not do it the same way twice.",
 	"Vig: Torque, where did the letter come from?",
 	{"pose": ["torque", "scan"]},
-	"Torque: Somewhere that's all green lights and no tests. I'm getting a map.",
+	"Torque: Somewhere every light is green and nobody's checked a thing. I'm getting a map.",
 ]
 
 const ARC := [
