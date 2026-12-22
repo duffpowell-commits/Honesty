@@ -47,6 +47,7 @@ var phone := false
 var tab := 0
 var history: Array[String] = []
 var prefs := {"reduce": false, "large": false, "sound": true}
+var unsaved := false         # the save file could not be written: the menu says so instead of promising
 var progress := {"chapter": "", "done": [], "mistakes": 0, "turns": 0}
 var logo: Texture2D
 var wide_art: Array = []     # the sideways title's paintings: [[texture, keep (Rect2, fractions), table top (fraction)], ...]
@@ -771,7 +772,8 @@ func _phone(s: Vector2) -> void:
 				_text(state.to_upper(), Rect2(inner.position.x, y, inner.size.x, 22 * k), 11, GREEN if state == "closed" else GOLD, Kit.MONO_FONT,
 					HORIZONTAL_ALIGNMENT_RIGHT)
 				y += 30 * k
-			_text("Turns taken: %d\nWrong calls: %d\nSaved automatically after every turn." % [progress.turns, progress.mistakes],
+			_text("Turns taken: %d\nWrong calls: %d\n%s" % [progress.turns, progress.mistakes,
+				"NOT SAVED: the save file can’t be written." if unsaved else "Saved automatically after every turn."],
 				Rect2(inner.position.x, y + 8 * k, inner.size.x, 80 * k), 12, DIM, Kit.MONO_FONT)
 		3:
 			var names := [["reduce", "Reduce motion"], ["large", "Larger text"], ["sound", "Sound"]]
@@ -805,7 +807,7 @@ func _phone(s: Vector2) -> void:
 			var y5 := inner.position.y + 4 * (bh + 5 * k)
 			var kw := inner.size.x / 2.0 - 3 * k if keys.size() == 1 else inner.size.x * 0.31
 			var kx := inner.end.x - keys.size() * kw - (keys.size() - 1) * 5 * k
-			_text("Build " + build_id() + ("" if up == null or up.said == "" else "\n" + up.said), Rect2(inner.position.x, y5 + 2 * k, kx - inner.position.x - 6 * k, bh * 1.6),
+			_text("Not saved. It won’t be kept next time." if unsaved else "Build " + build_id() + ("" if up == null or up.said == "" else "\n" + up.said), Rect2(inner.position.x, y5 + 2 * k, kx - inner.position.x - 6 * k, bh * 1.6),
 				11 if keys.size() == 1 else 10, DIM, Kit.MONO_FONT).set_meta("build", build_id())
 			for i in keys.size():
 				_button(Rect2(kx + i * (kw + 5 * k), y5, kw, bh), keys[i][0], "", 4, true, keys[i][2], keys[i][1])
