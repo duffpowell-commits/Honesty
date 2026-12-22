@@ -190,7 +190,7 @@ func add_fox(id: String, at: Vector3, yaw := PI) -> Dictionary:
 	m.set_process(false)
 	m.snap_to(Vector3.ZERO, 0.0)
 	var act := Acting.new(m, ACT_INDEX[id])
-	var shadow := Kit.disc(root, 0.42, 0.002, Vector3(0, 0.012, 0), Color(0.05, 0.03, 0.08, 0.34), 20)
+	var shadow := Kit.disc(root, 0.42, 0.002, Vector3(0, 0.04, 0), Color(0.05, 0.03, 0.08, 0.34), 20)
 	shadow.material_override = Kit.mat(Color(0.05, 0.03, 0.08, 0.34), 0.0, true)
 	var a := _actor(id, root, 1.85, "fox")
 	a.mover = m
@@ -237,7 +237,7 @@ func add_enemy(key: String, id: String, at: Vector3, yaw := 0.0) -> Dictionary:
 				p.play(list[0])
 	else:
 		h = _greybox(body, e.model.trim_prefix("grey:"))
-	var shadow := Kit.disc(root, 0.55 * clampf(h / 1.6, 0.6, 1.8), 0.002, Vector3(0, 0.012, 0), Color(0.05, 0.03, 0.08, 0.4), 20)
+	var shadow := Kit.disc(root, 0.55 * clampf(h / 1.6, 0.6, 1.8), 0.002, Vector3(0, 0.04, 0), Color(0.05, 0.03, 0.08, 0.4), 20)
 	shadow.material_override = Kit.mat(Color(0.05, 0.03, 0.08, 0.4), 0.0, true)
 	var a := _actor(key, root, h, "enemy")
 	a.body = body
@@ -250,7 +250,7 @@ func _actor(key: String, root: Node3D, h: float, kind: String) -> Dictionary:
 	var a := {"key": key, "id": key, "root": root, "height": h, "kind": kind, "mover": null, "act": null, "body": null,
 		"home": Vector3.ZERO, "yaw": 0.0, "down": false, "ko": false, "float": false, "phase": Kit.noise(actors.size(), 5) * TAU,
 		"stars": null, "ring": null}
-	var ring := Kit.disc(root, 0.75 if kind == "enemy" else 0.55, 0.01, Vector3(0, 0.03, 0), Color("#ffffff"), 32)
+	var ring := Kit.disc(root, 0.75 if kind == "enemy" else 0.55, 0.01, Vector3(0, 0.05, 0), Color("#ffffff"), 32)
 	ring.material_override = Kit.mat(Color(1, 1, 1, 0.0), 0.8, true).duplicate()
 	ring.visible = false
 	a.ring = ring

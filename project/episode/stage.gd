@@ -301,7 +301,7 @@ func _cast() -> void:
 	offline_sign.hide()
 
 func _shadow(m: Node3D) -> void:
-	var blob := Kit.disc(m, 0.42, 0.002, Vector3(0, 0.012, 0), Color(0.05, 0.03, 0.08, 0.34), 20)
+	var blob := Kit.disc(m, 0.42, 0.002, Vector3(0, 0.034, 0), Color(0.05, 0.03, 0.08, 0.34), 20)
 	blob.material_override = Kit.mat(Color(0.05, 0.03, 0.08, 0.34), 0.0, true)
 	blob.scale = Vector3(0.8, 1, 1.25)
 
