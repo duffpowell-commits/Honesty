@@ -326,7 +326,8 @@ func _main() -> void:
 				else:
 					state.data.step = "finale"
 			"days":
-				await days()
+				if not await days():
+					return
 				state.start_arc(state.data.arc + 1)
 				state.data.step = "arc_intro"
 			"finale":
@@ -343,8 +344,8 @@ func _main() -> void:
 				await card("CAMPAIGN COMPLETE", "The loop stays open.\nBattles: %d · Losses: %d · SHIP ITs: %d · Baton passes: %d · Dual techs: %d" % [
 					state.data.stats.battles, state.data.stats.losses, state.data.stats.all_outs, state.data.stats.batons, state.data.stats.duals],
 					[["title", "Title screen"]])
-				get_tree().reload_current_scene()
-				return
+				if await _leave():
+					return
 
 func _title(loaded: Dictionary) -> void:
 	UI.clear(screen)
@@ -391,13 +392,16 @@ func _draw_title(has_save: bool) -> void:
 	UI.label(screen, "SLOP WARS", Vector2(0, 18), 64, UI.GOLD, UI.SLANT, W(), HORIZONTAL_ALIGNMENT_CENTER)
 	UI.label(screen, "THE FULL AUTOMATION", Vector2(0, 96), 28, UI.CREAM, UI.SLANT, W(), HORIZONTAL_ALIGNMENT_CENTER)
 	UI.label(screen, "A campaign in five arcs · placeholder art build", Vector2(0, 136), 17, UI.DIM, UI.BODY, W(), HORIZONTAL_ALIGNMENT_CENTER)
-	var row := [["new", "NEW CAMPAIGN", UI.CREAM if has_save else UI.GOLD, 28], ["prologue", "PROLOGUE: THE MORNING", UI.DIM, 19]]
+	var row := [["new", "NEW CAMPAIGN", UI.CREAM if has_save else UI.GOLD, 28], ["prologue", "PROLOGUE: THE MORNING", UI.DIM, 20]]
 	if has_save:
 		row.push_front(["continue", "CONTINUE", UI.GOLD, 28])
 	var bw := minf(320.0, (W() - 48.0 - (row.size() - 1) * 16.0) / row.size())
 	var x := (W() - row.size() * bw - (row.size() - 1) * 16.0) / 2.0
 	for b in row:
-		tap_button(b[1], Rect2(x, H() - 90, bw, 64), b[0], b[2], b[3])
+		var px: int = b[3]            # three buttons on a 16:9 screen are narrower: the words shrink to fit
+		while px > 14 and UI.SLANT.get_string_size(b[1], HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > bw - 30.0:
+			px -= 1
+		tap_button(b[1], Rect2(x, H() - 90, bw, 64), b[0], b[2], px)
 		x += bw + 16.0
 
 func lead_screen() -> String:
@@ -783,9 +787,8 @@ func fight(foes: Array, seed: int, ambush: bool, kind: String, teach := false) -
 				state.data.difficulty = "safe"
 				snap = state.snapshot()
 			"title":
-				state.save()
-				get_tree().reload_current_scene()
-				return false
+				if await _leave():
+					return false
 	return false
 
 func results(res: Dictionary) -> void:
@@ -892,7 +895,7 @@ func resolve(n: Dictionary) -> bool:
 		"rest":
 			state.rest()
 			sfx("up")
-			await card("SAFE ROOM", "The crew gets their breath back. HP and SP restored. Progress saved.", [["ok", "Move on"], ["roles", "Change the lineup"]])
+			await card("SAFE ROOM", "The crew gets their breath back. HP and SP restored. " + ("NOT SAVED: the save file can’t be written." if State.unsaved else "Progress saved."), [["ok", "Move on"], ["roles", "Change the lineup"]])
 			if autoplay:
 				pass
 		"cache":
@@ -949,7 +952,8 @@ func map_screen() -> int:
 	var auto_pick := "n%d" % _auto_next()
 	var id := await wait_for(ids, auto_pick)
 	if id == "menu":
-		var m := await card("MENU", "Field: %s\nLv %d crew · Budget %d" % [arc.field, state.data.foxes[state.data.lead].lv, state.data.cash],
+		var m := await card("MENU", "Field: %s\nLv %d crew · Budget %d%s" % [arc.field, state.data.foxes[state.data.lead].lv, state.data.cash,
+				"\nNOT SAVED: the save file can’t be written." if State.unsaved else ""],
 			[["back", "Back to the map"], ["roles", "Roles and lineup"], ["items", "Items"], ["title", "Save and quit to title"]])
 		match m:
 			"roles":
@@ -957,11 +961,18 @@ func map_screen() -> int:
 			"items":
 				await _items_screen()
 			"title":
-				state.save()
-				get_tree().reload_current_scene()
-				return -1
+				if await _leave():
+					return -1
 		return await map_screen()
 	return int(id.trim_prefix("n"))
+
+## Save and quit to title. If it can't be saved, the player decides whether to go anyway. True when leaving.
+func _leave() -> bool:
+	if not state.save() and await card("NOT SAVED", "The save file can’t be written. The phone may be full.\nIf you quit now, you go back to your last save.",
+			[["stay", "Keep playing"], ["quit", "Quit anyway"]], "", UI.RED) != "quit":
+		return false
+	get_tree().reload_current_scene()
+	return true
 
 ## The map, drawn for the screen's shape. Upright: the crew across the top and the floor climbing from
 ## the bottom (start) to the top (stairs). Sideways: the crew down the left, the floor running from
@@ -1103,7 +1114,8 @@ func _items_screen() -> void:
 
 # ---------------------------------------------------------------- studio days
 
-func days() -> void:
+## False only if the player quits to the title (after losing a practice fight).
+func days() -> bool:
 	arena.go_studio(_arcs_won())
 	play_music("theme")
 	await story(Story.DAYS_INTRO[mini(state.data.arc, Story.DAYS_INTRO.size() - 1)])
@@ -1138,7 +1150,7 @@ func days() -> void:
 		var res := state.do_activity(act, args)
 		if res.spar:
 			if not await fight(state.spar_foes(), 900 + state.data.arc * 10 + state.data.day, false, "battle"):
-				return
+				return false
 			arena.go_studio(_arcs_won())
 			play_music("theme")
 			state.finish_spar()
@@ -1150,6 +1162,7 @@ func days() -> void:
 		for r in res.rank_up:
 			await bond_scene(r[0], r[1], r[2])
 		state.save()
+	return true
 
 func _day_menu() -> String:
 	UI.clear(screen)
