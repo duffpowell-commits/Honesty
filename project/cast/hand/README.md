@@ -14,5 +14,5 @@ No mesh or paint is copied from the approved rigs; the one picture reused is the
   rig's own talking clip, unchanged).
 - **Textures:** colour 2048 JPEG, normals 1024 PNG.
 
-The campaign uses these (`campaign/arena.gd` `RIG`). The prologue (`episode/stage.gd`) still uses the approved
-rigs, whose hashes its tests pin.
+The campaign (`campaign/arena.gd` `RIG`) and the prologue (`episode/stage.gd`) both use these. The approved rigs
+stay in the repo, out of the export. Vig's third eye doesn't blink here: the lid was part of the approved rig.

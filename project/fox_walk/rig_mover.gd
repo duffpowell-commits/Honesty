@@ -57,7 +57,8 @@ func setup(fox_scene: Node3D, library = null) -> void:
 	player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	skel = fox.find_children("*", "Skeleton3D", true, false)[0]
 	rig = skel.get_parent()
-	idle_clip = player.get_animation_list()[0]
+	# The gestures were posed over the talking clip. The hand-built foxes carry other clips beside it.
+	idle_clip = "talk_kinemiq" if player.has_animation("talk_kinemiq") else player.get_animation_list()[0]
 	if library is AnimationLibrary:
 		player.add_animation_library("delivered", library)
 		if library.has_animation("idle_inplace"):

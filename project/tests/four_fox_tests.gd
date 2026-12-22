@@ -1,5 +1,5 @@
 extends SceneTree
-## The four-fox opening (T-057): Blitzo, Torque and Claude on their approved rigs beside Vig. Builds
+## The four-fox opening (T-057): the hand-built Blitzo, Torque and Claude beside Vig. Builds
 ## the real Stage and steps it at game rate. Run from project/:
 ##   godot --headless --path . --script res://tests/four_fox_tests.gd
 ## Prints one line per check, then "FOUR FOX PASS" (exit 0) or "FOUR FOX FAIL" (exit 1).
@@ -9,10 +9,12 @@ const Stage = preload("res://episode/stage.gd")
 const RigMover = preload("res://fox_walk/rig_mover.gd")
 const VigMover = preload("res://fox_walk/vig_mover.gd")
 const DT := 1.0 / 30.0
+## The approved rigs, whose bones the hand-built foxes stand on: still here, unchanged, out of the export.
 ## Honesty assets/fox-rigs-approved @ edde8714, handoff/APPROVED-FOX-RIG-INTAKE.md.
 const RIGS := {1: ["res://cast/rigs/Blitzo-35k-KinemIQ-talking.glb", "0c776d022da5f4f5a97c38f5ebd027995565d6f115b4c46a9bfb9cfddfddb802"],
 	2: ["res://cast/rigs/Torque-35k-KinemIQ-talking.glb", "c18d92b13ca65fff8d7729afeba64892538c5912ebccc3d663dbab0b7bbe7564"],
 	3: ["res://cast/rigs/Claude-35k-KinemIQ-talking.glb", "d6c9e506bf0c1978c3e7c92d8cd5fa0e7ccf969ca1dbe1950d344d34d113a08e"]}
+const HAND := {1: "res://cast/hand/blitzo.glb", 2: "res://cast/hand/torque.glb", 3: "res://cast/hand/claude.glb"}
 
 var failed := 0
 
@@ -40,7 +42,16 @@ func _run() -> void:
 	for i in RIGS:
 		var m: Node3D = stage.mover(i)
 		var name: String = Stage.NAMES[i]
-		check(m.get_script() == RigMover and m.fox.scene_file_path == RIGS[i][0], "%s stands on the approved rig with the rig mover" % name)
+		check(m.get_script() == RigMover and m.fox.scene_file_path == HAND[i], "%s is the hand-built model, on the rig mover" % name)
+		var approved: Node3D = load(RIGS[i][0]).instantiate()
+		var bones: Skeleton3D = approved.find_children("*", "Skeleton3D", true, false)[0]
+		var apart := 0.0 if bones.get_bone_count() == m.skel.get_bone_count() else INF
+		for k in bones.get_bone_count():
+			var there: int = m.skel.find_bone(bones.get_bone_name(k))
+			apart = maxf(apart, INF if there < 0 else bones.get_bone_global_rest(k).origin.distance_to(m.skel.get_bone_global_rest(there).origin))
+		check(apart < 0.001, "%s has the approved rig's own bones, in the same places" % name)
+		check(m.idle_clip == "talk_kinemiq", "%s stands on the clip the gestures were posed over" % name)
+		approved.free()
 		var overrides := 0
 		for part in m.fox.find_children("*", "MeshInstance3D", true, false):
 			for k in part.get_surface_override_material_count():

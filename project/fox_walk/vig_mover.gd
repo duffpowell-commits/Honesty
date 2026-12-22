@@ -78,8 +78,10 @@ func setup(fox_scene: Node3D, _gait = null) -> void:
 	rig = fox.get_node("Vig_Professional_Rig")
 	skel = fox.find_children("*", "Skeleton3D", true, false)[0]
 	lid = fox.find_child("ThirdEyeUpperLid", true, false)
-	blink_clip = player.get_animation("ThirdEyeBlink")
-	for t in blink_clip.get_track_count():
+	# The hand-built Vig has no third-eye lid of his own, so he has no blink until his face is animated.
+	if lid != null:
+		blink_clip = player.get_animation("ThirdEyeBlink")
+	for t in (blink_clip.get_track_count() if lid != null else 0):
 		if blink_clip.track_get_type(t) == Animation.TYPE_BLEND_SHAPE:
 			var shape := lid.find_blend_shape_by_name(str(blink_clip.track_get_path(t)).get_slice(":", 1))
 			if shape >= 0:

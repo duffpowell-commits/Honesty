@@ -13,21 +13,16 @@ const Kit = preload("res://episode/kit.gd")
 const Wardrobe = preload("res://episode/wardrobe.gd")
 const Rules = preload("res://episode/rules.gd")
 const VigMover = preload("res://fox_walk/vig_mover.gd")
-## Vig is the approved rig with its own textures, studio logo and third-eye blink (T-057); the other
-## three are still the cast GLBs below. CAST[0] stays for anything that reads the old cast model.
-## vig_rig_lidfix.glb is a derived copy of the approved vig_rig.glb (kept byte for byte beside it) in
-## which only the third-eye lid's skin weights match the face under it (tools/rig/vig_lid_weights.py),
-## so the blink closes over the eye in Blitzo's poses. Duff's call, Dec 13.
-const VIG_RIG := preload("res://cast/vig_rig/vig_rig_lidfix.glb")
-## Blitzo, Torque and Claude on their approved rigs (Honesty assets/fox-rigs-approved @ edde8714, files
-## unchanged). They carry only their own talking idle, so they stand on it and cut between spots until
-## the studio's walk clips land (fox_walk/rig_mover.gd). Index -> rig, as in NAMES.
+## The four foxes are the hand-built models the campaign uses (cast/hand/README.md), on the approved rigs' own
+## 25 bones. Vig keeps his pilot mover and its walk; the other three stand on their talking clip and cut
+## between spots until the studio's walk clips land (fox_walk/rig_mover.gd). Index -> model, as in NAMES.
+## CAST[0] stays for anything that reads the old cast model.
+const VIG_RIG := preload("res://cast/hand/vig.glb")
 const RigMover = preload("res://fox_walk/rig_mover.gd")
 const Place = preload("res://sets/place.gd")
 const FoxMover = preload("res://fox_walk/fox_mover.gd")
-const RIGS := {1: preload("res://cast/rigs/Blitzo-35k-KinemIQ-talking.glb"),
-	2: preload("res://cast/rigs/Torque-35k-KinemIQ-talking.glb"),
-	3: preload("res://cast/rigs/Claude-35k-KinemIQ-talking.glb")}
+const RIGS := {1: preload("res://cast/hand/blitzo.glb"), 2: preload("res://cast/hand/torque.glb"),
+	3: preload("res://cast/hand/claude.glb")}
 ## Fable is rigged to the cast skeleton, so with Claude on his approved rig Fable copies a hidden cast
 ## Claude that stands where Claude stands, and the acting is mirrored onto it while Fable shows.
 var fable_driver: Node3D

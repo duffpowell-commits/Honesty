@@ -17,7 +17,7 @@ const FoxMover = preload("res://fox_walk/fox_mover.gd")
 const Place = preload("res://sets/place.gd")
 const Foe = preload("res://campaign/foe.gd")
 ## The hand-built foxes: the approved designs on the approved 25-bone skeletons (cast/hand/README.md). The
-## prologue still uses the approved rigs themselves.
+## prologue uses them too.
 const RIG := {"vig": "res://cast/hand/vig.glb", "blitzo": "res://cast/hand/blitzo.glb",
 	"torque": "res://cast/hand/torque.glb", "claude": "res://cast/hand/claude.glb"}
 const DRAPER_BODY := "res://cast/claude.glb"

@@ -1,5 +1,5 @@
 extends SceneTree
-## Vig on his approved rig in the real office (T-057). Builds the real Stage, steps it at game rate and
+## The hand-built Vig, on the approved rig's bones, in the real office (T-057). Builds the real Stage, steps it at game rate and
 ## checks what Duff asked for. Run from project/:
 ##   godot --headless --path . --script res://tests/vig_rig_tests.gd
 ## Prints one line per check, then "VIG RIG PASS" (exit 0) or "VIG RIG FAIL" (exit 1).
@@ -36,16 +36,15 @@ func _run() -> void:
 	var m: Node3D = stage.mover(0)
 	check(m.get_script() == VigMover, "Vig walks on the Vig mover (one mover, the pilot library)")
 	var fox: Node3D = m.fox
-	check(fox.scene_file_path == "res://cast/vig_rig/vig_rig_lidfix.glb", "the game builds Vig from the derived copy: %s" % fox.scene_file_path)
-	var lid_mesh: MeshInstance3D = fox.find_child("ThirdEyeUpperLid", true, false)
-	var head_only := true
-	var arrays := lid_mesh.mesh.surface_get_arrays(0)
-	var lb: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
-	var lw: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
-	for k in lb.size():
-		if lw[k] > 0.01 and str(lid_mesh.skin.get_bind_name(lb[k])) != "Head":
-			head_only = false
-	check(not head_only, "his third-eye lid follows the face's bones, not Head alone")
+	check(fox.scene_file_path == "res://cast/hand/vig.glb", "the game builds Vig from the hand-built model: %s" % fox.scene_file_path)
+	var approved: Node3D = load("res://cast/vig_rig/vig_rig.glb").instantiate()
+	var bones: Skeleton3D = approved.find_children("*", "Skeleton3D", true, false)[0]
+	var apart := 0.0 if bones.get_bone_count() == m.skel.get_bone_count() else INF
+	for k in bones.get_bone_count():
+		var there: int = m.skel.find_bone(bones.get_bone_name(k))
+		apart = maxf(apart, INF if there < 0 else bones.get_bone_global_rest(k).origin.distance_to(m.skel.get_bone_global_rest(there).origin))
+	check(apart < 0.001, "he has the approved rig's own bones, in the same places")
+	approved.free()
 	var meshes := {}
 	for part in fox.find_children("*", "MeshInstance3D", true, false):
 		meshes[part.name] = part
@@ -57,8 +56,7 @@ func _run() -> void:
 		if part.material_override != null:
 			overrides += 1
 	check(overrides == 0, "Vig keeps the rig's own materials (no paint, no override): %d overrides" % overrides)
-	check(meshes.has("StudioLogoInset") and meshes["StudioLogoInset"].visible, "his studio logo inset is on and visible")
-	var tex: Texture2D = (meshes["Mesh_0_001"].mesh.surface_get_material(0) as BaseMaterial3D).albedo_texture
+	var tex: Texture2D = (meshes.values()[0].mesh.surface_get_material(0) as BaseMaterial3D).albedo_texture
 	check(tex != null and tex.get_width() == 2048, "his body keeps its 2048 px texture")
 	var bone_patches := 0
 	for c in m.skel.get_children():
@@ -71,11 +69,8 @@ func _run() -> void:
 	stage.vig_settle_in("arrive_vig")
 	var start: Vector3 = m.position
 	var start_yaw: float = m.rotation.y
-	var lid: MeshInstance3D = meshes["ThirdEyeUpperLid"]
-	var closed := lid.find_blend_shape_by_name("ThirdEyeClosed")
 	var mover_still := true
 	var rig_moved := 0.0
-	var lid_after_settle := 0.0
 	var t := 0.0
 	var acting_floor := true
 	var clear := true
@@ -92,8 +87,6 @@ func _run() -> void:
 				clear = clear and (absf(local.x) > 1.1 + PAD or absf(local.y) > 0.5 + PAD)
 			for k in range(1, 4):
 				gap = minf(gap, Vector2(b.x - stage.mover(k).position.x, b.z - stage.mover(k).position.z).length())
-		if m.cine and m.player.current_animation_position >= 112.0 / 30.0:
-			lid_after_settle = maxf(lid_after_settle, lid.get_blend_shape_value(closed))
 		acting_floor = acting_floor and absf(m.rig.position.y - VigMover.FLOOR) < 1e-4 if m.cine else acting_floor
 	check(absf(t - 6.7) < 0.1, "the cinematic plays at game speed: %.2f s (clip 6.70 s)" % t)
 	check(clear, "his whole walk stays clear of every desk (%.2f m margin)" % PAD)
@@ -101,7 +94,6 @@ func _run() -> void:
 	check(mover_still, "while it plays the mover stands still: the clip is the only thing moving him")
 	check(rig_moved > 1.9, "the clip's root moves the rig itself (%.2f m)" % rig_moved)
 	check(acting_floor, "the clip's floor offset (+0.904 m) holds through the cinematic with acting on")
-	check(lid_after_settle >= 0.99, "his third eye closes in the office after he settles (peak %.2f)" % lid_after_settle)
 	var end_pos: Vector3 = m.position
 	var end_yaw: float = m.rotation.y
 	var pos_err := Vector2(end_pos.x - mark[0].x, end_pos.z - mark[0].z).length()
@@ -172,12 +164,14 @@ func _run() -> void:
 	check(legs_ok, "acting leaves his legs exactly on the clip's pose")
 	check(arm_moved, "the acting layer is on: the point gesture moves his arm off the clip")
 	check(m.player.current_animation == VigMover.IDLE_CLIP, "and settles back into idle_inplace")
-	var blinks_before: int = m.blinks
-	var peak := 0.0
+	# His face is not animated yet: nothing may move it until it is.
+	var face: MeshInstance3D = meshes.values()[0]
+	var moved := 0.0
 	for k in int(8.0 / DT):
 		stage.step(DT)
-		peak = maxf(peak, lid.get_blend_shape_value(closed))
-	check(m.blinks > blinks_before and peak >= 0.99, "standing in play he blinks his own ThirdEyeBlink (peak %.2f)" % peak)
+		for shape in face.get_blend_shape_count():
+			moved = maxf(moved, absf(face.get_blend_shape_value(shape)))
+	check(moved == 0.0, "standing in play nothing moves his face")
 
 	# --- reduced motion: no cinematic, straight to the mark ---
 	stage.reduced = true
