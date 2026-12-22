@@ -16,6 +16,7 @@ const RigMover = preload("res://fox_walk/rig_mover.gd")
 const VigMover = preload("res://fox_walk/vig_mover.gd")
 const FoxMover = preload("res://fox_walk/fox_mover.gd")
 const Place = preload("res://sets/place.gd")
+const Foe = preload("res://campaign/foe.gd")
 const RIG := {"vig": "res://cast/vig_rig/vig_rig_lidfix.glb", "blitzo": "res://cast/rigs/Blitzo-35k-KinemIQ-talking.glb",
 	"torque": "res://cast/rigs/Torque-35k-KinemIQ-talking.glb", "claude": "res://cast/rigs/Claude-35k-KinemIQ-talking.glb"}
 const DRAPER_BODY := "res://cast/claude.glb"
@@ -42,6 +43,7 @@ var cam_tween: Tween
 var fov_ref := 50.0
 var last_shot := Callable()    # the last shot that depends on the screen's shape, made again if it turns
 const REF_ASPECT := 16.0 / 9.0
+const POOL := 0.42             # how bright the lamplight under each enemy is
 const HAZE := 0.2              # how strong the lamp haze behind the enemy line is
 var shake := 0.0
 var clock := 0.0
@@ -52,6 +54,7 @@ var places := {}               # id -> Place, kept once built: a fight goes to t
 var glow: MeshInstance3D       # the arc's colour in the studio window during a fight
 var haze: MeshInstance3D       # lamp haze between the enemy line and the desks: dark enemies stand out on it
 var sun_back: DirectionalLight3D
+var soft_disc: GradientTexture2D
 var env := Environment.new()
 var deco := Node3D.new()
 var fx := Node3D.new()
@@ -225,7 +228,14 @@ func add_enemy(key: String, id: String, at: Vector3, yaw := 0.0) -> Dictionary:
 	var body := Node3D.new()
 	root.add_child(body)
 	var h := 1.4
-	if MODEL.has(e.model):
+	var rig: Foe = null
+	if Foe.has(id):
+		rig = Foe.new()
+		body.add_child(rig)
+		rig.setup(id, Kit.noise(actors.size(), 5) * 3.0)
+		rig.still = reduced
+		h = rig.height
+	elif MODEL.has(e.model):
 		h = MODEL[e.model][1]
 		var inst: Node3D = load(MODEL[e.model][0]).instantiate()
 		body.add_child(inst)
@@ -239,15 +249,51 @@ func add_enemy(key: String, id: String, at: Vector3, yaw := 0.0) -> Dictionary:
 		h = _greybox(body, e.model.trim_prefix("grey:"))
 	var shadow := Kit.disc(root, 0.55 * clampf(h / 1.6, 0.6, 1.8), 0.002, Vector3(0, 0.04, 0), Color(0.05, 0.03, 0.08, 0.4), 20)
 	shadow.material_override = Kit.mat(Color(0.05, 0.03, 0.08, 0.4), 0.0, true)
+	if rig != null:
+		_lamp_pool(root, h)
 	var a := _actor(key, root, h, "enemy")
 	a.body = body
+	a.rig = rig
 	a.id = id
 	a.float = e.get("villain", false) or e.model in ["grey:halluc", "grey:orb", "grey:loop", "grey:orphan"]
 	place(key, at, yaw)
 	return a
 
+## A pool of lamplight on the rug under an enemy: held upright the enemies are small and the rug is dark, and
+## this is what makes each one stand out of it.
+func _lamp_pool(root: Node3D, h: float) -> void:
+	var pool := MeshInstance3D.new()
+	var card := QuadMesh.new()
+	card.size = Vector2.ONE * (1.7 + h * 0.75)
+	card.orientation = PlaneMesh.FACE_Y
+	pool.mesh = card
+	pool.position.y = 0.03
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.albedo_texture = _soft_disc()
+	m.albedo_color = Color(1.0, 0.8, 0.5, POOL)
+	pool.material_override = m
+	pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(pool)
+
+func _soft_disc() -> GradientTexture2D:
+	if soft_disc == null:
+		soft_disc = GradientTexture2D.new()
+		soft_disc.fill = GradientTexture2D.FILL_RADIAL
+		soft_disc.fill_from = Vector2(0.5, 0.5)
+		soft_disc.fill_to = Vector2(1.0, 0.5)
+		soft_disc.width = 128
+		soft_disc.height = 128
+		soft_disc.gradient = Gradient.new()
+		soft_disc.gradient.set_color(0, Color(1, 1, 1, 1))
+		soft_disc.gradient.set_color(1, Color(1, 1, 1, 0))
+		soft_disc.gradient.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CUBIC
+	return soft_disc
+
 func _actor(key: String, root: Node3D, h: float, kind: String) -> Dictionary:
-	var a := {"key": key, "id": key, "root": root, "height": h, "kind": kind, "mover": null, "act": null, "body": null,
+	var a := {"key": key, "id": key, "root": root, "height": h, "kind": kind, "mover": null, "act": null, "body": null, "rig": null,
 		"home": Vector3.ZERO, "yaw": 0.0, "down": false, "ko": false, "float": false, "phase": Kit.noise(actors.size(), 5) * TAU,
 		"stars": null, "ring": null}
 	var ring := Kit.disc(root, 0.75 if kind == "enemy" else 0.55, 0.01, Vector3(0, 0.05, 0), Color("#ffffff"), 32)
@@ -460,7 +506,7 @@ func _process(delta: float) -> void:
 		if a.mover != null:
 			a.mover.step(delta)
 			a.act.apply(delta)
-		elif a.body != null and not a.ko:
+		elif a.rig == null and a.body != null and not a.ko:
 			# Enemies breathe: a slow bob, a squash on the down beat; floaters hover higher.
 			var t: float = clock * (1.6 if a.float else 2.2) + a.phase
 			var bob := sin(t) * (0.09 if a.float else 0.025) * (0.2 if reduced else 1.0)
@@ -618,7 +664,9 @@ func lunge(key: String, target_key: String, kind := "melee") -> float:
 	t.tween_interval(0.22)
 	t.tween_property(a.root, "position", from, 0.32).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	t.tween_callback(func(): pose(key, ""))
-	if a.kind == "enemy":
+	if a.rig != null:
+		a.rig.act("attack")
+	elif a.kind == "enemy":
 		var lean := create_tween()
 		lean.tween_property(a.body, "rotation:x", 0.35, 0.28).set_trans(Tween.TRANS_BACK)
 		lean.tween_property(a.body, "rotation:x", 0.0, 0.4)
@@ -627,6 +675,8 @@ func lunge(key: String, target_key: String, kind := "melee") -> float:
 ## A spell-like move: wind-up pose and a hop, a ring of the move's colour.
 func cast(key: String, color: Color) -> float:
 	var a: Dictionary = actors[key]
+	if a.rig != null:
+		a.rig.act("cast")
 	pose(key, "point_up" if Kit.noise(int(clock * 10)) < 0.5 else "arms_up", "angry")
 	var t := create_tween()
 	t.tween_property(a.root, "position", a.home + Vector3(0, 0.35, 0), 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
@@ -645,7 +695,9 @@ func flinch(key: String, color: Color, big := false) -> void:
 	t.tween_property(a.root, "position", a.home + back, 0.08).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
 	t.tween_property(a.root, "position", a.home, 0.35).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
 	t.tween_callback(func(): pose(key, "slump" if a.down else ""))
-	if a.body != null:
+	if a.rig != null:
+		a.rig.act("hit")
+	elif a.body != null:
 		var w := create_tween()
 		w.tween_property(a.body, "rotation:z", 0.25 if big else 0.12, 0.06)
 		w.tween_property(a.body, "rotation:z", 0.0, 0.4).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
@@ -659,6 +711,8 @@ func knock_down(key: String) -> void:
 		pose(key, "slump", "worried")
 		var t := create_tween()
 		t.tween_property(a.root, "rotation:x", -0.32, 0.25).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+	elif a.rig != null:
+		a.rig.act("down")
 	else:
 		var t := create_tween()
 		t.tween_property(a.body, "rotation:z", 1.1, 0.32).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
@@ -673,6 +727,9 @@ func stand_up(key: String) -> void:
 	if a.kind == "fox":
 		t.tween_property(a.root, "rotation:x", 0.0, 0.35)
 		pose(key, "")
+	elif a.rig != null:
+		a.rig.rise()
+		t.tween_interval(0.01)
 	else:
 		t.tween_property(a.body, "rotation:z", 0.0, 0.4)
 
@@ -698,6 +755,15 @@ func knock_out(key: String) -> void:
 		pose(key, "slump", "worried")
 		var t := create_tween()
 		t.tween_property(a.root, "rotation:x", -0.55, 0.4).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+	elif a.rig != null:
+		# It goes down its own way, then what is left of it folds into the floor.
+		a.rig.act("ko")
+		sparks(chest(key), Color("#ffe9c4"), 16)
+		var t := create_tween()
+		t.tween_interval(a.rig.player.get_animation("ko").length)
+		t.tween_property(a.body, "scale", Vector3(1.15, 0.05, 1.15), 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		t.tween_callback(func(): a.root.visible = false)
+		ring_burst(a.root.position, Color("#ffe9c4"), 2.0)
 	else:
 		# Enemies come apart: a squash, a pop of the arc's colour, and they sink away.
 		var t := create_tween()
@@ -836,3 +902,5 @@ func set_reduced(on: bool) -> void:
 	for k in actors:
 		if actors[k].act != null:
 			actors[k].act.still = on
+		if actors[k].rig != null:
+			actors[k].rig.still = on
