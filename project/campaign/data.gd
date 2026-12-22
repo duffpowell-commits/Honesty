@@ -80,7 +80,7 @@ const ROLE := {
 		"text": "Breaks it on purpose. Repro sets up a sure crit; Bug Bash hits everything. Items work better.",
 		"skills": [[1, "repro"], [6, "bug_bash"]]},
 	"harness": {"name": "Harness", "short": "HRN", "boost": "", "color": Color("#3fe6ff"),
-		"text": "Off the front line. Runs the hooks, feeds the crew SP every round and warns what's coming. Baton Pass swaps them in.",
+		"text": "Stays back. Warns what's coming, and gives the others SP (what skills cost) every round. Baton Pass swaps them in.",
 		"skills": []},
 }
 const FRONT := ["orchestrator", "builder", "reviewer", "playtester"]
@@ -143,7 +143,7 @@ const SKILL := {
 	"e_ship_all": {"name": "Silent Release", "kind": "attack", "type": "ship", "pow": 24, "sp": 0, "target": "all"},
 	"e_guard": {"name": "Lock the Branch", "kind": "buff", "stat": "def", "turns": 3, "sp": 0, "target": "self"},
 	"e_hype": {"name": "Hype Cycle", "kind": "buff", "stat": "atk", "turns": 3, "sp": 0, "target": "allies"},
-	"e_drain": {"name": "Drink Context", "kind": "drain", "pow": 16, "sp": 0, "target": "one"},
+	"e_drain": {"name": "Drink Focus", "kind": "drain", "pow": 16, "sp": 0, "target": "one"},
 	"cut_hook": {"name": "Cut the Hook", "kind": "cut", "sp": 0, "target": "none"},
 	"big_ship": {"name": "Ship Without Review", "kind": "attack", "type": "ship", "pow": 55, "sp": 0, "target": "all", "charge": true},
 	"big_break": {"name": "Rewrite History", "kind": "attack", "type": "break", "pow": 55, "sp": 0, "target": "all", "charge": true},
@@ -207,7 +207,7 @@ const BASE := {
 const ENEMY := {
 	"tick": {"name": "Ticket Tick", "hp": 34, "atk": 9, "def": 8, "agi": 12, "aff": {"break": "weak", "review": "resist"},
 		"moves": [["slop", 3], ["e_test", 1]], "xp": 9, "cash": 10},
-	"leech": {"name": "Context Leech", "hp": 44, "atk": 9, "def": 9, "agi": 8, "aff": {"review": "weak", "build": "resist"},
+	"leech": {"name": "Focus Leech", "hp": 44, "atk": 9, "def": 9, "agi": 8, "aff": {"review": "weak", "build": "resist"},
 		"moves": [["e_drain", 2], ["slop", 2]], "xp": 11, "cash": 12},
 	"brute": {"name": "Backlog Brute", "hp": 70, "atk": 12, "def": 12, "agi": 5, "aff": {"ship": "weak", "break": "resist"},
 		"moves": [["slop", 2], ["e_break", 2], ["spam", 1]], "xp": 18, "cash": 18},

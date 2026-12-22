@@ -21,7 +21,7 @@ const GREEN := Color("#8fe3b4")
 const FABLE := Color("#3fe6ff")
 const TINTS := [Color("#f0843c"), Color("#e0483c"), Color("#aab3c0"), Color("#d07a44"), Color("#c9a06a")]
 const ROLES := ["Plans. Parks. Freezes scope.", "Finds the bug. Stamps it. Tapes it.", "Scans. Verifies. Signs.",
-	"Builds and rewires.", "Two Context back. Costs the turn."]
+	"Builds and rewires.", "Two Focus back. Costs the turn."]
 const CHAPTERS := [["patty", "The Gray Patties"], ["green", "False Green"], ["drift", "Drift Hydra"], ["backlog", "Backlog Wave"],
 	["scope", "Scope Creep"]]
 
@@ -37,6 +37,7 @@ var speaker := ""
 var words := ""
 var waiting := false
 var cinema := false
+var beat := false            # a line or two between turns (Incident 1): Skip shows, the meters stay
 var hint := ""
 var guide := {}             # one visible button and its explanation, rebuilt with the bar
 var card := {}               # {title, sub, body, buttons: [[id, label], ...], tone}
@@ -176,40 +177,34 @@ func _step(fox: int, id: String, why: String, target := -1) -> Dictionary:
 	if mode == "foxes":
 		return {"key": "fox%d" % fox, "label": role, "why": why}
 	if open_fox != fox:
-		return {"key": "back", "label": "« Back", "why": "Choose %s for the next step." % role}
+		return {"key": "back", "label": "« Back", "why": "The next step is %s’s job." % role}
 	return {"key": "act:%s:%d" % [id, target], "label": job.label, "why": why}
 
 func _next_tap() -> Dictionary:
 	if rules == null or rules.over() or not card.is_empty() or phone or mode not in ["foxes", "actions"]:
 		return {}
 	if rules.enc == "drift" and not rules.scanned and rules.turns == 0 and open_fox in [-1, Rules.TORQUE]:
-		return _step(Rules.TORQUE, "scan", "Optional scan · 1 Context · no turn")
+		return _step(Rules.TORQUE, "scan", "Optional scan · 1 Focus · no turn")
 	if rules.enc != "patty":
 		return {}
 	if not rules.scanned:
-		return _step(Rules.TORQUE, "scan", "Scan for both clues. Free, no turn.")
+		return _step(Rules.TORQUE, "scan", "He can see inside. Right now we’d only be guessing.")
 	if rules.context == 0 or open_fox == Rules.COFFEE:
 		var coffee := rules.find_action(Rules.COFFEE, "coffee")
-		var why := "Recover %d Context for 1 turn." % coffee.gain
+		var why := "A tired team misses things. Get %d Focus back for 1 turn." % coffee.gain
 		if rules.context == 0 and rules.brief and rules.made != rules.verified:
-			why = "Verify needs 1 Context. Coffee adds 2."
+			why = "Torque can’t check anything properly when he’s worn out. Coffee gives back 2 Focus."
 		return _step(Rules.COFFEE, "coffee", why)
 	if not rules.brief:
-		return _step(Rules.VIG, "brief", "Write the brief Torque checks.")
+		return _step(Rules.VIG, "brief", "If we each make up our own marks, nobody can read them.")
 	if open_fox == Rules.TORQUE and rules.made.count(true) == 1:
-		return _step(Rules.TORQUE, "verify", "Only one mark is ready to sign.")
+		return _step(Rules.TORQUE, "verify", "Only one is marked. You can wait and check both at once.")
 	# Either order works. Follow Claude if the player picks COOKED first.
 	if not rules.made[0] and open_fox != Rules.CLAUDE:
-		var status := "Brief filed."
-		if rules.made[1]:
-			status = "COOKED signed." if rules.verified[1] else "COOKED marked."
-		return _step(Rules.BLITZO, "glint", status + " Give RAW a glint.", 0)
+		return _step(Rules.BLITZO, "glint", "Raw is the one that makes you sick. " + ("Mark it first." if not rules.made[1] else "It still has no mark."), 0)
 	if not rules.made[1]:
-		var status := "Brief filed."
-		if rules.made[0]:
-			status = "RAW signed." if rules.verified[0] else "RAW marked."
-		return _step(Rules.CLAUDE, "sear", status + " Sear COOKED.", 1)
-	return _step(Rules.TORQUE, "verify", "Sign the last mark." if rules.quality() == 1 else "Check both marks against the brief.")
+		return _step(Rules.CLAUDE, "sear", "Give the safe one its own mark, so nobody has to ask.", 1)
+	return _step(Rules.TORQUE, "verify", "One mark still hasn’t been checked." if rules.quality() == 1 else "Nobody checked the printer, and the cabinet blew open.")
 
 ## Reserve space above the real controls without adding another touch target.
 func _guide_above(bar: Rect2) -> float:
@@ -217,12 +212,12 @@ func _guide_above(bar: Rect2) -> float:
 		return bar.position.y
 	var w := minf(bar.size.x, 560 * k)
 	var title_h := _px(15) * 1.4
-	var detail_h := _px(13) * 1.4
+	var detail_h := _lines(guide.why, w - 20 * k, 13) * _px(13) * 1.4
 	var h := 10 * k + title_h + detail_h
 	var r := Rect2((size.x - w) / 2, bar.position.y - 6 * k - h, w, h)
 	_panel(r, CHAR, GOLD)
 	var at := r.position + Vector2(10, 4) * k
-	_text("Tap " + guide.label, Rect2(at, Vector2(w - 20 * k, title_h)), 15, GOLD)
+	_text("Tap " + (guide.label if mode == "foxes" or guide.key == "back" else "“%s”" % guide.label), Rect2(at, Vector2(w - 20 * k, title_h)), 15, GOLD)
 	at.y += title_h
 	_text(guide.why, Rect2(at, Vector2(w - 20 * k, detail_h)), 13, CREAM)
 	return r.position.y
@@ -292,15 +287,15 @@ func _tall(s: Vector2) -> void:
 	var talk_h := maxf(_talk_height(bar.size.x), 70 * k) if words != "" else 0.0
 	if not guide.is_empty():
 		# On shorter phones, let the meters sit over the bottom edge of the scene.
-		var sync_h := 24 * k if rules.enc == "patty" and rules.turns < 2 else 0.0
+		var sync_h := 24 * k if _meeting_due() else 0.0
 		y = minf(y, bottom - 62 * k - sync_h - talk_h)
 	if rules != null and not cinema and not quiet:
 		_meters(Rect2(pad, y, s.x - 2 * pad, 50 * k))
 		y += 56 * k
 		if guide.is_empty():
 			y += _brief(Rect2(pad, y, s.x - 2 * pad, 0)) + 6 * k
-		elif rules.enc == "patty" and rules.turns < 2:
-			_text("Turn 2 sync takes 1 extra Context.", Rect2(pad, y, bar.size.x, 22 * k), 12, GOLD)
+		elif _meeting_due():
+			_text("Team meeting on turn 2. It always takes 1 Focus.", Rect2(pad, y, bar.size.x, 22 * k), 12, GOLD)
 			y += 24 * k
 	if words != "":
 		_talk(Rect2(pad, y, bar.size.x, talk_h))
@@ -313,30 +308,46 @@ func _corner(s: Vector2, pad: float) -> void:
 		phone = true
 		armed = false
 		redraw(), "menu")
-	if cinema and card.is_empty():
+	if (cinema or beat) and card.is_empty():
 		# Landscape: under Menu. Portrait (round 1, Gate 2): under the picture, at the foot of the
 		# screen, so it never covers what the scene shows (the patty cards sit at the top right).
 		var at_y := pad + 56 * k if wide else s.y - pad - 44 * k
 		_button(Rect2(s.x - pad - 96 * k, at_y, 96 * k, 44 * k), "Skip »", "", 4, true,
 			func(): chose.emit("skip"), "skip")
 
+## Incident 1 shows one thing at a time: the turns first, Focus once there are jobs that cost it, the
+## meeting with them, and the mess when there is some (a wrong move; after that it is always there).
+func _new_player() -> bool:
+	return rules.enc == "patty"
+
+func _meeting_due() -> bool:
+	return _new_player() and rules.scanned and rules.turns < 2
+
 func _meters(r: Rect2) -> void:
 	_panel(r)
 	var third := r.size.x / 3.0
-	# Context: four pips the whole team spends from.
-	_text("CONTEXT", Rect2(r.position + Vector2(10, 5) * k, Vector2(third, 14 * k)), 10, DIM, Kit.MONO_FONT)
+	var left := rules.turns_left()
+	var x1 := third + 2 * k
+	if _new_player() and not rules.scanned:
+		_text("TURNS LEFT", Rect2(r.position + Vector2(10, 5) * k, Vector2(third, 14 * k)), 10, DIM, Kit.MONO_FONT)
+		_text(str(left), Rect2(r.position + Vector2(10, 17) * k, Vector2(40, 30) * k), 24, CREAM, Kit.TITLE_FONT)
+		_text("Then Blitzo eats one.", Rect2(r.position + Vector2(54 * k, 24 * k), Vector2(r.size.x - 60 * k, 20 * k)), 12, CREAM)
+		return
+	# Focus: four pips the whole team spends from.
+	_text("FOCUS", Rect2(r.position + Vector2(10, 5) * k, Vector2(third, 14 * k)), 10, DIM, Kit.MONO_FONT)
 	for i in Rules.MAX_CONTEXT:
 		var pip := _panel(Rect2(r.position + Vector2(10 + i * 19, 22) * k, Vector2(15, 19) * k),
 			FABLE if i < rules.context else Color("#3a3644"), INK, 4)
 		pip.set_meta("pip", i < rules.context)
 	# Each number has room for two digits before the small print beside it.
-	var left := rules.turns_left()
-	var x1 := third + 2 * k
 	_text("TURNS LEFT", Rect2(r.position + Vector2(x1, 5 * k), Vector2(third, 14 * k)), 10, DIM, Kit.MONO_FONT)
 	_text(str(left), Rect2(r.position + Vector2(x1, 17 * k), Vector2(40 * k, 30 * k)), 24, RED if left <= 2 else CREAM, Kit.TITLE_FONT)
 	if rules.offline():
 		_text("PAYDAY\nIN %d" % rules.outage, Rect2(r.position + Vector2(x1 + 44 * k, 19 * k), Vector2(third - 46 * k, 30 * k)), 9, RED, Kit.MONO_FONT)
 	var x2 := third * 2 + 2 * k
+	if _new_player() and rules.mistakes == 0:
+		_text(rules.sync_label() if rules.turns <= 2 else "", Rect2(r.position + Vector2(x2, 12 * k), Vector2(third - 6 * k, 32 * k)), 11, DIM, Kit.MONO_FONT)
+		return
 	_text("CHAOS", Rect2(r.position + Vector2(x2, 5 * k), Vector2(third, 14 * k)), 10, DIM, Kit.MONO_FONT)
 	_text(str(rules.chaos), Rect2(r.position + Vector2(x2, 17 * k), Vector2(40 * k, 30 * k)), 24, GOLD if rules.chaos > 0 else CREAM, Kit.TITLE_FONT)
 	_text(rules.sync_label(), Rect2(r.position + Vector2(x2 + 44 * k, 19 * k), Vector2(third - 46 * k, 30 * k)), 9, DIM, Kit.MONO_FONT)
@@ -347,8 +358,8 @@ func _brief(r: Rect2) -> float:
 	var lines: Array = []
 	if rules.turns == 0 and not rules.scanned:
 		lines.append([rules.objective(), CREAM, 12])
-	if rules.enc == "patty" and rules.turns < 2:
-		lines.append(["Turn 2 sync takes 1 extra Context. Budget a Coffee.", DIM, 11])
+	if _meeting_due():
+		lines.append(["Team meeting on turn 2. It always takes 1 Focus.", DIM, 11])
 	if rules.enc == "green":
 		var left: int = rules.fakes_left()
 		lines.append(["Evidence read: %s · %d red · %d fixed, unproven%s" % ["yes" if rules.scanned else "no", rules.checks_in("red"),
@@ -361,7 +372,7 @@ func _brief(r: Rect2) -> float:
 			if rules.count("tick") > 0:
 				effects.append("2+ Ticks duplicate")
 			if rules.count("leech") > 0:
-				effects.append("Leech: -1 Context per turn")
+				effects.append("Leech: -1 Focus per turn")
 			if rules.count("brute") > 0:
 				effects.append("Brute: +1 mess per turn")
 			if not effects.is_empty():
@@ -437,22 +448,22 @@ func _bar_items() -> Array:
 				if fox == Rules.TORQUE:
 					for a in acts:
 						if a.id == "scan" and (a.enabled or a.note.begins_with("Need ")):
-							var verb := "Read" if rules.enc == "green" else "Scan"
-							sub = "%s: %s" % [verb, "free" if a.cost == 0 else "%d Context" % a.cost]
+							var verb: String = {"green": "Read", "patty": "Look"}.get(rules.enc, "Scan")
+							sub = "%s: %s" % [verb, "free" if a.cost == 0 else "%d Focus" % a.cost]
 							cue = ["1 turn" if a.turn else "No turn", null]
 						if a.id == "verify" and not a.enabled and a.note.begins_with("Need "):
-							sub = "Verify needs"
-							cue = ["%d Context" % a.cost, null]
+							sub = "Checking needs"
+							cue = ["%d Focus" % a.cost, null]
 				if fox == Rules.COFFEE:
-					sub = ("+%d Context · 1 turn" % acts[0].gain) if live > 0 else acts[0].note
+					sub = ("+%d Focus · 1 turn" % acts[0].gain) if live > 0 else acts[0].note
 				elif fox == Rules.CLAUDE and rules.offline():
 					sub = "Offline · payday in %d" % rules.outage
 				out.append([title, sub, fox, live > 0, _open.bind(fox), "fox%d" % fox, cue])
 		"actions":
 			for a in rules.actions(open_fox):
-				var cost := "Free" if a.cost == 0 else "%d Context" % a.cost
+				var cost := "Free" if a.cost == 0 else "%d Focus" % a.cost
 				if a.has("gain"):
-					cost = "+%d Context" % a.gain
+					cost = "+%d Focus" % a.gain
 				var sub: String = (cost + (" · 1 turn" if a.turn else " · no turn")) if a.enabled else a.note
 				out.append([a.label, sub, open_fox, a.enabled, _pick.bind(open_fox, a.id, a.target), "act:%s:%d" % [a.id, a.target],
 					rules.cue(open_fox, a.id, a.target) if a.enabled else []])
@@ -745,7 +756,7 @@ func _phone(s: Vector2) -> void:
 				_text(name_now, Rect2(at + Vector2(14 * k, 0), Vector2(inner.size.x, 20 * k)), 15, TINTS[fox], Kit.TITLE_FONT)
 				var does: String = ROLES[fox]
 				if fox == 3 and rules != null and rules.fable:
-					does = "Builds, rewires, and runs the diagnostic sweep (2 Context)."
+					does = "Builds, rewires, and runs the diagnostic sweep (2 Focus)."
 				_text(does, Rect2(at + Vector2(14 * k, 21 * k), Vector2(inner.size.x - 14 * k, row - 24 * k)), 12, CREAM)
 		2:
 			var y := inner.position.y

@@ -292,8 +292,6 @@ func _show_menu(mode: String) -> void:
 	arena.select(keys[core.cur], true, D.FOX[u.id].color)
 	arena.shot_turn(keys[core.cur])
 	arena.hem_in(arena.actors[keys[core.cur]].home)
-	if mode == "main":
-		_tip()
 	var acts := core.legal()
 	var x := W() - 250
 	var y := H() - 150
@@ -313,6 +311,7 @@ func _show_menu(mode: String) -> void:
 			if _has(acts, "item"):
 				rows.append(["ITEM", UI.GREEN, func(): _show_menu("item")])
 			rows.append(["GUARD", UI.DIM, func(): chosen.emit({"kind": "guard"})])
+			_tip(rows.size())
 			if wide():
 				# Sideways: one stack on the right, or two stacks when there are more than five.
 				var cols := 1 if rows.size() <= 5 else 2
@@ -381,21 +380,55 @@ func _show_menu(mode: String) -> void:
 			var back := UI.button(menu, "BACK", Rect2(W() - 180, H() - 150 - 4, 160, 60), UI.DIM, 24)
 			back.pressed.connect(func(): _show_menu("main"))
 
-## The first fight's one tip, on the turn of a fox who can act on it, until the crew has had a One More.
-func _tip() -> void:
-	var m: Dictionary = core.teach_move(core.cur) if core.teach and not core.taught else {}
-	if m.is_empty():
+## The first fight explains each idea the first time it can be used, and why it works (Duff, Dec 22: players
+## need "why you're doing it"): the weak spot, then handing over the extra go, then SHIP IT. One at a time,
+## on the turn of a fox who can act on it, and gone for good once the crew has shipped one.
+const WHY_WEAK := {"tick": "A Ticket Tick is paperwork, and paperwork hates a stamp.",
+	"flaky": "A Flaky Test falls apart the moment you really test it."}
+
+func _tip_words() -> String:
+	if not core.teach or core.stats.all_outs > 0:
+		return ""
+	if core.extra and core.all_down():
+		return "They're all on the floor, so nobody can hit back. Tap SHIP IT! and everyone piles on at once."
+	var m: Dictionary = core.teach_move(core.cur)
+	if not m.is_empty() and (core.extra or not core.taught or core.chain.size() > 1):
+		var foe: Dictionary = core.units[m.target]
+		var sk: Dictionary = D.SKILL[m.skill]
+		return "%s Tap SKILL, then %s. It falls over, so you go again." % [
+			WHY_WEAK.get(foe.id, "%s can't stand %s moves." % [foe.name, D.TYPE_NAMES[sk.type]]), sk.name]
+	if core.extra:
+		for i in core.front + [core.bench]:
+			if not core.can_baton(i):
+				continue
+			var n: Dictionary = core.teach_move(i)
+			if not n.is_empty():
+				return "It's down, so you go again. %s doesn't mind anything you've got. %s has something it hates. Tap BATON PASS to hand over your go." % [
+					core.units[n.target].name, core.units[i].name]
+	return ""
+
+## `commands`: how many buttons share the screen with it.
+func _tip(commands: int) -> void:
+	var words := _tip_words()
+	if words == "":
 		return
-	var sk: Dictionary = D.SKILL[m.skill]
-	var foe: Dictionary = core.units[m.target]
-	var words := "%s! = weak to %s. Tap SKILL, then %s: %s goes down and you go again. ATTACK hits no weakness." % [
-		D.TYPE_ICONS[sk.type], D.TYPE_NAMES[sk.type], sk.name, foe.name]
-	var four: bool = core.units[core.cur].role != "reviewer"        # four commands: one stack, room beside it
-	var r := Rect2(COL_W + 22.0, H() - 66.0, W() - COL_W - 288.0, 58.0)
-	if not wide():
-		r = Rect2(12, H() - 430.0, 226, 208) if four else Rect2(12, H() - 474.0, W() - 24.0, 68)
+	var px := 18
+	var r: Rect2
+	if wide():      # between the crew column and the commands, along the bottom
+		var room := W() - COL_W - 22.0 - (258.0 if commands <= 5 else 456.0)
+		r = Rect2(COL_W + 22.0, 0, room, 0)
+	elif commands <= 4:      # one stack of commands: beside it
+		px = 20
+		r = Rect2(12, 0, 226, 0)
+	else:           # two stacks: over them
+		r = Rect2(12, 0, W() - 24.0, 0)
+	var tall: float = UI.BODY.get_multiline_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 24, px).y
+	r.size.y = tall + 3.0 * roundf(tall / UI.BODY.get_height(px)) + 18.0      # a Label adds 3 px between lines
+	var foot := H() - 8.0 if wide() else (H() - 222.0 if commands <= 4 else H() - 150.0 - ceili(commands / 2.0) * 70.0 - 40.0)
+	r.position.y = foot - r.size.y
 	var p := UI.panel(menu, r, Color(0.07, 0.05, 0.09, 0.93), 0.0, UI.GOLD)
-	UI.label(p, words, Vector2(12, 8), 18 if wide() or not four else 20, UI.CREAM, UI.BODY, r.size.x - 24)
+	p.set_meta("tip", true)
+	UI.label(p, words, Vector2(12, 8), px, UI.CREAM, UI.BODY, r.size.x - 24)
 	UI.pop_in(p, 0.2, 0.25)
 
 ## Sideways: the skill (item, dual, baton) list fills the space right of the crew column, in as many

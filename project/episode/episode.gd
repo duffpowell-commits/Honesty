@@ -23,15 +23,15 @@ const C := Rules.CLAUDE
 const ORDER := ["opening", "patty", "greenlight", "green", "belch", "drift", "pileup", "backlog", "creep", "scope", "finish", "end"]
 const TITLES := {"patty": ["INCIDENT 1", "THE GRAY PATTIES"], "green": ["INCIDENT 2", "FALSE GREEN"],
 	"drift": ["INCIDENT 3", "DRIFT HYDRA"], "backlog": ["INCIDENT 4", "BACKLOG WAVE"], "scope": ["FINAL INCIDENT", "SCOPE CREEP"]}
-const OPENERS := {"patty": "Vig: Eight turns. Torque, start with the evidence.",
+const OPENERS := {"patty": "Vig: Don’t guess. Torque can see inside them.",
 	"green": "Vig: Nine turns. Nobody stamps anything until Torque has read it.",
 	"drift": "Vig: Ten turns. Right fox, right head. Then Torque signs.",
 	"backlog": "Vig: Sixteen turns, three waves. Pick the right target first.",
 	"scope": "Vig: Fourteen turns. Musts first. Everything else gets parked."}
 const AS_FABLE := ["pileup", "backlog", "creep", "scope", "finish", "end"]    # chapters Claude is Fable in from the start
 ## What a job looks like: the pose, the word when it lands, the word when it was the wrong call.
-const MOVES := {"brief": ["write", "BRIEFED", ""], "glint": ["sticker", "GLINT", "WRONG PATTY"],
-	"sear": ["stamp_down", "SEARED", "WRONG PATTY"], "pin": ["present", "PINNED", "IT SPLIT"],
+const MOVES := {"brief": ["write", "THE PLAN", ""], "glint": ["sticker", "SHINY = RAW", "WRONG PATTY"],
+	"sear": ["stamp_down", "LINES = COOKED", "WRONG PATTY"], "pin": ["present", "PINNED", "IT SPLIT"],
 	"stamp": ["stamp_down", "STAMP!", "IT SPLIT"], "rewire": ["type", "REWIRED", "IT SPLIT"],
 	"park": ["stop", "PARKED", "WE NEEDED THAT"], "build": ["type", "BUILT", "NOBODY ASKED"],
 	"rootcause": ["point", "ONE STAPLE!", "NO BUG HERE"], "sweep": ["check_hands", "DIAGNOSED", ""]}
@@ -401,7 +401,7 @@ func _begin() -> void:
 		# The campaign follows this morning; it can be started from here at any time.
 		buttons.append(["campaign", "The campaign"])
 		var id: String = await card("SLOP WARS", "Episode 1 · We Come in Peace (Probably)",
-			"A turn-based morning at 3i’d Fox Studios.\nFour foxes. One filing cabinet. No hit points: only the deadline.", buttons, Hud.GOLD, true, true)
+			"A turn-based morning at 3i’d Fox Studios.\nFour foxes with a game to finish, and one printer with other plans.", buttons, Hud.GOLD, true, true)
 		if id == "campaign":
 			dead = true
 			get_tree().change_scene_to_file("res://campaign/campaign.tscn")
@@ -549,12 +549,73 @@ func battle(enc: String) -> bool:
 		hud.hint = "" if rules.over() else coach()
 		_save()
 		await play(events, pick[0])
+		if enc == "patty" and rules.outcome != "lost":
+			await why()
+			if not rules.over():
+				stage.shot("battle", 0.5)
 	at_controls = false
 	hud.hint = ""
 	hud.refresh(rules)
 	hud.set_mode("none")
 	stage.show_tags(false)
 	return rules.outcome == "won"
+
+## The first incident is a scene as much as a puzzle (Duff, Dec 22: "not just ... what to do, but why
+## you're doing it"): before each step a fox says why it matters, once. The keys go in stats.seen, so a
+## reload doesn't say it again. What to tap, and the same reason in a few words, is the HUD's guide box.
+const WHY := {
+	"plan": ["Blitzo: Left, raw. Right, cooked. Easy! What if somebody turns the table?",
+		"Vig: Then we're guessing again. So we mark them, and we all use the same marks."],
+	"raw": ["Vig: Planning took some of our focus. We all share four, and most jobs use one.",
+		"Blitzo: So which one do I do first?", "Vig: Raw. That's the one that hurts somebody."],
+	"cooked": ["Claude: And the safe one gets its own mark. Then Blitzo can find lunch without asking anybody."],
+	"coffee": ["Torque: My eyes are going. If I check it like this, I'll miss something."],
+	"check": ["Claude: Both marked. Can Blitzo eat?", "Torque: You didn't check the printer either. Look at the cabinet.", "Claude: Fair."],
+}
+
+## Which reason comes next, in the order the player is really doing things. "" when it has been said.
+func why_key() -> String:
+	if not rules.scanned or rules.over():
+		return ""
+	var key := "check"
+	if not rules.brief:
+		key = "plan"
+	elif not rules.made[0]:
+		key = "raw"
+	elif not rules.made[1]:
+		key = "cooked"
+	elif rules.context == 0:
+		key = "coffee"
+	return "" if "why_" + key in stats.seen or "why_skip" in stats.seen else key
+
+func why() -> void:
+	var key := why_key()
+	if key == "" and not rules.over():
+		return
+	hud.beat = true
+	stage.show_tags(false)
+	# First what just happened, up close, until the player taps past it: the change on the plate is the
+	# proof that the last reason was a good one. Then the next reason, on whoever says it.
+	hud.waiting = true
+	hud.redraw()
+	await hud.advanced
+	if dead:
+		await never
+	if key != "":
+		stats.seen.append("why_" + key)
+	var steps: Array = []
+	for l in WHY.get(key, []):
+		steps += [speaker_shot(["Vig", "Blitzo", "Torque", "Claude"].find(l.get_slice(":", 0))), l]
+	await scene(steps)
+	hud.beat = false
+	stage.show_tags(not rules.over())
+	if skipping:                 # Skip here means "I know": the rest of the incident plays without them
+		skipping = false
+		stats.seen.append("why_skip")
+	hud.clear_line()
+	for i in 4:
+		stage.acts[i].look_at(null)
+	_save()
 
 ## How things stand, for as long as nothing has gone wrong: no fox and no job is named. The
 ## tutorial is the exception. One wrong call in an incident earns a pointer (below); only after a
@@ -580,7 +641,7 @@ const POINTERS := {
 		"A pass that tested nothing looks like a real one. The gold line tells them apart."],
 	"drift": ["Someone is missing. Each head still has one right pair of hands.", "Guessing grows heads. Looking first costs no turn.",
 		"A fix nobody checked wears off.", "The findings are on the buttons: whose head is whose."],
-	"backlog": ["Nothing moves on the floor. Someone still has to sign for it.", "Something is drinking the Context. Its thread leads somewhere.",
+	"backlog": ["Nothing moves on the floor. Someone still has to sign for it.", "Something is drinking the Focus. Its thread leads somewhere.",
 		"Two Ticks make a third. One at a time won’t keep up.",
 		"The big one drops a mess every turn. It comes apart in layers, or all at once.", "One Tick. Nothing clever needed."],
 	"scope": ["Untagged, every ticket looks urgent.", "Nothing left to make. Somebody has to say so officially.",
@@ -644,18 +705,20 @@ func nudge() -> String:
 
 func resume_line() -> String:
 	if rules.enc == "patty" and rules.brief:
-		return "Vig: Brief filed. %d of 2 cues made, %d signed." % [rules.made.count(true), rules.verified.count(true)]
+		return "Vig: The plan’s on the table. %d of 2 marked, %d checked." % [rules.made.count(true), rules.verified.count(true)]
 	if rules.enc == "patty":
-		return "Vig: The patties are scanned. The brief is still open." if rules.scanned else "Vig: Two gray patties. We haven’t inspected them yet."
+		return "Vig: We know which one’s raw. Nobody’s marked it yet." if rules.scanned else "Vig: Two gray patties. One’s raw. Nobody’s looked yet."
 	return "Vig: Where were we. Right. " + rules.objective()
 
 func coach() -> String:
 	# The HUD follows the open fox menu during Patty. Between moves show the
 	# result immediately, while the actor is still playing it out.
 	if rules.enc == "patty":
-		return "%d of 2 marked · %d of 2 signed" % [rules.made.count(true), rules.quality()]
+		if not rules.scanned:
+			return ""
+		return "%d of 2 marked · %d of 2 checked" % [rules.made.count(true), rules.quality()]
 	if rules.context == 0:
-		return "Coffee now: gain 2 Context for 1 turn."
+		return "Coffee now: gain 2 Focus for 1 turn."
 	if rules.mistakes == 0:
 		return nudge()
 	if rules.mistakes == 1:
@@ -673,7 +736,7 @@ func coach() -> String:
 			if rules.mobs.is_empty():
 				return "The floor is clear. Torque signs the wave off, and the next one comes."
 			if rules.count("leech") > 0:
-				return "The Leech drinks one Context every turn. Vig can cut its thread."
+				return "The Leech drinks one Focus every turn. Vig can cut its thread."
 			if rules.count("tick") >= 2:
 				return "Two or more Ticks file a duplicate every turn. Blitzo’s root cause gets all of them."
 			if rules.count("brute") > 0:
@@ -719,6 +782,8 @@ func play(events: Array, actor: int) -> void:
 	hud.set_mode("none")
 	hud.line(rules.message)
 	_speak(rules.message)
+	if rules.enc == "patty":
+		stage.shot("lunch", 0.5)         # Incident 1 shows every result up close
 	if actor < 4 and stage.acts[actor].frozen.is_empty():
 		stage.acts[actor].hop()
 		stage.step_out(actor)
@@ -762,12 +827,12 @@ func play(events: Array, actor: int) -> void:
 				hud.toast("CHAOS +1", Hud.GOLD)
 				await pause(0.3)
 			"mess_sync":
-				hud.toast("MESS SYNC: -1 Context", Hud.RED)
+				hud.toast("TOO MUCH MESS: -1 Focus", Hud.RED)
 				sfx("bad", 0.8)
 				stage.everyone("slump")
 				await pause(0.6)
 			"sync":
-				hud.toast("SCHEDULED SYNC: -1 Context", Hud.RED)
+				hud.toast("TEAM MEETING: -1 Focus", Hud.RED)
 				stage.everyone("slump")
 				await pause(0.6)
 			"lesson":
@@ -779,7 +844,7 @@ func play(events: Array, actor: int) -> void:
 				await pause(0.35)
 				show_rules()
 				if e.count > 0:
-					pop({"patty": "PROOF OK", "green": "PROVEN ×%d" % e.count}.get(rules.enc, "VERIFIED ×%d" % e.count), stage.head_point(T) + Vector3(0.5, 0.3, 0), Hud.GREEN)
+					pop({"patty": "CHECKED", "green": "PROVEN ×%d" % e.count}.get(rules.enc, "VERIFIED ×%d" % e.count), stage.head_point(T) + Vector3(0.5, 0.3, 0), Hud.GREEN)
 					sfx("good", 1.2)
 				await pause(0.5)
 			"tape":
@@ -837,7 +902,7 @@ func play(events: Array, actor: int) -> void:
 			"drain":
 				stage.jolt_kind("leech")
 				pop("GULP", stage.kind_point("leech"), Hud.RED, 44)
-				hud.toast("LEECH: -1 Context", Hud.RED)
+				hud.toast("LEECH: -1 Focus", Hud.RED)
 				sfx("bad", 0.7)
 				await pause(0.5)
 			"brute_drop":
@@ -860,7 +925,7 @@ func play(events: Array, actor: int) -> void:
 				sfx("good", 1.2)
 				await pause(0.6)
 			"wave":
-				hud.toast("+%d Context" % Rules.WAVE_CONTEXT, Hud.FABLE)
+				hud.toast("+%d Focus" % Rules.WAVE_CONTEXT, Hud.FABLE)
 				stage.rattle_cabinet(0.6)
 				stage.open_drawer(1, 1.0)
 				sfx("creak")
@@ -884,7 +949,7 @@ func play(events: Array, actor: int) -> void:
 				await pause(0.5)
 			"coffee":
 				stage.everyone("hold_out")
-				hud.toast("+2 Context", Hud.FABLE)
+				hud.toast("+2 Focus", Hud.FABLE)
 				sfx("good", 0.9)
 				await pause(0.6)
 			"won":
@@ -933,11 +998,11 @@ func opening() -> void:
 	# Round 1 (Gate 2): every fox line is said on a shot of the fox saying it (speaker_shot); the room,
 	# the cabinet and the plate get their own beats between the lines.
 	await scene([0.8,
-		"Vig: Quiet morning. Nobody touch anything.",
+		"Vig: Quiet morning. Good. We finish the game today.",
 		speaker_shot(B),
-		"Blitzo: No bugs since nine. I feel unwell.",
+		"Blitzo: Is it lunch yet? I've been thinking about lunch since breakfast.",
 		speaker_shot(C),
-		"Claude: Well, I fixed the printer driver. You know how it kept spitting out blank pages? That was one line.",
+		"Claude: Nearly. Oh, and I fixed the printer. You know how it kept spitting out blank pages? One tiny change.",
 		func():
 			stage.shot("cabinet", 0.9)
 			stage.rattle_cabinet(0.35)
@@ -949,9 +1014,9 @@ func opening() -> void:
 		speaker_shot(C),
 		"Claude: I would love to tell you that.",
 		speaker_shot(T),
-		"Torque: Did you actually test the fix?",
+		"Torque: Did you check it, after you changed it?",
 		speaker_shot(C),
-		"Claude: It passed. Technically, we're testing the rest of it now.",
+		"Claude: I checked that it turned on.",
 		func(): stage.shot("cabinet", 0.5),
 		"Printer: WE COME IN PEACE. (PROBABLY.)",
 		speaker_shot(T),
@@ -987,9 +1052,17 @@ func opening() -> void:
 		func(): stage.shot("plate", 0.8),
 		1.2,
 		speaker_shot(B),
-		"Blitzo: I'm gonna need a bigger stamp. Which one's lunch?",
+		"Blitzo: It made lunch!",
+		func():
+			stage.shot("lunch", 0.4)
+			sfx("print"),
+		"Printer: LUNCH IS SERVED. ONE IS RAW. GUESS.",
+		speaker_shot(V),
+		"Vig: Same size. Same gray. Eat the wrong one and you're sick all day, and we need you today.",
+		speaker_shot(B),
+		"Blitzo: I'm starving. You've got eight turns, then I'm eating whichever's closer.",
 		speaker_shot(T),
-		"Torque: I can't tell either. Give me a second to scan them.",
+		"Torque: Then we don't guess. We find out.",
 	])
 	carry = 1
 	dress("patty")
@@ -999,9 +1072,19 @@ func opening() -> void:
 
 func greenlight() -> void:
 	cinema(true)
-	stage.shot("party", 0.8)
+	stage.shot("lunch", 0.8)
 	await scene([
-		"Claude: There. We can finally eat.",
+		"Vig: One's marked raw, one's marked cooked, and Torque's checked both. That'll hold.",
+		func():
+			stage.rattle_cabinet(0.5)
+			sfx("whoosh")
+			stage.shuffle_table(0.9),
+		1.3,
+		"Printer: NOW GUESS.",
+		"Blitzo: Lines! That's lunch. I didn't even have to ask.",
+		"Torque: That's what the marks are for.",
+		func(): stage.shot("party", 0.6),
+		"Claude: And I had the board check the rest of the game while we did that. Every light's green already.",
 		func():
 			stage.show_table(false)
 			stage.sync_board(["green", "green", "green", "green"], false)
@@ -1111,7 +1194,7 @@ func outage() -> void:
 	if not "outage" in stats.seen:
 		stats.seen.append("outage")
 	_save()
-	hud.line("Claude is offline for three turns. Tape can hold Button Drift. Scan costs 1 Context and no turn.")
+	hud.line("Claude is offline for three turns. Tape can hold Button Drift. Scan costs 1 Focus and no turn.")
 
 # ---------------------------------------------------------------- beat 5: Fable
 
@@ -1147,7 +1230,7 @@ func fable_returns() -> void:
 	if not "fable" in stats.seen:
 		stats.seen.append("fable")
 	_save()
-	hud.line("Fable is online. His diagnostic sweep costs two Context and its fixes don’t wear off.")
+	hud.line("Fable is online. His diagnostic sweep costs two Focus and its fixes don’t wear off.")
 
 # ---------------------------------------------------------------- what piled up while he was out
 
