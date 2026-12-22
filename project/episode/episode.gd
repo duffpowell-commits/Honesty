@@ -294,6 +294,8 @@ func scene(steps: Array) -> void:
 		elif s is Callable:
 			s.call()
 		else:
+			if not hud.waiting:
+				hud.clear_line()     # tapped past: it isn't left up over whatever this pause is for
 			await pause(float(s))
 
 func _speak(text: String) -> void:
