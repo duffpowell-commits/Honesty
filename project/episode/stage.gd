@@ -366,13 +366,53 @@ func step_back(i: int) -> void:
 	if not reduced and acts[i].frozen.is_empty():
 		crew.cue(NAMES[i], [["go", "line_" + NAMES[i]]])
 
+## How long each fox lets the others pass before he sets off for his mark, so nobody walks through anybody.
+## Each one's way is a turn and a straight walk; he leaves at the first moment that keeps him clear of those before him.
+const ELBOW_ROOM := 0.62
+func _give_way(kind: String) -> Array:
+	var ways := []
+	var waits := []
+	for i in 4:
+		var from := mover(i).position
+		var to: Vector3 = crew.marks[kind + "_" + NAMES[i]][0]
+		var way := Vector3(to.x - from.x, 0, to.z - from.z)
+		var brisk := RigMover.HURRY if kind == "line" and mover(i) is RigMover else 1.0      # as formation() sends them
+		var turn := absf(wrapf(atan2(way.x, way.z) - mover(i).rotation.y, -PI, PI)) / (RigMover.TURN_RATE * (RigMover.HURRY_TURN if brisk > 1.0 else 1.0)) if way.length() > 0.05 else 0.0
+		var pace := RigMover.PACE * brisk
+		var best := 0.0
+		var most := -1.0
+		if acts[i].frozen.is_empty():
+			for k in 16:
+				var clear := INF
+				for s in 100:
+					var at := _on_way(from, way, turn + k * 0.2, s * 0.08, pace)
+					for w in ways:
+						var other: Vector3 = _on_way(w[0], w[1], w[2], s * 0.08, w[3])
+						# Marks can stand closer than this; only the way there has to be clear.
+						if other.distance_to(at) < minf(ELBOW_ROOM, (w[0] + w[1]).distance_to(from + way) - 0.02):
+							clear = minf(clear, other.distance_to(at))
+				if clear > most:
+					most = clear
+					best = k * 0.2
+		else:
+			way = Vector3.ZERO
+		ways.append([from, way, turn + best, pace])
+		waits.append(best)
+	return waits
+
+func _on_way(from: Vector3, way: Vector3, wait: float, time: float, pace: float) -> Vector3:
+	var far := way.length()
+	return from if far < 0.05 else from + way * clampf((time - wait) * pace / far, 0.0, 1.0)
+
 ## Everyone to the same kind of mark: "desk", "line" or "row".
 func formation(kind: String, walk := true) -> void:
+	var waits := _give_way(kind) if walk and not reduced else []
 	for i in 4:
 		if not acts[i].frozen.is_empty():
 			continue
 		if walk and not reduced:
-			go(i, kind + "_" + NAMES[i], kind == "line")
+			var mark: String = kind + "_" + NAMES[i]
+			crew.cue(NAMES[i], [["hurry", kind == "line"]] + ([["wait", waits[i]]] if waits[i] > 0.0 else []) + [["go", mark], ["hurry", false]])
 		else:
 			place(i, kind + "_" + NAMES[i])
 

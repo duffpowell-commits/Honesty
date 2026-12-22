@@ -300,7 +300,7 @@ func _speak(text: String) -> void:
 		return
 	who = mini(who, C)
 	if stage.acts[who].frozen.is_empty():
-		stage.acts[who].talk(clampf(text.length() * 0.035, 0.8, 3.0))
+		stage.acts[who].line(text.get_slice(":", 1), clampf(text.length() * 0.035, 0.8, 3.0))
 	for i in 4:
 		if i != who:
 			stage.acts[i].look_at(stage.head_point(who))
@@ -982,7 +982,7 @@ func opening() -> void:
 			sfx("stamp", 0.6),
 		1.8,
 	])
-	await settle(4.0)       # the plate lines are shot on the foxes where they end up, not mid-walk
+	await settle(5.0)       # the plate lines are shot on the foxes where they end up, not mid-walk
 	await scene([
 		func(): stage.shot("plate", 0.8),
 		1.2,
