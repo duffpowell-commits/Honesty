@@ -107,7 +107,7 @@ func _lesson(b, poke_first: bool) -> void:
 # ---------------------------------------------------------------- the real screens
 
 func stuck() -> bool:
-	return Time.get_ticks_msec() - started > 80000
+	return Time.get_ticks_msec() - started > 200000
 
 func view() -> Node:
 	for c in game.screen.get_children():
@@ -139,7 +139,25 @@ func tap(words: String) -> void:
 	await process_frame
 
 func tips(v: Node) -> Array:
-	return v.menu.find_children("*", "Label", true, false).filter(func(l): return "Tap SKILL" in l.text and not l.is_queued_for_deletion())
+	return v.menu.get_children().filter(func(p): return p.has_meta("tip") and not p.is_queued_for_deletion()).map(func(p): return p.get_child(0))
+
+## One tip, on the screen, its words inside its box, clear of every command and of the fox whose turn it is.
+func tip_ok(v: Node, about: String) -> void:
+	var t := tips(v)
+	ok(t.size() == 1, "%d tips when it should explain %s" % [t.size(), about])
+	if t.size() != 1:
+		return
+	var l: Label = t[0]
+	ok(about in l.text, "the tip should explain %s: '%s'" % [about, l.text])
+	var p: Rect2 = l.get_parent().get_global_rect()
+	ok(root.get_visible_rect().encloses(p), "the tip runs off the screen")
+	ok(p.encloses(l.get_global_rect()), "the tip's words run out of its box (%s in %s)" % [l.get_global_rect(), p])
+	for b in v.menu.get_children():
+		if b is Button:
+			ok(not p.intersects(b.get_global_rect()), "the tip is under %s" % b.text)
+	var a: Dictionary = game.arena.actors[v.keys[v.core.cur]]
+	var face: Vector2 = game.arena.on_screen(a.home + Vector3(0, a.height * 0.75, 0)) * v.size
+	ok(not p.has_point(face), "the tip about %s is over the fox whose turn it is" % about)
 
 func shot(n: String) -> void:
 	if shots != "":
@@ -176,20 +194,8 @@ func _play(lead: String, off: String, tag: String) -> void:
 	var v := view()
 	await create_timer(1.2).timeout
 	ok(not v.core.events.any(func(e): return e.t == "act"), "something happened before the first tap")
-	var t := tips(v)
-	ok(t.size() == 1, "the first turn has %d tips, not one" % t.size())
 	await shot(tag + "1_tip")
-	if t.size() == 1:
-		var l: Label = t[0]
-		var p: Rect2 = l.get_parent().get_global_rect()
-		ok(root.get_visible_rect().encloses(p), "the tip runs off the screen")
-		ok(p.encloses(l.get_global_rect()), "the tip's words run out of its box (%s in %s)" % [l.get_global_rect(), p])
-		for b in v.menu.get_children():
-			if b is Button:
-				ok(not p.intersects(b.get_global_rect()), "the tip is under %s" % b.text)
-		var a: Dictionary = game.arena.actors[v.keys[v.core.cur]]
-		var face: Vector2 = game.arena.on_screen(a.home + Vector3(0, a.height * 0.75, 0)) * v.size
-		ok(not p.has_point(face), "the tip is over the fox whose turn it is")
+	tip_ok(v, "Tap SKILL")
 	ok("weak" in v.intel.text and "resists" in v.intel.text and "not seen yet" in v.intel.text, "the chart's marks aren't explained: '%s'" % v.intel.text)
 	# Only what the tip says.
 	var m: Dictionary = v.core.teach_move(v.core.cur)
@@ -204,8 +210,8 @@ func _play(lead: String, off: String, tag: String) -> void:
 	while not (v.core.phase == "input" and find("BATON PASS") != null) and not stuck():
 		await process_frame
 	await create_timer(0.8).timeout
-	ok(tips(v).is_empty(), "the tip stays after One More")
 	await shot(tag + "4_one_more")
+	tip_ok(v, "BATON PASS")
 	await tap("BATON PASS")
 	await create_timer(1.0).timeout
 	await shot(tag + "5_baton")
@@ -216,3 +222,34 @@ func _play(lead: String, off: String, tag: String) -> void:
 		for l in b.get_children().filter(func(c): return c is Label):
 			for other in rows:
 				ok(other == b or not l.get_global_rect().intersects(other.get_global_rect()), "'%s' runs into %s" % [l.text, other.text])
+	# Hand the go over, as the tip said, and the last idea comes up: everyone down, SHIP IT.
+	var to := -1
+	for i in v.core.front + [v.core.bench]:
+		if to < 0 and v.core.can_baton(i) and not v.core.teach_move(i).is_empty():
+			to = i
+	ok(to >= 0, "nobody to pass to")
+	if to < 0:
+		return
+	await tap("→ " + v.core.units[to].name)
+	while not (v.core.phase == "input" and v.core.cur == to and find("ATTACK") != null) and not stuck():
+		await process_frame
+	await create_timer(1.0).timeout
+	await shot(tag + "6_passed")
+	tip_ok(v, "Tap SKILL")
+	var n: Dictionary = v.core.teach_move(v.core.cur)
+	await tap("SKILL")
+	await tap(D.SKILL[n.skill].name)
+	await create_timer(0.4).timeout
+	await tap(v.core.units[n.target].name)
+	while find("SHIP IT!") == null and not stuck():
+		await process_frame
+	await create_timer(1.0).timeout
+	await shot(tag + "7_ship_it")
+	tip_ok(v, "SHIP IT!")
+	await tap("SHIP IT!")
+	while v.core.phase not in ["won", "lost"] and find("ATTACK") == null and not stuck():
+		await process_frame
+	ok(v.core.stats.all_outs == 1, "SHIP IT did nothing")
+	await create_timer(1.0).timeout
+	ok(not is_instance_valid(v) or tips(v).is_empty(), "a tip is still up after SHIP IT")
+	print("the fight after SHIP IT: ", v.core.phase if is_instance_valid(v) else "over")

@@ -10,7 +10,7 @@ The idea: they are the studio's own things, gone bad. Same wood, brass, cloth, p
 | Enemy | What it is | The habit |
 | --- | --- | --- |
 | Ticket Tick | A roll of tickets with a staple remover for a mouth | Tickets that breed |
-| Context Leech | A leech living in a water cooler full of your notes | Drinks the brief |
+| Focus Leech | A leech living in a water cooler full of your notes | Drinks the brief |
 | Backlog Brute | Three tickets in a coat, on an office chair | The prologue's own joke |
 | Flaky Test | A sign on a spring that keeps flipping PASS and FAIL | Same code, two answers |
 | Lint Gremlin | A ball of fluff with a loupe and a giant red pencil | Nitpicks |

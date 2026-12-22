@@ -11,38 +11,50 @@ Each incident is caused by the way the one before it was closed.
 | Beat | What happens | Where |
 | --- | --- | --- |
 | 1 | Claude's one-line printer fix "passed". The printer prints "WE COME IN PEACE. (PROBABLY.)" and the cabinet blows open | `episode.gd` `opening()` |
-| 2 | **Incident 1, the gray patties**: scan, brief, glint, sear, verify. Eight turns | `rules.gd` "patty" |
+| 2 | **Incident 1, the gray patties**: look, plan, mark the raw one, mark the cooked one, check. Eight turns | `rules.gd` "patty" |
 | 3 | Claude re-runs the build board "to be safe". Everything passes in 0.0 seconds | `greenlight()` |
 | 4 | **Incident 2, False Green**: read the evidence, break the passes that tested nothing, fix them, and have Torque re-run them. Stamping a light PASSED is always wrong. Nine turns | `rules.gd` "green" |
 | 5 | The three fakes get filed in the rejected-assets drawer, which produces the Drift Hydra. "It's us." | `belch()` |
 | 6 | **Incident 3, Drift Hydra.** The studio budget runs out; Claude goes gray for three turns, until payday | `rules.gd` "drift", `outage()` |
 | 7 | He comes back as Fable. "Apparently I have an upgrade." | `fable_returns()` |
 | 8 | Everything that was told "after lunch" during the outage crawls out of the drawer | `pileup()` |
-| 9 | **Incident 4, Backlog Wave**: three waves (two, three, four). Ticks duplicate, the Leech drinks Context, the Brute makes a mess; Torque signs each wave off. Sixteen turns | `rules.gd` "backlog" |
+| 9 | **Incident 4, Backlog Wave**: three waves (two, three, four). Ticks duplicate, the Leech drinks Focus, the Brute makes a mess; Torque signs each wave off. Sixteen turns | `rules.gd` "backlog" |
 | 10 | The closed tickets went to the printer, which has read them and printed a roadmap | `creep_rises()` |
 | 11 | **Final incident, Scope Creep**: a new ticket every turn; then all four foxes ship it together | `rules.gd` "scope", `finish()` |
 | 12 | Cleanup, SHIPPED, the drawer, "Don't.", the QA label | `finish()`, `ending()` |
 
 ## The rules, in one paragraph
 
-The team shares four **Context**. A job costs what its button says, and most jobs end the turn.
+The team shares four **Focus**. A job costs what its button says, and most jobs end the turn.
 Every job is two taps (who, then what), Coffee included, so one stray tap never spends a turn.
 Each incident has a turn **deadline** (8, 9, 10, 16 and 14); missing it is the only way to lose, and you
 retry that incident from its start. When no line of play can still make the deadline the game
 says so once and offers the retry there and then. Every wrong call adds a point of **chaos**, which stays on the
-floor for the rest of the episode; every third point calls a "mess sync" that costs one Context.
+floor for the rest of the episode; every third point calls a "mess sync" that costs one Focus.
 Torque's **Scan** never costs a turn, and what it finds stays on screen: in the brief, and as a
 green or red line on every job button it has something to say about ("Scan: yours", "Scan: needs
 Vig", "MUST SHIP", "NOBODY ASKED"), including Scope Creep tickets that print later. In False Green
 the scan gives no verdict, only what each check actually did, in gold ("0 checks ran", "Matched
 itself"); deciding which passes are fake is the player's job. In the Backlog Wave the scan costs one
-Context and says which fox each kind needs: anyone closes a Tick, only Vig cuts the Leech's thread,
+Focus and says which fox each kind needs: anyone closes a Tick, only Vig cuts the Leech's thread,
 only Claude (or Fable's sweep, in one go) takes the Brute down, and Blitzo's root cause clears
-every Tick at once. A cleared wave pays two Context when Torque signs it. A plain fix on a Hydra head wears off if Torque does not verify it in time;
-Fable's diagnostic sweep fixes a head so that it holds, and payday brings two Context back with
-him. Blitzo's tape costs a turn but no Context. Claude's outage counts only actions that
+every Tick at once. A cleared wave pays two Focus when Torque signs it. A plain fix on a Hydra head wears off if Torque does not verify it in time;
+Fable's diagnostic sweep fixes a head so that it holds, and payday brings two Focus back with
+him. Blitzo's tape costs a turn but no Focus. Claude's outage counts only actions that
 take a turn, so scanning, a Verify with nothing to verify against, the menu, and closing the game
 do not run it down.
+
+**Incident 1 is the tutorial, told as a scene** (Duff, Dec 22: players need "not just what to do, but why
+you're doing it", and nobody should need to know GitHub). The printer makes two gray patties, one raw, and
+Blitzo will eat one in eight turns. Both signs say "?" until Torque has looked. After every step the
+camera shows what changed on the plate and waits for a tap; then a fox says why the next step matters
+(`episode.gd` `WHY`), and the guide box above the buttons gives the tap with the same reason
+(`hud.gd` `_next_tap`). Skip there turns the reasons off for the rest of the incident. The readouts
+arrive one at a time: turns, then Focus and the meeting, then Chaos after a wrong move. At the end the
+printer knocks the signs over and swaps the patties, and Blitzo still picks the right one by its marks
+(`stage.gd` `shuffle_table()`). No rule, cost or turn count changed. What the player used to see as
+"Context" is "Focus" everywhere; the code and the saves still say `context`.
+`tools/look_tutorial.gd` takes a picture of every step.
 
 The **coach line** under the brief tells the player what to tap only in the patty tutorial. In the
 four later incidents it says how things stand and names no fox and no job. One wrong call in an
@@ -111,7 +123,9 @@ many on the floor as the rules say), and a run that reaches the end must have cl
 incidents in order and met three waves of two, three and four. Every turn after the tutorial, all
 runs check that the coach is on the right step for the wrong calls made in that incident (none:
 how things stand; one: a pointer; two: the answer), and the first two steps are checked for words
-that would name a fox or a job. `slip` starts from a save at the release after a morning with a
+that would name a fox or a job. Every run also checks that no studio word (sync, proof, glint, verify...)
+shows in the opening or Incident 1 and that the signs keep the secret until Torque looks; `win` checks that every
+reason is heard and the patties are swapped. `slip` starts from a save at the release after a morning with a
 wrong call in every incident and the false green shipped: two calls out of turn must slip the
 release, the retry must come back to it, one more wrong call there must not slip it again, and no
 right answer may be marked. `win` gives one wrong answer in the release, must find every right
@@ -127,7 +141,7 @@ all runs check that button titles fit their buttons and that no text is taller t
 | Drift Hydra, Scope Creep, False Green | The campaign's own enemies (`foes/README.md`), built in code: `stage.gd` stands them here and bends the Hydra's front three necks to the rules. The Hydra's hanging emblem (`art/drift_emblem.png`) is a deliberately wrong logo drawn for this episode, and appears nowhere else. The earlier delivered models stay in `episode/bosses/`, out of the export |
 | Scope Creep's printer, arms and cards | The office printer model from `models/` plus paper arms and ticket cards built in code |
 | Build board | Built in code: a board on legs, four lamps, lettering in the fonts below |
-| Ticket Tick, Context Leech, Backlog Brute | The campaign's own enemies (`foes/README.md`), built in code. The earlier delivered models stay in `episode/mobs/`, out of the export |
+| Ticket Tick, Focus Leech, Backlog Brute | The campaign's own enemies (`foes/README.md`), built in code. The earlier delivered models stay in `episode/mobs/`, out of the export |
 | IN tray | Built in code |
 | Office, desks, cabinet | The office kit models in `models/` (as in the prototype) |
 | Studio logo | `art/splash_logo.png`, the studio's splash art, unaltered |
@@ -165,7 +179,7 @@ What is known to be short of the brief here:
   code-built: the five-head Hydra and the False Green art were not reachable from the build session.
 - **Backlog Wave rules are the builder's reading** of "escalating, using existing enemies, choices
   and multi-target moves": the jobs are the existing ones (park, stamp, build, root cause, sweep,
-  scan, verify); what each mob does each turn (duplicate, drink one Context, drop a mess) is new
+  scan, verify); what each mob does each turn (duplicate, drink one Focus, drop a mess) is new
   and has not been approved line by line.
 - **Depth.** False Green has no "tap the green option" line: the scan gives evidence, not answers.
   Elsewhere a scan still names the right fox. Vig's freeze is in no shortest line. After the

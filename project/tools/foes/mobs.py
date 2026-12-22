@@ -175,7 +175,7 @@ def tick():
     flip = dict(r=(0, 0, 176), p=(0, .84, 0)); mid_ = dict(r=(0, 0, 96), p=(0, .72, 0))
     move("down", .55, {"root": [(.18, mid_, "s"), (.36, flip, "in"), (.44, dict(r=(0, 0, 190), p=(0, .84, 0)), "s"), (.55, flip, "s")], **{f"leg{n}{j}": [k(.36, (0, 0, s*24)), k(.55, (0, 0, s*30))] for s, n in ((-1, "L"), (1, "R")) for j in range(3)}, "t1": [k(.36, (28, 0, 0)), k(.55, (28, 0, 0))], "t2": [k(.36, (60, 0, 0)), k(.55, (60, 0, 0))], "jawU": [k(.36, (-34, 0, 0)), k(.55, (-34, 0, 0))]}, True)
     move("ko", .7, {"root": [(.16, mid_, "s"), (.3, flip, "in"), (.7, flip, "s")], **{f"leg{n}{j}": [k(.3, (0, 0, s*30)), k(.55, (0, 0, s*-72)), k(.7, (0, 0, s*-72))] for s, n in ((-1, "L"), (1, "R")) for j in range(3)}, **{f"shin{n}{j}": [k(.3), k(.55, (0, 0, s*-70)), k(.7, (0, 0, s*-70))] for s, n in ((-1, "L"), (1, "R")) for j in range(3)}, "t1": [k(.3, (28, 0, 0)), k(.7, (28, 0, 0))], "t2": [k(.3, (60, 0, 0)), k(.7, (60, 0, 0))]}, True)
-# ================================================================ CONTEXT LEECH: lives in the water cooler, full of notes you'll want later
+# ================================================================ FOCUS LEECH: lives in the water cooler, full of notes you'll want later
 @foe
 def leech():
     info(h=1.72, face=1.32, size=1024)

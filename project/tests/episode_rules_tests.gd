@@ -46,30 +46,31 @@ func _initialize() -> void:
 
 func patty() -> void:
 	var r := fresh("patty")
-	check(r.act(V, "brief").is_empty() and r.find_action(V, "brief").note == "Scan first",
+	check(r.act(V, "brief").is_empty() and r.find_action(V, "brief").note == "Look first",
 		"patty: nothing but the scan is open before Torque scans")
 	check(has(r.act(T, "scan"), "scan") and r.turns == 0 and r.context == 4 and r.cues().size() == 3,
-		"patty: the scan is free (no Context, no turn) and names who fixes what")
+		"patty: the scan is free (no Focus, no turn) and names who fixes what")
 	# The prototype's winning line, number for number (desk.gd): brief, glint, [sync], sear, coffee, verify.
 	var trace: Array = []
 	for step in [[V, "brief", -1], [B, "glint", 0], [C, "sear", 1], [K, "coffee", -1], [T, "verify", -1]]:
 		r.act(step[0], step[1], step[2])
 		trace.append([r.turns, r.context])
 	check(trace == [[1, 3], [2, 1], [3, 0], [4, 2], [5, 1]] and r.outcome == "won" and r.quality() == 2,
-		"patty: the prototype's economy holds (turn, Context): %s, won on turn 5 of 7" % str(trace))
+		"patty: the prototype's economy holds (turn, Focus): %s, won on turn 5 of 7" % str(trace))
 	r = fresh("patty")
 	r.act(T, "scan")
 	var ev := r.act(T, "verify")
-	check(has(ev, "lesson") and r.turns == 0 and r.context == 4 and "Verified against what?" in r.message,
-		"patty: Verify before the brief is the free lesson (no Context, no turn)")
+	check(has(ev, "lesson") and r.turns == 0 and r.context == 4 and "Checked against what?" in r.message,
+		"patty: Verify before the brief is the free lesson (no Focus, no turn)")
 	ev = r.act(B, "glint", 1)
+	check("Every third mess costs" in r.message, "patty: the first wrong move says what a mess does")
 	check(has(ev, "chaos") and r.turns == 1 and r.context == 3 and r.chaos == 1 and not r.made[0] and r.mistakes == 1,
-		"patty: glinting the cooked patty costs the turn and the Context, adds chaos, makes no cue")
+		"patty: glinting the cooked patty costs the turn and the Focus, adds chaos, makes no cue")
 	r.act(V, "brief"); r.act(B, "glint", 0); r.act(K, "coffee")
 	check(r.find_action(T, "verify").enabled and not r.find_action(B, "glint", 0).enabled,
 		"patty: a made cue reads Done; Torque has something to sign")
 	r.act(T, "verify")
-	check(r.quality() == 1 and not r.find_action(T, "verify").enabled and r.find_action(T, "verify").note == "Nothing new to sign",
+	check(r.quality() == 1 and not r.find_action(T, "verify").enabled and r.find_action(T, "verify").note == "Nothing new to check",
 		"patty: Torque signs only what is made, and waits when there is nothing new")
 	# Persistently poor choices: a real game over.
 	r = fresh("patty")
@@ -90,11 +91,11 @@ func drift() -> void:
 	var before := [r.turns, r.context]
 	var ev := r.act(C, "rewire", 1)
 	check(has(ev, "outage_start") and [r.turns, r.context] == before and r.outage == 3 and r.heads[1].state == "drift",
-		"drift: Claude freezes on his first assignment: no turn, no Context, nothing rewired, 3 turns offline")
+		"drift: Claude freezes on his first assignment: no turn, no Focus, nothing rewired, 3 turns offline")
 	check(not r.find_action(C, "rewire").enabled and "Back in 3 turns" in r.find_action(C, "rewire").note,
 		"drift: offline Claude has one closed button that says when he is back")
 	r.act(T, "scan")
-	check(r.outage == 3 and r.turns == 0 and r.context == 3, "drift: a scan costs 1 Context, no turn, and does not tick the outage")
+	check(r.outage == 3 and r.turns == 0 and r.context == 3, "drift: a scan costs 1 Focus, no turn, and does not tick the outage")
 	var blank := r.act(T, "verify")
 	check(blank.is_empty() and r.outage == 3 and r.turns == 0, "drift: Verify with nothing fixed is closed and ticks nothing")
 	ev = r.act(V, "pin", 0)
@@ -106,7 +107,7 @@ func drift() -> void:
 	check(r.heads[0].state == "verified" and has(ev, "fable_return") and r.outage == 0 and r.fable,
 		"drift: after the third real turn Claude is back as Fable")
 	check(r.claude_name() == "Fable" and r.context == 1 + Rules.PAYDAY_CONTEXT and r.find_action(C, "sweep").enabled,
-		"drift: payday brings Context with it, so Fable can afford his own sweep (Context %d)" % r.context)
+		"drift: payday brings Focus with it, so Fable can afford his own sweep (Focus %d)" % r.context)
 	r.act(K, "coffee")
 	ev = r.act(C, "rewire", 1)
 	check(r.heads[1].state == "fixed" and r.outcome == "", "drift: Fable rewires the buttons; it is not a win until Torque checks it")
@@ -133,7 +134,7 @@ func drift() -> void:
 	r = fresh("drift")
 	ev = r.act(V, "pin", 2)
 	check(r.heads[2].state == "drift" and r.heads[2].splits == 1 and r.chaos == 1 and r.context == 3 and r.turns == 1,
-		"drift: the wrong fox costs the turn and the Context and splits the head")
+		"drift: the wrong fox costs the turn and the Focus and splits the head")
 	var best := solve("drift")
 	check(best > 0 and best <= 8, "drift: fastest possible win is %d turns of %d" % [best, r.deadline()])
 	check(lose_by("drift", [[K, "coffee", -1], [V, "pin", 1], [B, "stamp", 0]]) == 10, "drift: coffee and wrong foxes lose on turn 10")
@@ -146,10 +147,10 @@ func scope() -> void:
 		"scope: shipping early is refused with what is missing; the turn prints a ticket onto a full tray (chaos)")
 	r = fresh("scope", true)
 	r.act(T, "scan")
-	check(r.known.size() == 3 and r.turns == 0 and r.context == 3, "scope: scan tags the tray for 1 Context, no turn")
+	check(r.known.size() == 3 and r.turns == 0 and r.context == 3, "scope: scan tags the tray for 1 Focus, no turn")
 	ev = r.act(B, "rootcause")
 	check(r.tray == ["credits", "savequit"] and r.context == 1 and not has(ev, "overflow"),
-		"scope: Blitzo's root cause clears both stapler extras at once (2 Context)")
+		"scope: Blitzo's root cause clears both stapler extras at once (2 Focus)")
 	ev = r.act(V, "park", 0)
 	check(not ev.is_empty() and r.mistakes == 1 and "credits" in r.deck and "We need that" in r.message,
 		"scope: parking something that must ship is a mistake and it comes back")
@@ -197,7 +198,7 @@ func cues_and_dead_ends() -> void:
 	var r := fresh("patty")
 	check(r.cue(B, "glint", 0).is_empty(), "cue: nothing on the buttons before a scan")
 	r.act(T, "scan")
-	check(r.cue(B, "glint", 0) == ["Scan: this one", true] and r.cue(B, "glint", 1)[1] == false and r.cue(C, "sear", 1)[1] == true,
+	check(r.cue(B, "glint", 0) == ["Torque: this one", true] and r.cue(B, "glint", 1)[1] == false and r.cue(C, "sear", 1)[1] == true,
 		"cue: after the scan each patty job says whether it is the right patty")
 	r = fresh("drift")
 	r.act(T, "scan")
@@ -284,7 +285,7 @@ func costs_are_true() -> void:
 				wrong += 1
 		if not r.over():
 			wrong += 1
-	check(wrong == 0, "true costs: %d random actions over 600 games each took the Context and turn on the button, and every game ended" % acts)
+	check(wrong == 0, "true costs: %d random actions over 600 games each took the Focus and turn on the button, and every game ended" % acts)
 
 func saves() -> void:
 	var r := fresh("drift")
@@ -294,7 +295,7 @@ func saves() -> void:
 	var back := Rules.new()
 	var ok := back.from_dict(str_to_var(text))
 	check(ok and var_to_str(back.to_dict()) == text and back.outage == 2 and back.heads[0].state == "fixed",
-		"save: a shift saved mid-outage reloads turn for turn (outage 2, Logo fixed, Context %d, chaos %d)" % [back.context, back.chaos])
+		"save: a shift saved mid-outage reloads turn for turn (outage 2, Logo fixed, Focus %d, chaos %d)" % [back.context, back.chaos])
 	back.from_dict(str_to_var(text))
 	check(back.outage == 2 and back.turns == r.turns, "save: reloading twice ticks nothing")
 	var e1 := var_to_str(r.act(B, "tape", 1))
@@ -330,14 +331,14 @@ func green() -> void:
 	check(r.cue(B, "break", 1).is_empty(), "green: no evidence on the buttons before Torque reads it")
 	var ev := r.act(T, "scan")
 	check(has(ev, "scan") and r.turns == 0 and r.context == 4 and r.cues().size() == 4,
-		"green: reading the evidence is free (no Context, no turn) and covers all four lights")
+		"green: reading the evidence is free (no Focus, no turn) and covers all four lights")
 	check(r.cue(B, "break", 1)[0] == "0 checks ran" and r.cue(B, "break", 1)[1] == null and r.cue(B, "break", 0)[1] == null,
 		"green: the buttons show evidence, not the answer (%s)" % str(r.cue(B, "break", 1)))
 	check(not r.find_action(V, "pin", 0).enabled and r.find_action(V, "pin", 0).note == "Nothing’s red yet" and not r.find_action(T, "verify").enabled,
 		"green: nothing to fix or re-run until a pass has been shown to fail")
 	# The tempting one: it is free, and it is wrong.
 	var stamp := r.find_action(B, "stamp")
-	check(stamp.enabled and stamp.cost == 0 and stamp.turn, "green: Blitzo can stamp the green board for no Context")
+	check(stamp.enabled and stamp.cost == 0 and stamp.turn, "green: Blitzo can stamp the green board for no Focus")
 	ev = r.act(B, "stamp")
 	check(has(ev, "chaos") and r.mistakes == 1 and r.turns == 1 and r.context == 4 and r.outcome == "" and r.stamped == 1 and "light bulb" in r.message,
 		"green: stamping a green board passes nothing: a turn gone, chaos, and Torque says why")
@@ -386,12 +387,12 @@ func backlog() -> void:
 	var before := r.context
 	ev = r.act(T, "verify")
 	check(has(ev, "wave") and r.wave == 1 and r.kinds() == ["leech", "tick", "tick"] and r.context == mini(4, before - 1 + Rules.WAVE_CONTEXT),
-		"backlog: Torque signs the clear wave; the next arrives and the team gets %d Context back" % Rules.WAVE_CONTEXT)
+		"backlog: Torque signs the clear wave; the next arrives and the team gets %d Focus back" % Rules.WAVE_CONTEXT)
 	check(r.count("tick") == 2, "backlog: a wave does nothing on the turn it arrives")
 	# The Leech.
 	var c0 := r.context
 	ev = r.act(K, "coffee")
-	check(has(ev, "drain") and r.context == mini(4, c0 + 2) - 1, "backlog: the Leech drinks one Context at the end of every turn")
+	check(has(ev, "drain") and r.context == mini(4, c0 + 2) - 1, "backlog: the Leech drinks one Focus at the end of every turn")
 	ev = r.act(B, "stamp", r.first("leech"))
 	check(r.count("leech") == 1 and r.mistakes == 1, "backlog: the wrong fox on the Leech is a wrong call")
 	ev = r.act(V, "park", r.first("leech"))
@@ -400,9 +401,9 @@ func backlog() -> void:
 	r = fresh("backlog", true)
 	r.act(T, "scan")
 	check(r.context == 3 and r.turns == 0 and r.cue(B, "rootcause", -1) == ["Scan: every Tick at once", true] and r.cue(B, "stamp", 0)[1] == null,
-		"backlog: the scan costs 1 Context, no turn, and says what each job reaches")
+		"backlog: the scan costs 1 Focus, no turn, and says what each job reaches")
 	ev = r.act(B, "rootcause")
-	check(r.mobs.is_empty() and r.context == 1 and r.turns == 1, "backlog: Blitzo's root cause clears every Tick at once (2 Context)")
+	check(r.mobs.is_empty() and r.context == 1 and r.turns == 1, "backlog: Blitzo's root cause clears every Tick at once (2 Focus)")
 	r.act(T, "verify")
 	check(r.scanned and r.cue(V, "park", r.first("leech")) == ["Scan: yours", true] and r.cue(C, "build", r.first("leech")) == ["Scan: needs Vig", false],
 		"backlog: the scanner stays on for the waves that follow")
@@ -420,7 +421,7 @@ func backlog() -> void:
 	check(r.mistakes == 1 and r.count("brute") == 1, "backlog: stamping the Brute is a wrong call")
 	r.context = 4
 	ev = r.act(C, "sweep")
-	check(r.count("brute") == 0 and r.context <= 2, "backlog: Fable's sweep takes the whole pile (2 Context)")
+	check(r.count("brute") == 0 and r.context <= 2, "backlog: Fable's sweep takes the whole pile (2 Focus)")
 	check(not fresh("backlog", false).actions(C).any(func(a): return a.id == "sweep"), "backlog: no sweep without the upgrade")
 	check(r.count("tick") <= Rules.TICK_CAP, "backlog: Ticks stop at %d; past that they spill as chaos" % Rules.TICK_CAP)
 	var best := solve("backlog")
@@ -531,12 +532,12 @@ func reynard_fixes() -> void:
 	labels.append(r.sync_label())
 	r.act(C, "sear", 1)
 	labels.append(r.sync_label())
-	check(labels == ["sync in\n2 turns", "sync in\n1 turn", "sync\ndone", "mess sync\nat +3 chaos"],
+	check(labels == ["meeting in\n2 turns", "meeting in\n1 turn", "meeting\nover", "3 more:\n-1 Focus"],
 		"fix 3: the scheduled sync counts down by turn and shows done when it fires: %s" % str(labels))
 	r = fresh("green")
 	var chaos_labels: Array = []
 	for k in 4:
 		chaos_labels.append(r.sync_label())
 		r.act(B, "stamp")      # a wrong call: one chaos, one turn
-	check(chaos_labels == ["mess sync\nat +3 chaos", "mess sync\nat +2 chaos", "mess sync\nat +1 chaos", "mess sync\nat +3 chaos"],
+	check(chaos_labels == ["3 more:\n-1 Focus", "2 more:\n-1 Focus", "1 more:\n-1 Focus", "3 more:\n-1 Focus"],
 		"fix 3: the mess sync counts chaos, not turns, and starts over when it fires: %s" % str(chaos_labels))
