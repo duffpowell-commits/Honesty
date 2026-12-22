@@ -591,33 +591,34 @@ func _table() -> void:
 		patties.append({"node": patty, "gray": gray, "done": done, "glint": glint, "sear": sear, "tag": tag, "name": name_tag, "card": card, "at": at, "card_at": card.position})
 	brief_sheet = _prop(table, "plan", Vector3(0.0, 1.014, 0.35))
 	brief_sheet.rotation.y = 0.06
-	sync_patty(false, [false, false], [false, false])
+	lunch(false, false)
 
 ## The plate as the rules have it. `wrong` 0 or 1 marks the patty somebody just did the wrong thing to.
 ## Nobody knows which patty is which until Torque has looked: until then both signs say "?".
-func sync_patty(brief: bool, made: Array, verified: Array, wrong := -1, scanned := false) -> void:
-	brief_sheet.visible = brief
+## Duff's burger: `known` once Torque has looked (the signs say which), `lines` once the cooked one is marked,
+## `inside` while anyone can see what they are. From outside they're both gray: only the lines tell.
+func lunch(known: bool, lines: bool, inside := false) -> void:
+	brief_sheet.hide()
 	for p in 2:
 		var bit: Dictionary = patties[p]
-		bit.glint.visible = (p == 0 and made[0]) or (wrong == p and p == 1)
-		bit.sear.visible = (p == 1 and made[1]) or (wrong == p and p == 0)
-		bit.done.visible = made[p]
-		bit.gray.visible = not made[p]
-		var looked: bool = scanned or made[p] or verified[p]
-		bit.name.text = Rules.PATTIES[p] if looked else "?"
-		bit.tag.text = "WHICH ONE?" if not looked else "NO MARK YET"
-		if made[p]:
-			bit.tag.text = "CHECKED" if verified[p] else "NOT CHECKED"
-		elif looked and brief:           # the plan says who does what
-			bit.tag.text = ["SHINE: BLITZO", "LINES: CLAUDE"][p]
-		bit.tag.modulate = Color("#235f48") if verified[p] else Color("#685449")
+		bit.glint.hide()
+		bit.sear.visible = p == 1 and lines
+		bit.done.visible = inside
+		bit.gray.visible = not inside
+		bit.name.text = ["RAW", "COOKED"][p] if known else "?"
+		bit.tag.text = "" if known else "WHICH ONE?"
 
 func show_table(on: bool) -> void:
 	table.visible = on
 	for bit in patties:
+		bit.node.show()
 		bit.node.position = bit.at
 		bit.card.position = bit.card_at
 		bit.card.rotation = Vector3(-0.25, 0, 0)
+
+## Blitzo.
+func eat_raw() -> void:
+	patties[0].node.hide()
 
 ## The printer's last word on lunch: the signs flip over, face down, and the two patties change places. Only the
 ## marks on the patties still say which is which (a sign left readable would now name the wrong one).

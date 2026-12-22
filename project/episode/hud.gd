@@ -23,7 +23,7 @@ const FABLE := Color("#3fe6ff")
 const TINTS := [Color("#f0843c"), Color("#e0483c"), Color("#aab3c0"), Color("#d07a44"), Color("#c9a06a")]
 const ROLES := ["Plans. Parks. Freezes scope.", "Finds the bug. Stamps it. Tapes it.", "Scans. Verifies. Signs.",
 	"Builds and rewires.", "Two Focus back. Costs the turn."]
-const CHAPTERS := [["patty", "The Gray Patties"], ["green", "False Green"], ["drift", "Drift Hydra"], ["backlog", "Backlog Wave"],
+const CHAPTERS := [["patty", "Duff’s Burger"], ["green", "False Green"], ["drift", "Drift Hydra"], ["backlog", "Backlog Wave"],
 	["scope", "Scope Creep"]]
 
 var box := Control.new()     # redrawn
@@ -38,7 +38,7 @@ var speaker := ""
 var words := ""
 var waiting := false
 var cinema := false
-var beat := false            # a line or two between turns (Incident 1): Skip shows, the meters stay
+var beat := false            # a line or two between turns (the first incident): Skip shows, the meters stay
 var hint := ""
 var guide := {}             # one visible button and its explanation, rebuilt with the bar
 var card := {}               # {title, sub, body, buttons: [[id, label], ...], tone}
@@ -186,26 +186,21 @@ func _next_tap() -> Dictionary:
 		return {}
 	if rules.enc == "drift" and not rules.scanned and rules.turns == 0 and open_fox in [-1, Rules.TORQUE]:
 		return _step(Rules.TORQUE, "scan", "Optional scan · 1 Focus · no turn")
-	if rules.enc != "patty":
+	# The first incident: which button, and why, until the first light has been proven.
+	if rules.enc != "green" or rules.checks_in("proven") > 0:
 		return {}
 	if not rules.scanned:
-		return _step(Rules.TORQUE, "scan", "He can see inside. Right now we’d only be guessing.")
+		return _step(Rules.TORQUE, "scan", "Looking is free. So far, all we know is that it says PASS.")
 	if rules.context == 0 or open_fox == Rules.COFFEE:
 		var coffee := rules.find_action(Rules.COFFEE, "coffee")
-		var why := "A tired team misses things. Get %d Focus back for 1 turn." % coffee.gain
-		if rules.context == 0 and rules.brief and rules.made != rules.verified:
-			why = "Torque can’t check anything properly when he’s worn out. Coffee gives back 2 Focus."
-		return _step(Rules.COFFEE, "coffee", why)
-	if not rules.brief:
-		return _step(Rules.VIG, "brief", "If we each make up our own marks, nobody can read them.")
-	if open_fox == Rules.TORQUE and rules.made.count(true) == 1:
-		return _step(Rules.TORQUE, "verify", "Only one is marked. You can wait and check both at once.")
-	# Either order works. Follow Claude if the player picks COOKED first.
-	if not rules.made[0] and open_fox != Rules.CLAUDE:
-		return _step(Rules.BLITZO, "glint", "Raw is the one that makes you sick. " + ("Mark it first." if not rules.made[1] else "It still has no mark."), 0)
-	if not rules.made[1]:
-		return _step(Rules.CLAUDE, "sear", "Give the safe one its own mark, so nobody has to ask.", 1)
-	return _step(Rules.TORQUE, "verify", "One mark still hasn’t been checked." if rules.quality() == 1 else "Nobody checked the printer, and the cabinet blew open.")
+		return _step(Rules.COFFEE, "coffee", "A tired team misses things. Get %d Focus back for 1 turn." % coffee.gain)
+	if rules.checks_in("fixed") > 0:
+		return _step(Rules.TORQUE, "verify", "Fixed isn’t proven until somebody runs it again.")
+	var red := rules.checks.find("red")
+	if red >= 0:
+		return _step(Rules.CLAUDE, "wire", "Its test was never plugged in, and wiring is Claude’s job.", red) if Rules.CHECKS[red].fox == Rules.CLAUDE \
+			else _step(Rules.VIG, "pin", "It had nothing real to compare to. Vig keeps the real one.", red)
+	return _step(Rules.BLITZO, "break", "It ran 0 checks. Break it, so the board has to say so.", 1)
 
 ## Reserve space above the real controls without adding another touch target.
 func _guide_above(bar: Rect2) -> float:
@@ -265,6 +260,9 @@ func _wide(s: Vector2) -> void:
 		rows = 2 if list.size() > 5 else 1
 		bar_h = rows * 56.0 * k + (rows - 1) * 5.0 * k
 	var bar := Rect2(pad, s.y - pad - bar_h, s.x - 2 * pad, bar_h)
+	if mode == "choices" and list.size() == 1:      # one thing to do is one button, not a strip across the screen
+		bar = Rect2((s.x - 340 * k) / 2.0, bar.position.y, 340 * k, bar_h)
+	_spots()
 	_bar(list, bar, int(ceil(list.size() / float(rows))))
 	var bottom := _guide_above(bar)
 	if words != "":
@@ -288,18 +286,15 @@ func _tall(s: Vector2) -> void:
 	var talk_h := maxf(_talk_height(bar.size.x), 70 * k) if words != "" else 0.0
 	if not guide.is_empty():
 		# On shorter phones, let the meters sit over the bottom edge of the scene.
-		var sync_h := 24 * k if _meeting_due() else 0.0
-		y = minf(y, bottom - 62 * k - sync_h - talk_h)
+		y = minf(y, bottom - 62 * k - talk_h)
 	if rules != null and not cinema and not quiet:
 		_meters(Rect2(pad, y, s.x - 2 * pad, 50 * k))
 		y += 56 * k
 		if guide.is_empty():
 			y += _brief(Rect2(pad, y, s.x - 2 * pad, 0)) + 6 * k
-		elif _meeting_due():
-			_text("Team meeting on turn 2. It always takes 1 Focus.", Rect2(pad, y, bar.size.x, 22 * k), 12, GOLD)
-			y += 24 * k
 	if words != "":
 		_talk(Rect2(pad, y, bar.size.x, talk_h))
+	_spots()
 	_bar(list, bar, 2)
 
 ## The menu button (always, and above any card), and Skip while a scene is playing.
@@ -316,13 +311,10 @@ func _corner(s: Vector2, pad: float) -> void:
 		_button(Rect2(s.x - pad - 96 * k, at_y, 96 * k, 44 * k), "Skip »", "", 4, true,
 			func(): chose.emit("skip"), "skip")
 
-## Incident 1 shows one thing at a time: the turns first, Focus once there are jobs that cost it, the
-## meeting with them, and the mess when there is some (a wrong move; after that it is always there).
+## The first incident shows one thing at a time: the turns first, Focus once there are jobs that cost it, and the
+## mess when there is some to speak of (after a wrong move).
 func _new_player() -> bool:
-	return rules.enc == "patty"
-
-func _meeting_due() -> bool:
-	return _new_player() and rules.scanned and rules.turns < 2
+	return rules.enc == "green"
 
 func _meters(r: Rect2) -> void:
 	_panel(r)
@@ -332,7 +324,7 @@ func _meters(r: Rect2) -> void:
 	if _new_player() and not rules.scanned:
 		_text("TURNS LEFT", Rect2(r.position + Vector2(10, 5) * k, Vector2(third, 14 * k)), 10, DIM, Kit.MONO_FONT)
 		_text(str(left), Rect2(r.position + Vector2(10, 17) * k, Vector2(40, 30) * k), 24, CREAM, Kit.TITLE_FONT)
-		_text("Then Blitzo eats one.", Rect2(r.position + Vector2(54 * k, 24 * k), Vector2(r.size.x - 60 * k, 20 * k)), 12, CREAM)
+		_text("Then it goes out like this.", Rect2(r.position + Vector2(54 * k, 24 * k), Vector2(r.size.x - 60 * k, 20 * k)), 12, CREAM)
 		return
 	# Focus: four pips the whole team spends from.
 	_text("FOCUS", Rect2(r.position + Vector2(10, 5) * k, Vector2(third, 14 * k)), 10, DIM, Kit.MONO_FONT)
@@ -347,7 +339,6 @@ func _meters(r: Rect2) -> void:
 		_text("PAYDAY\nIN %d" % rules.outage, Rect2(r.position + Vector2(x1 + 44 * k, 19 * k), Vector2(third - 46 * k, 30 * k)), 9, RED, Kit.MONO_FONT)
 	var x2 := third * 2 + 2 * k
 	if _new_player() and rules.mistakes == 0:
-		_text(rules.sync_label() if rules.turns <= 2 else "", Rect2(r.position + Vector2(x2, 12 * k), Vector2(third - 6 * k, 32 * k)), 11, DIM, Kit.MONO_FONT)
 		return
 	_text("CHAOS", Rect2(r.position + Vector2(x2, 5 * k), Vector2(third, 14 * k)), 10, DIM, Kit.MONO_FONT)
 	_text(str(rules.chaos), Rect2(r.position + Vector2(x2, 17 * k), Vector2(40 * k, 30 * k)), 24, GOLD if rules.chaos > 0 else CREAM, Kit.TITLE_FONT)
@@ -359,12 +350,10 @@ func _brief(r: Rect2) -> float:
 	var lines: Array = []
 	if rules.turns == 0 and not rules.scanned:
 		lines.append([rules.objective(), CREAM, 12])
-	if _meeting_due():
-		lines.append(["Team meeting on turn 2. It always takes 1 Focus.", DIM, 11])
 	if rules.enc == "green":
 		var left: int = rules.fakes_left()
-		lines.append(["Evidence read: %s · %d red · %d fixed, unproven%s" % ["yes" if rules.scanned else "no", rules.checks_in("red"),
-			rules.checks_in("fixed"), (" · %d fake pass%s left" % [left, "" if left == 1 else "es"]) if rules.scanned else ""], GREEN, 11])
+		if rules.scanned:
+			lines.append(["%d fake pass%s left · %d red · %d to re-run" % [left, "" if left == 1 else "es", rules.checks_in("red"), rules.checks_in("fixed")], GREEN, 11])
 	if rules.enc == "backlog":
 		lines.append(["Wave %d of %d · %d Tick%s · %d Leech · %d Brute" % [rules.wave + 1, Rules.WAVES.size(), rules.count("tick"),
 			"" if rules.count("tick") == 1 else "s", rules.count("leech"), rules.count("brute")], GREEN, 11])
@@ -384,7 +373,7 @@ func _brief(r: Rect2) -> float:
 		var spill: int = maxi(0, rules.tray.size() - Rules.TRAY)
 		lines.append(["Tray %d/%d%s · %d more to print · %d of 3 musts built" % [mini(rules.tray.size(), Rules.TRAY), Rules.TRAY,
 			(" (+%d spilling)" % spill) if spill > 0 else "", rules.deck.size(), rules.musts_built()], GREEN, 11])
-	if hint != "":
+	if hint != "" and guide.is_empty() and not beat:      # one voice at a time
 		lines.append(["» " + hint, GOLD, 12])
 	if lines.is_empty():
 		return 0.0
@@ -449,7 +438,7 @@ func _bar_items() -> Array:
 				if fox == Rules.TORQUE:
 					for a in acts:
 						if a.id == "scan" and (a.enabled or a.note.begins_with("Need ")):
-							var verb: String = {"green": "Read", "patty": "Look"}.get(rules.enc, "Scan")
+							var verb: String = {"green": "Read"}.get(rules.enc, "Scan")
 							sub = "%s: %s" % [verb, "free" if a.cost == 0 else "%d Focus" % a.cost]
 							cue = ["1 turn" if a.turn else "No turn", null]
 						if a.id == "verify" and not a.enabled and a.note.begins_with("Need "):
@@ -471,8 +460,36 @@ func _bar_items() -> Array:
 			out.append(["« Back", "", 4, true, set_mode.bind("foxes"), "back", []])
 		"choices":
 			for o in options:
+				if o.size() > 6:
+					continue          # tapped where it stands in the picture (_spots)
 				out.append([o[1], o[2], o[3], o.size() < 5 or o[4], _choose_bar.bind(o[0]), "choice:" + o[0], o[5] if o.size() > 5 else []])
 	return out
+
+## Choices that are things in the picture (Duff's burger): a gold ring to tap round each. The option's last
+## item says where it is now, as fractions of the picture: [middle, size].
+func _spots() -> void:
+	if mode != "choices" or not card.is_empty() or phone:
+		return
+	for o in options:
+		if o.size() < 7:
+			continue
+		var at: Array = o[6].call()
+		var sz: Vector2 = (at[1] * stage_rect.size).max(Vector2(76, 60) * k)
+		var b := Button.new()
+		b.size = sz
+		b.position = stage_rect.position + at[0] * stage_rect.size - sz / 2.0
+		b.focus_mode = Control.FOCUS_NONE
+		for m in [["label", o[1]], ["key", "choice:" + o[0]], ["sub", o[2]], ["cue", []]]:
+			b.set_meta(m[0], m[1])
+		for state in ["normal", "hover", "pressed"]:
+			var sb := StyleBoxFlat.new()
+			sb.bg_color = Color(GOLD, 0.3 if state == "pressed" else 0.08)
+			sb.border_color = GOLD
+			sb.set_border_width_all(maxi(2, roundi(2.5 * k)))
+			sb.set_corner_radius_all(int(sz.y / 2.0))
+			b.add_theme_stylebox_override(state, sb)
+		b.pressed.connect(_choose_bar.bind(o[0]))
+		box.add_child(b)
 
 func _bar(list: Array, r: Rect2, columns: int) -> void:
 	if list.is_empty():
