@@ -58,6 +58,7 @@ xvfb-run -a godot --path project --rendering-driver opengl3 --resolution 390x844
   any fight shot, and the fox whose turn it is shows whole, clear of the commands. Headless with `--fixed-fps 60`: every
   attack lands beside its target on the attacker's side and goes home, and swaps go round the outside.
   `tests/campaign_fight_clip.gd` records a fight.
+- `tests/campaign_turn_pick.gd` (needs xvfb-run): turns the phone in the middle of picking a target, then taps an enemy.
 - `tests/campaign_target_taps.gd` (needs xvfb-run): at 390x844 and 844x390, for every line-up, a real tap on an
   enemy's button picks that enemy, buttons don't overlap and whole names show.
 - `tests/campaign_places.gd`: every fight in the first field is in the studio and the crew goes back after; no
