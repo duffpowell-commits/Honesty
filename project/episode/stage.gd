@@ -1386,7 +1386,8 @@ func _aim() -> void:
 func set_reduced(on: bool) -> void:
 	reduced = on
 	crew.reduced = on
-	creep_foe.still = on
+	for foe in [false_green_foe, creep_foe] + mob_nodes.values().map(func(e): return e.foe):
+		foe.still = on      # also the ones already in the room
 	for a in acts:
 		a.still = on
 
