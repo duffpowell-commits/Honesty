@@ -35,7 +35,9 @@ const RING_SPOTS := [Vector3(-2.1, 0, 2.2), Vector3(-2.5, 0, -1.8), Vector3(2.5,
 const BENCH_SPOT := Vector3(3.9, 0, -3.3)      # the Harness watches from outside it, at the back
 const FOE_SPOTS := [[Vector3(0, 0, 0)], [Vector3(-1.0, 0, 0.15), Vector3(1.0, 0, -0.15)],
 	[Vector3(-1.15, 0, 0.2), Vector3(0, 0, -0.75), Vector3(1.15, 0, 0.2)]]
-const FOE_ROOM := [1.5, 0.92, 0.74]            # half of how wide each may stand there, clear of the next one
+## The most each enemy may take up there: half its width, clear of the next one, and its height. A trio stays low so
+## the camera can come close enough for three target buttons.
+const FOE_ROOM := [Vector2(1.5, 3.0), Vector2(0.92, 3.0), Vector2(0.64, 1.7)]
 
 var actors := {}               # key -> actor dictionary (see _actor)
 var cam := Camera3D.new()
@@ -230,7 +232,7 @@ func _dress_draper(fox: Node3D) -> void:
 	tail.rotation_degrees = Vector3(12, 0, -14)
 
 ## Adds an enemy; `key` is unique per battle unit (an id can appear twice).
-func add_enemy(key: String, id: String, at: Vector3, yaw := 0.0, room := 1.5) -> Dictionary:
+func add_enemy(key: String, id: String, at: Vector3, yaw := 0.0, room := Vector2(1.5, 3.0)) -> Dictionary:
 	var root := Node3D.new()
 	root.name = key
 	add_child(root)

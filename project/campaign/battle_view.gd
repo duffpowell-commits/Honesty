@@ -93,7 +93,7 @@ func stand() -> void:
 		arena.pose(id, "type")
 	var foes := core.alive(1)
 	var spots: Array = Arena.FOE_SPOTS[clampi(foes.size(), 1, 3) - 1]
-	var room: float = Arena.FOE_ROOM[spots.size() - 1]
+	var room: Vector2 = Arena.FOE_ROOM[spots.size() - 1]
 	for k in foes.size():
 		var i: int = foes[k]
 		keys[i] = "u%d" % i

@@ -46,7 +46,7 @@ The idea: they are the studio's own things, gone bad. Same wood, brass, cloth, p
   `foe.gdshader` is matt, opens the darks and puts lamplight on the edges, so nothing sinks into the rug.
 - `campaign/foe.gd` plays them. An attack lands at 0.34 s and a cast at 0.38 s, because the arena's hits do.
 - `foes/table.gd` (written by `tools/foes/index.py`): heights and eye levels. `Foe.SIZE` makes them all bigger.
-- `Arena.FOE_ROOM` is how wide each may stand in the ring: a wide one comes in a little smaller when two or three share it.
+- `Arena.FOE_ROOM` is how much room each has in the ring: a big one comes in a little smaller when two or three share it.
 - They are finished all the way round; several keep a joke on their backs.
 - `portraits/`: the enemies who talk, taken from their own models by `tools/foe_portraits.gd`.
 - `tests/campaign_foes.gd` checks every enemy: model, clips, budgets, feet on the floor, and the arena's calls.
