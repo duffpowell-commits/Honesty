@@ -1013,38 +1013,20 @@ func opening() -> void:
 		0.5,
 		"Duff: Morning! Wash, Rinse, Regret opens today, and the restaurant's got no food in it. Can you make me one burger?",
 		speaker_shot(B),
-		"Blitzo: A burger! Is it lunch?",
+		"Blitzo: Is it lunch?",
 		speaker_shot(V),
 		"Vig: It's for the game.",
-		speaker_shot(B),
-		"Blitzo: Is it lunch for the game?",
 		speaker_shot(C),
 		"Claude: One burger, easy. The printer does props, and I fixed the printer this morning.",
-		func():
-			stage.shot("cabinet", 0.9)
-			stage.rattle_cabinet(0.35)
-			sfx("print")
-			stage.watch(Stage.CAB + Vector3(0, 1.3, 0)),
-		0.9,
 		speaker_shot(T),
 		"Torque: Did you check it?",
 		speaker_shot(C),
-		0.4,
+		0.3,
 		"Claude: I checked that it turned on.",
+		# Nobody says anything. Then it goes. (Blitzo's review: a beat of silence, and nothing between the answer and the bang.)
 		func(): stage.shot("cabinet", 0.5),
-		0.5,
-		"Printer: WE COME IN PEACE. (PROBABLY.)",
-		speaker_shot(T),
-		"Torque: They put 'probably' in writing. I'd leave it alone.",
+		1.1,
 		func():
-			stage.shot("cabinet_low", 0.6)
-			stage.rattle_cabinet(1.0)
-			sfx("creak"),
-		0.7,
-		speaker_shot(V),
-		"Vig: Nobody open the cab—",
-		func():
-			hud.clear_line()          # cut off by the drawers: it is not said again over the next shot
 			for i in 3:
 				stage.open_drawer(i, 1.0)
 			burst(true)
@@ -1102,6 +1084,7 @@ func lunch() -> void:
 		sfx("scan")
 		await pause(0.5)
 		stage.lunch(true, false, true)       # for as long as he's looking, everyone can see what he sees
+		hud.cinema = true             # so Skip is there, as in any scene
 		await scene([1.2, "Torque: Left one's raw. Right one's cooked.", func(): stage.lunch(true, false), 0.5,
 			"Blitzo: They've gone gray again.", "Vig: So now we know, and nobody else will."])
 		skipping = false
@@ -1113,11 +1096,13 @@ func lunch() -> void:
 		stage.lunch(true, true)
 		pop("LINES = COOKED", Stage.TABLE + Vector3(0.31, 1.95, 0.1), Hud.GREEN)
 		sfx("stamp")
+		hud.cinema = true
 		await scene([0.9, "Claude: Three lines. Three lines is fine."])
 		skipping = false
 		_lunch_done(2)
 	# The printer's last word: the signs go down and the plates change places. Only the mark still tells.
-	await scene([0.4,
+	hud.cinema = true
+	await scene([1.1,                 # it looks settled; then it isn't
 		func():
 			stage.rattle_cabinet(0.5)
 			sfx("whoosh")
@@ -1136,6 +1121,7 @@ func lunch() -> void:
 		stage.play(T, ["stop", 0.9])
 		sfx("bad", 0.9)
 		ask = "Torque: Not that one. No lines, no lunch. Try the other one."
+	hud.cinema = true
 	sfx("good")
 	stage.lunch(true, true, true)
 	hud.quiet = false
@@ -1150,7 +1136,7 @@ func burger_at(p: int) -> Array:
 	var a: Vector2 = stage.cam.unproject_position(mid - Vector3(0.27, 0, 0))
 	var b: Vector2 = stage.cam.unproject_position(mid + Vector3(0.27, 0, 0))
 	var all := Vector2(port.size)
-	var w := absf(a.x - b.x) / all.x
+	var w := absf(a.x - b.x) / all.x * 1.08
 	return [(a + b) / 2.0 / all, Vector2(w, w * 0.62 * all.x / all.y)]
 
 ## Says why, then waits for the tap that does it. The words stay up with the button under them.
@@ -1175,17 +1161,32 @@ func greenlight() -> void:
 		"Duff: Now that's a burger. It's going in the game.",
 		func(): stage.shot("party", 0.6),
 		0.4,
-		speaker_shot(V),
-		"Vig: One down. Where's the raw one?",
+		# The evidence first, then the question, then the culprit (Blitzo's review).
 		func():
 			stage.eat_raw()
 			stage.shot("lunch", 0.5),
-		1.1,
+		1.4,
+		speaker_shot(V),
+		"Vig: Where's the raw one?",
 		speaker_shot(B),
-		0.5,
+		func():
+			stage.gesture(B, "think")      # a paw at his mouth, and chewing
+			stage.acts[B].mood("smug")
+			stage.acts[B].talk(1.6),
+		1.7,
 		"Blitzo: What raw one?",
-		0.8,
+		0.9,
+		func():
+			stage.show_table(false)
+			stage.shot("cabinet", 0.7)
+			stage.rattle_cabinet(0.35)
+			sfx("print"),
+		0.7,
+		"Printer: WE COME IN PEACE. (PROBABLY.)",
+		speaker_shot(T),
+		"Torque: They put 'probably' in writing.",
 		func(): stage.shot("party", 0.6),
+		0.4,
 		"Claude: While we did that, I had the board check the rest of Duff's game. Every light's green already.",
 		func():
 			stage.show_table(false)
@@ -1197,10 +1198,15 @@ func greenlight() -> void:
 		func():
 			sfx("good", 1.6)
 			boom(0.15, Color(0.4, 1.0, 0.6)),
+		0.6,
+		speaker_shot(B),
 		"Blitzo: That was quick. I haven't even opened the ketchup.",
-		func(): stage.play(B, ["stamp_up", 1.6]),
+		speaker_shot(T),
 		"Torque: Quick enough to make me want a second look.",
+		speaker_shot(C),
 		"Claude: It says all four passed, though.",
+		func(): stage.shot("threat", 0.6),
+		0.5,
 	])
 	# The episode's question, put to the player before anyone has explained it.
 	cinema(false)

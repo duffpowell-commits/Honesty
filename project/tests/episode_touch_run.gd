@@ -2,9 +2,9 @@ extends SceneTree
 ## Plays the episode through its real buttons, by tapping them where they are on screen.
 ##   xvfb-run -a godot --path . --rendering-driver opengl3 --resolution 844x390 \
 ##       --script res://tests/episode_touch_run.gd -- win [folder for screenshots]
-## Modes: win (start to the end card, best play), lose (miss the patty deadline, retry),
-## lose_green / lose_drift / lose_backlog / lose_scope (the same in a later incident),
-## odd (COOKED marked before the plan, left in the middle of the result, picked up again; ends after Incident 1),
+## Modes: win (start to the end card: what the guide box says while there is one, then best play),
+## lose_green / lose_drift / lose_backlog / lose_scope (miss that incident's deadline, retry),
+## odd (Duff's burger left after the second tap and picked up again, then the raw one tapped first; ends there),
 ## resume (leave mid-outage, come back through Continue, same turn), resume_backlog (leave in the
 ## second wave), menu (Title screen from the
 ## menu in the middle of a timed pause, then Restart incident: neither may hang), slip (starts at
@@ -26,7 +26,7 @@ var teased_at := -1       # wrong calls on the books when the one out-of-turn ta
 var clock_shown := false
 var call_teased := false  # win run: one wrong answer to a fox's question, once
 var calls_made := {}      # the right answers given in the release
-const MESSY := {"patty": 1, "green": 2, "drift": 1, "backlog": 1, "scope": 1}
+const MESSY := {"green": 2, "drift": 1, "backlog": 1, "scope": 1}
 var lose_enc := ""        # lose runs: the incident to run the clock out in
 var leave_enc := ""       # resume runs: the incident to walk out of
 var shipped := false      # took "Ship it" on the green board
@@ -71,8 +71,8 @@ func _initialize() -> void:
 	if args.size() > 1:
 		shots = args[1]
 		DirAccess.make_dir_recursive_absolute(shots)
-	lose_enc = {"lose": "patty", "lose_green": "green", "lose_drift": "drift", "lose_backlog": "backlog", "lose_scope": "scope"}.get(mode, "")
-	leave_enc = {"resume": "drift", "resume_backlog": "backlog", "odd": "patty"}.get(mode, "")
+	lose_enc = {"lose_green": "green", "lose_drift": "drift", "lose_backlog": "backlog", "lose_scope": "scope"}.get(mode, "")
+	leave_enc = {"resume": "drift", "resume_backlog": "backlog"}.get(mode, "")
 	Episode.save_path = "user://episode_touch_%s.cfg" % mode
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Episode.save_path))
 	if mode == "slip":
@@ -154,15 +154,15 @@ func solve(from: Rules) -> Array:
 		frontier = next
 	return []
 
-## The opening and Incident 1 are for somebody who has never seen the game or a line of code (Duff, Dec 22):
-## no studio words in them, the signs don't give the answer away before anybody has looked, and every step
-## comes with its reason.
+## The opening and Duff's burger are for somebody who has never seen the game or a line of code (Duff, Dec 22):
+## no studio words in them, and the signs don't give the answer away before anybody has looked.
 const JARGON := ["context", "sync", "proof", "glint", "sear", "verify", "cue", "driver", "commit", "repo", "merge", "deploy", "scan"]
 var jargon := {}
 var signs := {}
 var swapped := false
-func _newcomer(r: Rules) -> void:
-	if ep.chapter == "greenlight" and ep.stage.patties[0].node.position.x > ep.stage.patties[1].node.position.x + 0.3:
+var burger: Array = []      # what was tapped in Duff's burger, in order
+func _newcomer() -> void:
+	if ep.chapter in ["patty", "greenlight"] and ep.stage.patties[0].node.position.x > ep.stage.patties[1].node.position.x + 0.3:
 		swapped = true
 	if ep.chapter not in ["opening", "patty"] or ep.hud.phone or ep.hud.card.get("title", "") == "SLOP WARS":
 		return
@@ -174,8 +174,8 @@ func _newcomer(r: Rules) -> void:
 	for p in 2:
 		var bit: Dictionary = ep.stage.patties[p]
 		if ep.stage.table.visible:
-			var looked: bool = ep.chapter == "patty" and r.scanned and ep.hud.mode in ["foxes", "actions"]
-			var hidden: bool = ep.chapter == "opening" or not r.scanned
+			var looked: bool = ep.chapter == "patty" and ep.stats.lunch > 0 and ep.hud.mode == "choices" and not swapped
+			var hidden: bool = ep.chapter == "opening" or (ep.chapter == "patty" and ep.stats.lunch == 0 and ep.hud.mode == "choices")
 			if looked or hidden:
 				signs[bit.name.text + (" after" if looked else " before")] = true
 
@@ -185,9 +185,11 @@ func _newcomer_done() -> void:
 		"the patties' signs: %s" % str(signs.keys()))
 	if mode != "win":
 		return
-	for key in ["plan", "raw", "cooked", "coffee", "check"]:
+	check(burger == ["look", "mark", "lines"], "Duff's burger took %s, not the three taps" % str(burger))
+	for key in ["read", "honest", "rerun"]:
 		for l in Episode.WHY[key]:
 			check(heard.has(l), "never heard why (%s): %s" % [key, l])
+	check(heard.has(Episode.FOCUS), "Focus was spent and nobody said what it is")
 	check(swapped, "the printer never swapped the patties")
 
 func finish(extra := "") -> void:
@@ -243,22 +245,16 @@ func _process(delta: float) -> bool:
 		outage_from = r.turns
 	if r.enc == "drift" and outage_from >= 0 and outage_turns < 0 and r.fable:
 		outage_turns = r.turns - outage_from
-	_newcomer(r)
+	_newcomer()
 	if OS.has_environment("TOUCH_DEBUG") and frames % 150 == 0:
 		print("[%d] %s mode=%s waiting=%s skipping=%s words=%s taps=%d" % [frames, ep.chapter, ep.hud.mode, ep.hud.waiting, ep.skipping, ep.hud.words.left(40), taps])
-	if ep.at_controls and r.enc == "patty" and not r.over() and ep.hud.card.is_empty() and not ep.hud.phone:
+	if ep.at_controls and ep.chapter == "green" and not r.over() and ep.hud.card.is_empty() and not ep.hud.phone:
 		var guide: Dictionary = ep.hud.guide
-		if ep.hud.mode in ["foxes", "actions"]:
+		if ep.hud.mode in ["foxes", "actions"] and r.checks_in("proven") == 0:
 			var target := find(ep.hud.buttons(), guide.get("key", ""))
 			check(not target.is_empty() and target.label == guide.label, "guide must identify a live button")
-			check(not r.brief or guide.get("key") not in ["fox0", "act:brief:-1"], "completed brief still requested")
 		else:
-			check(guide.is_empty(), "guide points to a hidden button during playback")
-		if ep.hud.mode == "foxes" and r.brief and r.made != r.verified and r.context == 0:
-			check(guide.get("key") == "fox4", "blocked Verify must point to Coffee")
-			for item in ep.hud.buttons():
-				if item.key == "fox2":
-					check(item.disabled and item.sub == "Checking needs" and item.cue == ["1 Focus", null], "the Verify resource blocker is hidden")
+			check(guide.is_empty(), "guide points to a hidden button during playback, or after the first light is proven")
 	_fit_check()
 	if not dbl_again.is_empty():
 		# The game drops a second tap for HOLD_MS of real time. On a slow machine this frame can come
@@ -299,8 +295,8 @@ func _process(delta: float) -> bool:
 		return _card(title, list)
 	if hud.phone:
 		return false
-	if hud.waiting and mode == "odd" and phase == 0 and r.enc == "patty" and r.made[1] and not r.brief:
-		return _leave(r)         # the mark is made and saved; the reason for the next step hasn't been said yet
+	if hud.waiting and mode == "odd" and phase == 0 and ep.stats.lunch == 2:
+		return _leave(r)         # marked and saved; the printer hasn't spun the table yet
 	if hud.waiting:
 		if ep.stage.offline_sign.visible:
 			snap("outage_scene")
@@ -339,7 +335,7 @@ func _process(delta: float) -> bool:
 				"%d mobs on the floor, the rules say %d (%s)" % [ep.stage.mob_nodes.size(), r.mobs.size(), r.enc])
 			check(ep.stage.hydra.visible == (r.enc == "drift"), "the Hydra is %s in %s" % ["out" if ep.stage.hydra.visible else "missing", r.enc])
 			# After the tutorial the coach says how things stand, not what to do, until a call goes wrong.
-			if r.enc != "patty" and r.context > 0:
+			if r.context > 0:
 				# No wrong call: how things stand. One: a pointer that still names no move. Two: the answer.
 				var tier: int = 0 if hud.hint in Episode.NUDGES[r.enc] else (1 if hud.hint in Episode.POINTERS[r.enc] else 2)
 				# Since Dec 13 (Reynard's play, Duff's call) a red light's routing shows at every step.
@@ -376,7 +372,7 @@ func _process(delta: float) -> bool:
 					fox = Rules.TORQUE
 				elif find(list, "fox%d" % Rules.COFFEE).is_empty():
 					var tape_open: bool = r.actions(Rules.BLITZO).any(func(a): return a.id == "tape" and a.enabled)
-					fox = {"patty": Rules.BLITZO, "green": Rules.BLITZO, "drift": Rules.BLITZO if tape_open else Rules.VIG,
+					fox = {"green": Rules.BLITZO, "drift": Rules.BLITZO if tape_open else Rules.VIG,
 						"backlog": Rules.TORQUE, "scope": Rules.TORQUE}[r.enc]
 				var b := find(list, "fox%d" % fox)
 				check(not b.is_empty(), "no button to waste a turn with")
@@ -390,23 +386,21 @@ func _process(delta: float) -> bool:
 					if str(kept[f]) != str(back[f]):
 						print("  differs: %s  left %s  back %s" % [f, kept[f], back[f]])
 				check(back == kept, "came back to a different turn than the one left")
-				if leave_enc == "patty":
-					check(heard.has("Vig: 1 of 2 marked, and nobody’s written down what the marks mean."), "coming back does not say what is on the table")
-					for l in Episode.WHY.plan_late:
-						check(heard.has(l), "left before the reason was said, and it never was: " + l)
-				elif leave_enc == "drift":
+				if leave_enc == "drift":
 					check(ep.stage.offline_sign.visible, "Claude isn’t shown offline after coming back")
 				else:
 					check(ep.stage.fable_body.visible and not Episode.Wardrobe.mesh_of(ep.stage.mover(Rules.CLAUDE).fox).visible,
 						"Claude came back from the save without the Fable body")
-				check(not ({"drift": "INCIDENT 3", "patty": "INCIDENT 1"}.get(leave_enc, "INCIDENT 4") in seen_cards.slice(seen_cards.rfind("SLOP WARS"))), "the incident restarted instead of resuming")
-			if plan_for != key_of(r) or plan.is_empty() or (mode == "odd" and r.enc == "patty"):
+				check(not ({"drift": "INCIDENT 2"}.get(leave_enc, "INCIDENT 3") in seen_cards.slice(seen_cards.rfind("SLOP WARS"))), "the incident restarted instead of resuming")
+			if not ep.hud.guide.is_empty():      # a new player does what the box says
+				plan = []
+				tap(find(list, ep.hud.guide.key))
+				return false
+			if plan_for != key_of(r) or plan.is_empty():
 				# A careful player reads before acting; the shortest line would skip a look that costs no turn.
 				var look: Dictionary = r.find_action(Rules.TORQUE, "scan")
 				if r.enc in ["green", "backlog"] and not r.scanned and look.get("enabled", false):
 					plan = [[Rules.TORQUE, "scan", -1]]
-				elif mode == "odd" and r.scanned and not r.made[1]:
-					plan = [[Rules.CLAUDE, "sear", 1]]
 				else:
 					plan = solve(r)
 				check(not plan.is_empty(), "no winning line from here in " + r.enc)
@@ -440,7 +434,7 @@ func _process(delta: float) -> bool:
 					check(drawn, "the scan cue “%s” is not drawn on its button" % b.cue[0])
 			if lose_enc == r.enc and phase == 0:
 				var b := {}
-				for key in ["act:coffee:-1", "act:scan:-1", "act:glint:1", "act:tape:0", "act:tape:1", "act:tape:2", "act:pin:1", "act:ship:-1",
+				for key in ["act:coffee:-1", "act:scan:-1", "act:tape:0", "act:tape:1", "act:tape:2", "act:pin:1", "act:ship:-1",
 						"act:stamp:-1", "act:verify:-1"]:
 					if b.is_empty():
 						b = find(list, key)
@@ -449,6 +443,9 @@ func _process(delta: float) -> bool:
 					finish()
 					return false
 				tap(b)
+				return false
+			if not ep.hud.guide.is_empty():
+				tap(find(list, ep.hud.guide.key))
 				return false
 			var step: Array = plan[0]
 			var b := find(list, "act:%s:%d" % [step[1], step[2]])
@@ -459,6 +456,14 @@ func _process(delta: float) -> bool:
 			check(b.sub.contains("Focus") or b.sub.begins_with("Free"), "button doesn’t state its cost: " + b.sub)
 			tap(b)
 			_stepped(r, step)
+		"choices" when ep.chapter == "patty":
+			for id in ["look", "mark", "plain" if mode == "odd" and not "plain" in burger else "lines"]:
+				var b := find(list, "choice:" + id)
+				if not b.is_empty():
+					snap("burger_" + id)
+					burger.append(id)
+					tap(b)
+					break
 		"choices":
 			snap("finisher")
 			# The finisher has an order. Torque is tried first, once, to hear him refuse;
@@ -566,7 +571,7 @@ func _menu_run() -> bool:
 					if b.label == "continue":
 						tap(b)
 						advances += 1
-				if was.begins_with("Nobody open"):
+				if was.begins_with("I checked that it"):
 					_go(2)
 		2:
 			if not hud.waiting and not find(list, "menu").is_empty():
@@ -587,6 +592,11 @@ func _menu_run() -> bool:
 		5:
 			if title == "INCIDENT 1":
 				tap(find(list, "card:go"))
+			elif title == "ALL CHECKS PASSED":
+				tap(find(list, "card:look"))
+			elif hud.mode == "choices":
+				burger.append(hud.options[0][0])
+				tap(find(list, "choice:" + burger[-1]))
 			elif not find(list, "skip").is_empty():
 				tap(find(list, "skip"))
 			elif hud.mode == "foxes":
@@ -640,10 +650,11 @@ func _card(title: String, list: Array) -> bool:
 			phase = 1
 			want = "card:retry"
 		"ALL CHECKS PASSED" when mode == "odd":
-			check(phase == 2, "the odd route was never left and picked up")
-			check(heard.has(Episode.WHY.raw_late[0]), "COOKED marked first and the raw one still gets 'which first?'")
-			check(not heard.has(Episode.WHY.raw[0]), "asked where to start with one marked")
-			check(swapped and not ep.stage.patties[0].node == null, "no swap on the odd route")
+			check(phase == 1, "Duff's burger was never left and picked up")
+			check(burger == ["look", "mark", "plain", "lines"], "left after the mark, then the raw one first: tapped %s" % str(burger))
+			check(heard.has("Torque: Not that one. No lines, no lunch. Try the other one."), "nobody stopped the raw one")
+			check(ep.stats.mistakes == 0 and ep.carry == 1, "the raw one cost something (%d wrong calls, chaos %d)" % [ep.stats.mistakes, ep.carry])
+			check(swapped, "no swap on the odd route")
 			finish()
 			return false
 		"ALL CHECKS PASSED":
@@ -651,10 +662,10 @@ func _card(title: String, list: Array) -> bool:
 			want = "card:ship" if mode in ["lose_green", "resume"] else "card:look"
 			shipped = want == "card:ship"
 			mess_before = ep.carry
-		"INCIDENT 1", "INCIDENT 2", "INCIDENT 3", "INCIDENT 4", "FINAL INCIDENT":
-			if title == "INCIDENT 2" and mess_before >= 0:
+		"INCIDENT 1", "INCIDENT 2", "INCIDENT 3", "FINAL INCIDENT":
+			if title == "INCIDENT 1" and mess_before >= 0:
 				var exchange := "\n".join(heard.keys())
-				for reply in ["I swear that was green when I stamped it.", "The patties had labels, too."]:
+				for reply in ["I swear that was green when I stamped it.", "The printer looked fine, too."]:
 					check((reply in exchange) == shipped, "Ship-only dialogue on the wrong path: " + reply)
 				check(ep.carry == mess_before + int(shipped), "shipping on a green board cost %d chaos, asking Torque should cost none and shipping one" % (ep.carry - mess_before))
 				mess_before = -1
@@ -702,15 +713,16 @@ func _wrap_up() -> void:
 	for need in ["WE COME IN PEACE", "Oh. That's us.", "the logo we threw out", "He's offline. Budget ran out.", "Give me three turns.",
 			"I sign last", "Might've upgraded him a little.", "help with the cleaning?", "Let's finish it together.", "Don't touch it.", "Working as intended.",
 			"That was quick.", "make me want a second look", "We had meetings.", "This is the copy we needed.",
-			"It says all four passed, though.", "ONE IS RAW. GUESS.", "Then we don't guess. We find out.", "I didn't even have to ask."]:
+			"It says all four passed, though.", "Can you make me one burger?", "ONE IS RAW. GUESS.", "NOW GUESS.",
+			"It's going in the game.", "What raw one?", "Wash, Rinse, Regret is open", "That was breakfast."]:
 		check(need in said or mode != "win", "never said: " + need)
-	var cards := ["SLOP WARS", "INCIDENT 1", "ALL CHECKS PASSED", "INCIDENT 2", "INCIDENT 3", "INCIDENT 4", "FINAL INCIDENT", "SHIPPED", "EPISODE COMPLETE"]
+	var cards := ["SLOP WARS", "ALL CHECKS PASSED", "INCIDENT 1", "INCIDENT 2", "INCIDENT 3", "FINAL INCIDENT", "SHIPPED", "EPISODE COMPLETE"]
 	for need in cards:
 		check(need in seen_cards, "never showed the card: " + need)
 	var shown := seen_cards.filter(func(c): return c in cards)
 	check(shown == cards or mode != "win", "the cards came up as %s" % str(shown))
 	check(waves_seen == {0: 2, 1: 3, 2: 4}, "the backlog came as %s, not three waves of two, three and four" % str(waves_seen))
-	check(ep.stats.done == ["patty", "green", "drift", "backlog", "scope"], "closed %s, not the five incidents in order" % str(ep.stats.done))
+	check(ep.stats.done == ["patty", "green", "drift", "backlog", "scope"], "closed %s, not the burger and the four incidents in order" % str(ep.stats.done))
 	check(outage_turns == 3, "Claude was gone for %d turns, not three" % outage_turns)
 	check(cue_seen or mode != "win", "no job button ever showed what the scan found")
 	check(dbl_done or mode != "win", "the double tap was never tried")
@@ -726,7 +738,7 @@ func _wrap_up() -> void:
 	var wrong: Dictionary = ep.stats.get("wrong", {})
 	var kept_for: Array = wrong.keys()
 	kept_for.sort()            # a save file hands its keys back in its own order
-	check(kept_for == ["backlog", "drift", "green", "patty", "scope"], "wrong calls were kept for %s, not the five incidents" % str(kept_for))
+	check(kept_for == ["backlog", "drift", "green", "scope"], "wrong calls were kept for %s, not the four incidents" % str(kept_for))
 	check(not "RELEASE SLIPPED" in seen_cards, "the release slipped on one out-of-turn tap")
 	var teases: int = 1 + int(call_teased)
 	check(teased_at >= 0 and ep.stats.mistakes == teased_at + teases, "the release counted %d wrong calls, and %d were made" % [ep.stats.mistakes - teased_at, teases])
