@@ -514,6 +514,7 @@ func battle(enc: String) -> bool:
 	if loaded and rules.outcome == "won":
 		var next: String = ORDER[ORDER.find(enc) + 1]
 		if next in SCENES:
+			carry = rules.chaos      # the mess this win was made with, not the one it was walked in with
 			dress(next)        # the room as the win left it: the marks on lunch, the proven lights
 		return true            # saved on the winning turn: it stays won
 	var resumed := loaded and not rules.over()
