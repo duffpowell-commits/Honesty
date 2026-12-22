@@ -354,14 +354,24 @@ func _process(delta: float) -> void:
 	var jitter := Vector3.ZERO
 	if shake > 0.0 and not reduced:
 		jitter = Vector3(sin(clock * 73.0), sin(clock * 91.0), 0) * shake * 0.12
-	cam.position = cam_pos + jitter
-	if cam.position.distance_to(cam_look) > 0.01:
-		cam.look_at(cam_look + jitter * 0.5, Vector3.UP)
-	_fit_camera()
+	_aim(jitter)
 	for k in places:
 		if places[k].visible:
 			places[k].still = reduced
 			places[k].step(delta, cam.position)
+
+## Puts the camera where the shot says it is, now. Anything placed on screen over an actor calls this first:
+## a cut (reduced motion) otherwise only shows up on the camera a frame later.
+func _aim(jitter := Vector3.ZERO) -> void:
+	cam.position = cam_pos + jitter
+	if cam.position.distance_to(cam_look) > 0.01:
+		cam.look_at(cam_look + jitter * 0.5, Vector3.UP)
+	_fit_camera()
+
+## Where a point in the room is on the screen, 0 to 1 both ways.
+func on_screen(at: Vector3) -> Vector2:
+	_aim()
+	return cam.unproject_position(at) / get_viewport().get_visible_rect().size
 
 ## Upright: the camera keeps its width at fov_ref (unchanged). Sideways, at 16:9 or wider: it keeps the
 ## height a 16:9 picture at fov_ref would have. Between 1.15 and 16:9 the width is kept (more height shows).
