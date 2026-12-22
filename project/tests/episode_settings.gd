@@ -58,7 +58,7 @@ func saved_run(chapter: String, reduce: bool) -> void:
 	cfg.set_value("run", "chapter", chapter)
 	cfg.set_value("run", "carry", 2)
 	cfg.set_value("run", "stats", {"turns": 9, "mistakes": 1, "done": INCIDENTS.slice(0, INCIDENTS.find(chapter)), "seen": INCIDENTS.duplicate(),
-		"wrong": {}, "shipped": false, "play": 60.0, "total": 90.0})
+		"wrong": {}, "shipped": false, "play": 60.0, "total": 90.0, "lunch": 0})
 	cfg.set_value("run", "rules", r.to_dict())
 	for key in ["reduce", "large", "sound"]:
 		cfg.set_value("prefs", key, key == "reduce" and reduce)
@@ -228,14 +228,20 @@ func moved() -> Array:
 				out[at] = true
 	return out.keys()
 
+## What was on its way when the turn began has landed: the Creep has grown to its size, and whoever was talking has
+## stopped. By the clock, because a fast machine gets through any number of frames before either has.
+func landed() -> void:
+	var from: float = ep.clock
+	while ep.clock < from + 3.0:
+		await process_frame
+
 func stillness() -> void:
 	for chapter in INCIDENTS:
 		clean()
 		saved_run(chapter, true)
 		await open("resume")
 		check(await to_turn(), "%s: the player's turn, Reduce motion on" % chapter)
-		for f in 45:             # what was on its way when the turn began has landed
-			await process_frame
+		await landed()
 		var m := await moved()
 		check(m.is_empty(), "%s: nothing moves (%d things did%s)" % [chapter, m.size(), "" if m.is_empty() else ", such as " + ", ".join(m.slice(0, 200).map(func(x): return str(x).get_slice("/", 0) + ">" + str(x).get_file()).slice(0, 12))])
 		await to_settings()
@@ -243,7 +249,6 @@ func stillness() -> void:
 		m = await moved()
 		check(m.size() > 40, "%s: switched off, the room moves again (%d things)" % [chapter, m.size()])
 		await tap("set:reduce")
-		for f in 45:
-			await process_frame
+		await landed()
 		m = await moved()
 		check(m.is_empty(), "%s: switched on again, it stops (%d things moved)" % [chapter, m.size()])
