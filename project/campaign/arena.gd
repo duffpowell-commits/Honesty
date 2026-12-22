@@ -501,6 +501,54 @@ func shot_face(key: String, time := 0.5) -> void:
 	frame(h + fwd * (1.6 + a.height * 0.25) + side * 0.45 + Vector3(0, 0.05, 0) + drop, h - Vector3(0, 0.12, 0) + drop, time, 42 if tall() else WIDE_FACE_FOV)
 	last_shot = func(): if actors.has(key): shot_face(key, 0.25)
 
+## Sideways, a line said with the paws: far enough back to hold the fox from the ears to under the lowest paw a
+## gesture has, all of it above the dialogue box (Codex on PR 33: the box hid the paws). `above` gives the share of
+## the screen over the box, asked again if the phone turns. Upright, the face shot already has the paws in it.
+const SPEAKER_TOP := 1.97      # metres: the ear tips, and a little air
+const SPEAKER_LOW := 0.80      # under the lowest paw that is doing something (an arm just hanging can go lower)
+const SPEAKER_BACK := 2.7      # how far off the camera stands
+func shot_speaker(key: String, above: Callable, time := 0.5) -> void:
+	if tall():
+		shot_face(key, time)
+		return
+	var a: Dictionary = actors[key]
+	var fwd := Vector3(sin(a.yaw), 0, cos(a.yaw))
+	var at := head(key)
+	var high := (SPEAKER_TOP - SPEAKER_LOW) / (float(above.call()) - 0.02)      # metres the whole picture is high
+	var mid := SPEAKER_TOP + 0.02 * high - high / 2.0
+	var s := get_viewport().get_visible_rect().size
+	at.y = a.root.position.y + mid
+	var half := atan(high / 2.0 / SPEAKER_BACK * s.x / s.y)
+	frame(at + _clear_side(key, fwd, half) * SPEAKER_BACK, at, time,
+		rad_to_deg(2.0 * atan(high / 2.0 / SPEAKER_BACK * minf(s.x / s.y, REF_ASPECT))))
+	last_shot = func(): if actors.has(key): shot_speaker(key, above, 0.25)
+
+## Which way from `key` to stand to look at him: near his front, a little to one side, and round further if that
+## keeps someone else from standing in front of him or coming out bigger than he does. `half`: half the picture's width, as an angle.
+func _clear_side(key: String, fwd: Vector3, half: float) -> Vector3:
+	var home: Vector3 = actors[key].root.position
+	var best := fwd
+	var least := INF
+	for turn in [-10.0, 10.0, -20.0, 20.0, -30.0, 30.0, -40.0, 40.0]:
+		var way := fwd.rotated(Vector3.UP, deg_to_rad(turn))
+		var cost := absf(turn) / 60.0
+		for k in actors:
+			if k == key or not actors[k].root.visible:
+				continue
+			var there: Vector3 = actors[k].root.position - (home + way * SPEAKER_BACK)
+			var off := absf(angle_difference(atan2(-way.x, -way.z), atan2(there.x, there.z)))
+			var far := Vector2(there.x, there.z).length()
+			var wide_ := atan(0.4 / maxf(far, 0.1))
+			if off - wide_ > half or off > PI / 2.0:
+				continue                    # out of the picture, or behind the camera
+			cost += maxf(0.0, SPEAKER_BACK / maxf(far, 0.3) - 1.05) * 2.0
+			if far < SPEAKER_BACK and off < wide_ + atan(0.42 / SPEAKER_BACK):
+				cost += 3.0                 # across him, or across a paw held out
+		if cost < least:
+			least = cost
+			best = way
+	return best
+
 ## A low shot of an enemy, from the crew's side.
 func shot_enemy(key: String, time := 0.5) -> void:
 	var a: Dictionary = actors[key]

@@ -584,9 +584,14 @@ func _say(who: String, words: String) -> void:
 				key = k
 	if key != "":
 		if arena.actors[key].kind == "fox":
-			arena.shot_face(key, 0.45)
+			# A line said with the paws is seen with the paws; a plain one stays close on the face.
+			var gesture := _gesture_for(words)
+			if gesture == "":
+				arena.shot_face(key, 0.45)
+			else:
+				arena.shot_speaker(key, func(): return UI.say_layout(words, W(), H(), wide()).box.position.y / H(), 0.45)
 			arena.talk(key, clampf(words.length() * 0.05, 0.8, 3.5))
-			arena.pose(key, _gesture_for(words), _mood_for(words))
+			arena.pose(key, gesture, _mood_for(words))
 		else:
 			arena.shot_enemy(key, 0.45)
 			arena.hop(key)
