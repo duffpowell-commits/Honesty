@@ -17,7 +17,8 @@ const RED := Color("#ff5a4a")
 const GREEN := Color("#8fe3b4")
 const CYAN := Color("#3fe6ff")
 const PORTRAITS := {"vig": preload("res://portraits/vig.png"), "blitzo": preload("res://portraits/blitzo.png"),
-	"torque": preload("res://portraits/torque.png"), "claude": preload("res://portraits/claude.png")}
+	"torque": preload("res://portraits/torque.png"), "claude": preload("res://portraits/claude.png"),
+	"draper": preload("res://portraits/draper.png")}
 const MIN_TAP := 64.0
 
 static func style(color: Color, skew := 0.0, border := Color(0, 0, 0, 0), radius := 6) -> StyleBoxFlat:
@@ -145,7 +146,7 @@ static func portrait_texture(id: String, mood := "") -> Texture2D:
 	var foe := "res://foes/portraits/%s.webp" % id      # the enemies who talk: pictures of their own models
 	return load(foe) if D.ENEMY.has(id) and ResourceLoader.exists(foe) else null
 
-## A square portrait: the delivered painting for the four rigged foxes, the enemies' own faces, a
+## A square portrait: the painting for the five foxes, the enemies' own faces, a
 ## placeholder card for anyone else.
 static func portrait(parent: Node, id: String, rect: Rect2, mood := "") -> Control:
 	var holder := Control.new()

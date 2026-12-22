@@ -1,6 +1,6 @@
 extends Node3D
-## The 3D stage the campaign is played on: the crew on their approved rigs (Vig, Blitzo, Torque,
-## Claude; Draper on the cast rig in a scarf), the enemies (foes/, each built in code
+## The 3D stage the campaign is played on: the crew on their hand-built models (Vig, Blitzo, Torque,
+## Claude, Draper), the enemies (foes/, each built in code
 ## out of the studio's own things), the camera, and every move's animation.
 ## Battles, story scenes, the field and the studio days all stand on this one floor.
 ##
@@ -19,10 +19,8 @@ const Foe = preload("res://campaign/foe.gd")
 ## The hand-built foxes: the approved designs on the approved 25-bone skeletons (cast/hand/README.md). The
 ## prologue uses them too.
 const RIG := {"vig": "res://cast/hand/vig.glb", "blitzo": "res://cast/hand/blitzo.glb",
-	"torque": "res://cast/hand/torque.glb", "claude": "res://cast/hand/claude.glb"}
-const DRAPER_BODY := "res://cast/claude.glb"
-const DRAPER_GAIT := "res://cast/gait/claude.res"
-const ACT_INDEX := {"vig": 0, "blitzo": 1, "torque": 2, "claude": 3, "draper": 2}
+	"torque": "res://cast/hand/torque.glb", "claude": "res://cast/hand/claude.glb", "draper": "res://cast/hand/draper.glb"}
+const ACT_INDEX := {"vig": 0, "blitzo": 1, "torque": 2, "claude": 3, "draper": 4}
 ## Where the two sides stand: the crew in a shallow arc facing the enemy line.
 ## (the field map, and the crew's line-up after a win).
 const PARTY_SPOTS := [Vector3(-1.9, 0, 2.3), Vector3(-0.65, 0, 2.75), Vector3(0.65, 0, 2.75), Vector3(1.9, 0, 2.3)]
@@ -189,16 +187,9 @@ func add_fox(id: String, at: Vector3, yaw := PI) -> Dictionary:
 	var root := Node3D.new()
 	root.name = id
 	add_child(root)
-	var m: Node3D
-	if RIG.has(id):
-		m = RigMover.new()
-		root.add_child(m)
-		m.setup(load(RIG[id]).instantiate())
-	else:
-		m = FoxMover.new()
-		root.add_child(m)
-		m.setup(load(DRAPER_BODY).instantiate(), load(DRAPER_GAIT))
-		_dress_draper(m.fox)
+	var m := RigMover.new()
+	root.add_child(m)
+	m.setup(load(RIG[id]).instantiate())
 	m.set_process(false)
 	m.snap_to(Vector3.ZERO, 0.0)
 	var act := Acting.new(m, ACT_INDEX[id])
@@ -209,24 +200,6 @@ func add_fox(id: String, at: Vector3, yaw := PI) -> Dictionary:
 	a.act = act
 	place(id, at, yaw)
 	return a
-
-func _dress_draper(fox: Node3D) -> void:
-	# Draper is the cast rig in his own colours and the scarf he's known for, until his model lands.
-	var paint := StandardMaterial3D.new()
-	paint.vertex_color_use_as_albedo = true
-	paint.albedo_color = Color("#e8c79a")
-	paint.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
-	paint.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-	for part in fox.find_children("*", "MeshInstance3D", true, false):
-		part.set_surface_override_material(0, paint)
-	var neck := Wardrobe.attach(fox, "chest")
-	var scarf := Node3D.new()
-	neck.add_child(scarf)
-	for k in 7:
-		var a := TAU * k / 7.0
-		Kit.box(scarf, Vector3(0.16, 0.12, 0.1), Vector3(cos(a) * 0.2, 0.34, sin(a) * 0.17), Color("#b8323a") if k % 2 == 0 else Color("#e7b04a"))
-	var tail := Kit.box(scarf, Vector3(0.14, 0.5, 0.06), Vector3(0.12, 0.12, 0.2), Color("#b8323a"))
-	tail.rotation_degrees = Vector3(12, 0, -14)
 
 ## Adds an enemy; `key` is unique per battle unit (an id can appear twice).
 func add_enemy(key: String, id: String, at: Vector3, yaw := 0.0, room := Vector2(1.5, 3.0)) -> Dictionary:
