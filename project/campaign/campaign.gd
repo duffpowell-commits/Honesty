@@ -428,7 +428,7 @@ func _draw_title(has_save: bool) -> void:
 	UI.label(screen, "SLOP WARS", Vector2(0, 18), 64, UI.GOLD, UI.SLANT, W(), HORIZONTAL_ALIGNMENT_CENTER)
 	UI.label(screen, "THE FULL AUTOMATION", Vector2(0, 96), 28, UI.CREAM, UI.SLANT, W(), HORIZONTAL_ALIGNMENT_CENTER)
 	UI.label(screen, "A campaign in five arcs · placeholder art build", Vector2(0, 136), 17, UI.DIM, UI.BODY, W(), HORIZONTAL_ALIGNMENT_CENTER)
-	var row := [["new", "NEW CAMPAIGN", UI.CREAM if has_save else UI.GOLD, 28], ["prologue", "PROLOGUE: THE MORNING", UI.DIM, 22]]
+	var row := [["new", "NEW CAMPAIGN", UI.CREAM if has_save else UI.GOLD, 28], ["prologue", "PROLOGUE: THE MORNING", UI.DIM, 19]]
 	if has_save:
 		row.push_front(["continue", "CONTINUE", UI.GOLD, 28])
 	var bw := minf(320.0, (W() - 48.0 - (row.size() - 1) * 16.0) / row.size())
