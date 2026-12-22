@@ -22,6 +22,7 @@ const VIG_RIG := preload("res://cast/vig_rig/vig_rig_lidfix.glb")
 ## unchanged). They carry only their own talking idle, so they stand on it and cut between spots until
 ## the studio's walk clips land (fox_walk/rig_mover.gd). Index -> rig, as in NAMES.
 const RigMover = preload("res://fox_walk/rig_mover.gd")
+const Place = preload("res://sets/place.gd")
 const FoxMover = preload("res://fox_walk/fox_mover.gd")
 const RIGS := {1: preload("res://cast/rigs/Blitzo-35k-KinemIQ-talking.glb"),
 	2: preload("res://cast/rigs/Torque-35k-KinemIQ-talking.glb"),
@@ -127,6 +128,7 @@ var paint: StandardMaterial3D
 var gray_paint: StandardMaterial3D
 var bursts: Array = []
 var lamp: OmniLight3D
+var room_set: Node3D
 
 func _ready() -> void:
 	var env := Environment.new()
@@ -165,26 +167,13 @@ func _sun(angles: Vector3, tint: Color, energy: float) -> void:
 # ---------------------------------------------------------------- the room
 
 func _room() -> void:
-	var shell: Node3D = preload("res://models/office-shell.glb").instantiate()
-	add_child(shell)
-	shell.get_node("rug").position.y = 0.018
-	shell.get_node("rug inset").position.y = 0.042
-	Kit.box(self, Vector3(0.16, 3.04, 5.8), Vector3(4.02, 1.52, 0), Color("#d8c79c"))       # the wall the model leaves open
-	Kit.box(self, Vector3(8.2, 0.3, 0.2), Vector3(0, 3.15, -2.86), Color("#a9683f"))         # picture rail
-	var desks := [["brief-desk", Vector3(-2.55, 0, -2.1), 0.0], ["review-board", Vector3(0.25, 0, -2.1), 0.0],
-		["build-terminal", Vector3(2.5, 0, -2.1), 0.0], ["brief-desk", Vector3(-3.25, 0, 0.75), PI / 2]]
-	for d in desks:
-		var desk: Node3D = load("res://models/%s.glb" % d[0]).instantiate()
-		add_child(desk)
-		desk.position = d[1]
-		desk.rotation.y = d[2]
-		if d[2] != 0.0:      # Blitzo's QA desk: an ink pad and a stamp instead of the brief
-			desk.get_node("brief").hide()
-			Kit.box(desk, Vector3(0.34, 0.05, 0.24), Vector3(0.4, 1.105, 0.05), Color("#7a1f2b"))
-			Kit.disc(desk, 0.07, 0.16, Vector3(-0.1, 1.17, 0.1), Color("#b23a48"), 10)
-			Kit.disc(desk, 0.035, 0.14, Vector3(-0.1, 1.31, 0.1), Color("#5a3a2a"), 8)
+	# The same studio the campaign fights in, on this smaller stage: floor, walls, and each fox's own
+	# things along them (tools/sets/prologue.py). Marks, boards, cabinet and cuts are where they were.
+	room_set = Place.new()
+	add_child(room_set)
+	room_set.build("prologue")
 	# The studio's mark, framed over Torque's board: the exact splash art.
-	var frame := Kit.box(self, Vector3(0.86, 0.86, 0.05), Vector3(3.2, 2.25, -2.74), Color("#a9683f"))
+	var frame := Kit.box(self, Vector3(0.86, 0.86, 0.05), Vector3(3.2, 2.25, -2.74), Color("#5c3b2a"))
 	Kit.picture(frame, Wardrobe.LOGO, Vector2(0.76, 0.76), Vector3(0, 0, 0.03))
 	Kit.sign(self, "3i’d Fox Studios", Vector3(3.2, 1.68, -2.72), 40, Color("#f2bf73"), Kit.TITLE_FONT, false)
 	lamp = OmniLight3D.new()
@@ -200,12 +189,20 @@ func _cabinet() -> void:
 	cabinet.rotation.y = -PI / 2      # its front (+Z of the model) faces the room
 	printer = preload("res://models/scope-printer.glb").instantiate()
 	cabinet.add_child(printer)
+	# The model's pastels were picked for the old cream room; in lamp light they glared.
+	for part in printer.find_children("*", "MeshInstance3D", true, false):
+		for k in part.mesh.get_surface_count():
+			var was: Material = part.get_active_material(k)
+			if was is BaseMaterial3D:
+				var m: BaseMaterial3D = was.duplicate()
+				m.albedo_color = Color(m.albedo_color.r * 0.6, m.albedo_color.g * 0.55, m.albedo_color.b * 0.52, m.albedo_color.a)
+				part.set_surface_override_material(k, m)
 	for i in 3:
 		var d := Node3D.new()
 		cabinet.add_child(d)
 		d.position = Vector3(0, 0.2 + i * 0.32, 0.5)
-		Kit.box(d, Vector3(1.1, 0.27, 0.06), Vector3(0, 0, 0.03), Color("#e0745c"))
-		Kit.box(d, Vector3(0.34, 0.045, 0.05), Vector3(0, 0.02, 0.08), Color("#f3e3c2"))
+		Kit.box(d, Vector3(1.1, 0.27, 0.06), Vector3(0, 0, 0.03), Color("#a34a38"))
+		Kit.box(d, Vector3(0.34, 0.045, 0.05), Vector3(0, 0.02, 0.08), Color("#c9a35a"))
 		Kit.box(d, Vector3(1.02, 0.2, 0.5), Vector3(0, -0.02, -0.25), Color("#3a2a33"))
 		drawers.append(d)
 	qa_label = Node3D.new()
@@ -518,9 +515,9 @@ func _table() -> void:
 	add_child(table)
 	table.position = TABLE
 	table.scale = Vector3.ONE * 1.3      # the patties have to read on a phone
-	Kit.disc(table, 0.07, 0.92, Vector3(0, 0.46, 0), Color("#a9683f"), 8)
-	Kit.disc(table, 0.34, 0.05, Vector3(0, 0.03, 0), Color("#a9683f"), 14)
-	Kit.disc(table, 0.62, 0.06, Vector3(0, 0.95, 0), Color("#e9b872"), 22)
+	Kit.disc(table, 0.07, 0.92, Vector3(0, 0.46, 0), Color("#5c3b2a"), 8)
+	Kit.disc(table, 0.34, 0.05, Vector3(0, 0.03, 0), Color("#5c3b2a"), 14)
+	Kit.disc(table, 0.62, 0.06, Vector3(0, 0.95, 0), Color("#7d5437"), 22)
 	Kit.disc(table, 0.52, 0.03, Vector3(0, 1.0, 0), Color("#f7f2df"), 22)
 	for p in 2:
 		var at := Vector3(-0.24 + p * 0.48, 1.06, 0.02)
@@ -532,7 +529,7 @@ func _table() -> void:
 		patty.add_child(sear)
 		for b in 3:
 			Kit.box(sear, Vector3(0.03, 0.012, 0.26), Vector3(-0.09 + b * 0.09, 0.05, 0), Color("#3a2620")).rotation.y = 0.35
-		var card := Kit.box(table, Vector3(0.34, 0.2, 0.02), at + Vector3(0, 0.2, -0.3), Color("#f2dfb5"))
+		var card := Kit.box(table, Vector3(0.45, 0.2, 0.02), at + Vector3(0, 0.2, -0.3), Color("#f2dfb5"))
 		card.rotation.x = -0.25
 		var name_tag := Kit.sign(card, Rules.PATTIES[p], Vector3(0, 0.035, 0.012), 30, Color("#493530"), Kit.MONO_FONT, false)
 		name_tag.outline_size = 0
@@ -695,8 +692,8 @@ func _inbox() -> void:
 	add_child(inbox)
 	inbox.position = INBOX
 	inbox.hide()
-	var wood := Color("#a9683f")
-	Kit.box(inbox, Vector3(1.86, 0.07, 0.66), Vector3(0, INBOX_TOP - 0.035, 0), Color("#e9b872"))
+	var wood := Color("#5c3b2a")
+	Kit.box(inbox, Vector3(1.86, 0.07, 0.66), Vector3(0, INBOX_TOP - 0.035, 0), Color("#7d5437"))
 	Kit.box(inbox, Vector3(1.86, 0.2, 0.04), Vector3(0, INBOX_TOP + 0.07, -0.33), wood)
 	for side in [-1.0, 1.0]:
 		Kit.box(inbox, Vector3(0.04, 0.2, 0.66), Vector3(side * 0.93, INBOX_TOP + 0.07, 0), wood)

@@ -96,7 +96,7 @@ func run() -> bool:
 		keys[i] = "u%d" % i
 		arena.add_enemy(keys[i], core.units[i].id, spots[k], 0.0)
 	# An entrance: the camera swings in over the enemy line, then settles behind the crew.
-	arena.frame(Vector3(0, 1.5, -6.5), Vector3(0, 1.2, 0), 0.0, 60)
+	arena.frame(Vector3(0, 2.3, -4.9), Vector3(0, 0.9, 0.6), 0.0, 60)
 	arena.shot_settle(1.1 if not auto else 0.3)
 	_draw_top()
 	_draw_cards()
@@ -411,6 +411,8 @@ func _pick_target(a: Dictionary, kind: String) -> void:
 		var hint := _hint(a, i)
 		var b := UI.button(over, hint, r, Color(1, 1, 1, 0.18) if u.side == 1 else Color(0.56, 0.89, 0.7, 0.35), 22, 0.0)
 		b.add_theme_color_override("font_color", UI.CREAM)
+		b.add_theme_color_override("font_outline_color", UI.INK)      # a pale enemy or a lamp can be right behind it
+		b.add_theme_constant_override("outline_size", 7)
 		b.pressed.connect(func():
 			a["target"] = i
 			chosen.emit(a))

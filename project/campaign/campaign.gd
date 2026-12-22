@@ -267,7 +267,7 @@ func _draw_card_wide(title: String, body: String, buttons: Array, tone: Color, a
 
 func _main() -> void:
 	play_music("theme")
-	arena.dress(Color("#1b1626"), UI.GOLD, "studio")
+	arena.go_studio()
 	var loaded := State.load_run()
 	if autoplay and title_first:
 		State.erase()
@@ -316,6 +316,7 @@ func _main() -> void:
 					return
 				state.data.step = "arc_outro"
 			"arc_outro":
+				arena.go_studio(state.data.arc + 1)      # every outro is told back at the studio
 				await story(Story.ARC[state.data.arc].outro)
 				if state.data.arc < D.ARCS.size() - 1:
 					state.start_days()
@@ -327,7 +328,7 @@ func _main() -> void:
 				state.start_arc(state.data.arc + 1)
 				state.data.step = "arc_intro"
 			"finale":
-				arena.dress(Color("#1b1626"), UI.GOLD, "studio")
+				arena.go_studio(_arcs_won())
 				play_music("theme")
 				await story(Story.FINALE)
 				await credits()
@@ -459,8 +460,14 @@ func arc_title() -> void:
 	UI.clear(screen)
 
 func _dress_arc() -> void:
-	var a: Dictionary = D.ARCS[state.data.arc]
-	arena.dress(a.tint, a.accent, "field")
+	arena.go_arc(D.ARCS[state.data.arc])
+
+## Arcs beaten so far, for the trophies on the studio's shelf. The days after an arc still count as
+## that arc in the save, so it is won by then.
+func _arcs_won() -> int:
+	if state.data.step in ["finale", "done"]:
+		return D.ARCS.size()
+	return state.data.arc + (1 if state.data.step == "days" else 0)
 
 # ---------------------------------------------------------------- story
 
@@ -710,11 +717,13 @@ func _draw_pick(title: String, pool: Array, animate: bool) -> void:
 
 # ---------------------------------------------------------------- fights
 
-## Plays a fight on the arena. On a loss: retry, drop to Safe Mode, or change the lineup. Returns
+## Plays a fight in the studio, wherever the crew was, and goes back there after. On a loss: retry, drop to Safe Mode, or change the lineup. Returns
 ## false only if the player quits to the title.
 func fight(foes: Array, seed: int, ambush: bool, kind: String) -> bool:
 	var snap := state.snapshot()
 	var tries := 0
+	var from := arena.place_now
+	arena.go_studio(_arcs_won(), D.ARCS[state.data.arc].accent if from != "studio" else Color(0, 0, 0, 0))
 	while true:
 		play_music("boss" if kind in ["mid", "boss"] else "battle")
 		UI.clear(screen)
@@ -732,6 +741,9 @@ func fight(foes: Array, seed: int, ambush: bool, kind: String) -> bool:
 		if won:
 			var res := state.finish_battle(b)
 			await results(res)
+			arena.clear_enemies()
+			if from != "studio":
+				_dress_arc()
 			play_music("field")
 			return true
 		tries += 1
@@ -1082,7 +1094,7 @@ func _items_screen() -> void:
 # ---------------------------------------------------------------- studio days
 
 func days() -> void:
-	arena.dress(Color("#1b1626"), UI.GOLD, "studio")
+	arena.go_studio(_arcs_won())
 	play_music("theme")
 	await story(Story.DAYS_INTRO[mini(state.data.arc, Story.DAYS_INTRO.size() - 1)])
 	var k := 0
@@ -1117,7 +1129,7 @@ func days() -> void:
 		if res.spar:
 			if not await fight(state.spar_foes(), 900 + state.data.arc * 10 + state.data.day, false, "battle"):
 				return
-			arena.dress(Color("#1b1626"), UI.GOLD, "studio")
+			arena.go_studio(_arcs_won())
 			play_music("theme")
 			state.finish_spar()
 		elif not res.lines.is_empty():

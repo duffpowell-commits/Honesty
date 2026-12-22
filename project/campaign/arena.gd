@@ -15,6 +15,7 @@ const Wardrobe = preload("res://episode/wardrobe.gd")
 const RigMover = preload("res://fox_walk/rig_mover.gd")
 const VigMover = preload("res://fox_walk/vig_mover.gd")
 const FoxMover = preload("res://fox_walk/fox_mover.gd")
+const Place = preload("res://sets/place.gd")
 const RIG := {"vig": "res://cast/vig_rig/vig_rig_lidfix.glb", "blitzo": "res://cast/rigs/Blitzo-35k-KinemIQ-talking.glb",
 	"torque": "res://cast/rigs/Torque-35k-KinemIQ-talking.glb", "claude": "res://cast/rigs/Claude-35k-KinemIQ-talking.glb"}
 const DRAPER_BODY := "res://cast/claude.glb"
@@ -41,11 +42,16 @@ var cam_tween: Tween
 var fov_ref := 50.0
 var last_shot := Callable()    # the last shot that depends on the screen's shape, made again if it turns
 const REF_ASPECT := 16.0 / 9.0
+const HAZE := 0.2              # how strong the lamp haze behind the enemy line is
 var shake := 0.0
 var clock := 0.0
 var reduced := false
 var base_speed := 1.0          # Engine.time_scale outside a hit-stop (autoplay runs faster)
-var floor_mesh: MeshInstance3D
+var place_now := ""             # "studio", or the id of the arc whose set is up
+var places := {}               # id -> Place, kept once built: a fight goes to the studio and back
+var glow: MeshInstance3D       # the arc's colour in the studio window during a fight
+var haze: MeshInstance3D       # lamp haze between the enemy line and the desks: dark enemies stand out on it
+var sun_back: DirectionalLight3D
 var env := Environment.new()
 var deco := Node3D.new()
 var fx := Node3D.new()
@@ -63,7 +69,7 @@ func _ready() -> void:
 	world.environment = env
 	add_child(world)
 	_sun(Vector3(-46, -30, 0), Color("#ffe0b5"), 1.5)
-	_sun(Vector3(-20, 150, 0), Color("#9fcfef"), 0.9)
+	sun_back = _sun(Vector3(-20, 150, 0), Color("#9fcfef"), 0.9)
 	add_child(cam)
 	cam.current = true
 	cam.fov = 50
@@ -71,45 +77,93 @@ func _ready() -> void:
 	fov_ref = 50.0
 	add_child(deco)
 	add_child(fx)
-	dress(Color("#1b1626"), Color("#f2bf73"))
+	go_studio()
 
-func _sun(angles: Vector3, tint: Color, energy: float) -> void:
+func _sun(angles: Vector3, tint: Color, energy: float) -> DirectionalLight3D:
 	var s := DirectionalLight3D.new()
 	s.rotation_degrees = angles
 	s.light_color = tint
 	s.light_energy = energy
 	add_child(s)
+	return s
 
-## The floor and backdrop for a place: an arc's field, the studio, or the title.
-func dress(tint: Color, accent: Color, kind := "field") -> void:
-	for c in deco.get_children():
-		c.queue_free()
-	env.background_color = tint.darkened(0.45)
-	env.fog_light_color = tint
-	floor_mesh = Kit.disc(deco, 9.0, 0.1, Vector3(0, -0.05, 0), tint.lightened(0.08), 48)
-	# A grid of glowing seams on the floor: greybox, but it reads as a place.
-	for k in range(-8, 9, 2):
-		Kit.box(deco, Vector3(0.025, 0.02, 16), Vector3(k, 0.01, 0), Color(accent, 0.22), 0.6).material_override = Kit.mat(Color(accent, 0.25), 0.4, true)
-		Kit.box(deco, Vector3(16, 0.02, 0.025), Vector3(0, 0.01, k), Color(accent, 0.22), 0.6).material_override = Kit.mat(Color(accent, 0.25), 0.4, true)
-	Kit.disc(deco, 1.2, 0.03, Vector3(0, 0.0, -2.2), Color(accent, 0.35), 32, 0.8).material_override = Kit.mat(Color(accent, 0.3), 0.6, true)
-	match kind:
-		"studio":
-			# The studio: desks, the filing cabinet, the printer, a window strip.
-			for i in 4:
-				var x := -3.6 + i * 2.4
-				Kit.box(deco, Vector3(1.6, 0.08, 0.8), Vector3(x, 0.78, -4.2), Color("#6b4a32"))
-				Kit.box(deco, Vector3(0.9, 0.55, 0.05), Vector3(x, 1.15, -4.5), Color("#1a1d26"), 0.0)
-				Kit.box(deco, Vector3(0.8, 0.45, 0.02), Vector3(x, 1.15, -4.47), Color(accent, 0.9), 0.8)
-			Kit.box(deco, Vector3(0.9, 1.6, 0.7), Vector3(5.2, 0.8, -3.0), Color("#5a6472"))
-			Kit.box(deco, Vector3(12, 3.5, 0.2), Vector3(0, 1.75, -5.6), Color("#2b2236"))
-			Kit.box(deco, Vector3(8, 1.2, 0.05), Vector3(0, 2.6, -5.45), Color("#ffcf8a", 0.9), 0.5)
-		_:
-			for i in 9:
-				var a := TAU * (i / 9.0) + 0.3
-				var r := 7.0 + Kit.noise(i, 3) * 1.5
-				var h := 2.0 + Kit.noise(i, 7) * 4.0
-				Kit.box(deco, Vector3(0.7, h, 0.7), Vector3(cos(a) * r, h / 2, sin(a) * r - 1.0), tint.lightened(0.15))
-				Kit.box(deco, Vector3(0.72, 0.08, 0.72), Vector3(cos(a) * r, h * (0.4 + Kit.noise(i, 9) * 0.5), sin(a) * r - 1.0), accent, 1.2)
+## The studio: title, studio days, and every fight (Duff, Dec 21: "In battle I want the view of the
+## office to be seen, not the visual backgrounds"). `won` puts the arcs' trophies on the shelf. During an
+## arc's fight its colour shows in the big window and on the foxes' edges, and nowhere else.
+func go_studio(won := -1, arc_color := Color(0, 0, 0, 0)) -> void:
+	_show_place("studio", "office")
+	if won >= 0:
+		places.office.trophies(won)
+	env.background_color = Color("#120d10")
+	env.fog_light_color = Color("#1d1512")
+	env.fog_density = 0.022
+	glow.visible = arc_color.a > 0.0
+	haze.material_override.albedo_color = Color(Color("#ffd9a8").lerp(arc_color, 0.45 if glow.visible else 0.0), HAZE)
+	if glow.visible:
+		var m: StandardMaterial3D = glow.material_override
+		m.albedo_color = Color(arc_color, 0.34)
+	sun_back.light_color = Color("#9fcfef").lerp(arc_color, 0.55) if glow.visible else Color("#9fcfef")
+
+## An arc's own place: its story scenes and the field map behind the glass.
+func go_arc(a: Dictionary) -> void:
+	_show_place(a.id, a.set)
+	env.background_color = a.tint.darkened(0.45)
+	env.fog_light_color = a.tint
+	env.fog_density = 0.007
+	glow.visible = false
+	sun_back.light_color = Color("#9fcfef").lerp(a.accent, 0.5)
+
+func _show_place(id: String, model: String) -> void:
+	place_now = id
+	if not places.has(model):
+		# Two sets at most: the studio, and the arc being played.
+		for k in places.keys():
+			if k != "office":
+				places[k].queue_free()
+				places.erase(k)
+		var p := Place.new()
+		deco.add_child(p)
+		p.build(model)
+		places[model] = p
+		if model == "office":
+			_studio_signs(p)
+	for k in places:
+		places[k].visible = k == model
+
+## The parts of the studio that are type or the exact studio mark, drawn by the engine, not baked.
+func _studio_signs(p: Node3D) -> void:
+	var south: Node3D = p.parts.s
+	var frame := Kit.box(south, Vector3(1.5, 1.5, 0.08), Vector3(0, 4.35, 8.12), Color("#4a3226"))
+	Kit.picture(frame, Wardrobe.LOGO, Vector2(1.32, 1.32), Vector3(0, 0, -0.05)).rotation.y = PI
+	var words := Kit.sign(south, "3i’d Fox Studios", Vector3(0, 3.1, 8.1), 130, Color("#f2bf73"), Kit.TITLE_FONT, false)
+	words.rotation.y = PI
+	words.outline_size = 10
+	glow = Kit.box(p, Vector3(2.7, 3.7, 0.01), Vector3(0, 3.2, -6.5), Color(0, 0, 0, 0.3))
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	glow.material_override = m
+	glow.visible = false
+	haze = MeshInstance3D.new()
+	var card := QuadMesh.new()
+	card.size = Vector2(11.0, 5.6)
+	haze.mesh = card
+	haze.position = Vector3(0, 1.5, -4.0)
+	var soft := GradientTexture2D.new()
+	soft.fill = GradientTexture2D.FILL_RADIAL
+	soft.fill_from = Vector2(0.5, 0.5)
+	soft.fill_to = Vector2(1.0, 0.5)
+	soft.width = 128
+	soft.height = 128
+	soft.gradient = Gradient.new()
+	soft.gradient.set_color(0, Color(1, 1, 1, 1))
+	soft.gradient.set_color(1, Color(1, 1, 1, 0))
+	soft.gradient.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CUBIC
+	var hm: StandardMaterial3D = m.duplicate()
+	hm.albedo_texture = soft
+	haze.material_override = hm
+	p.add_child(haze)
 
 # ---------------------------------------------------------------- actors
 
@@ -423,6 +477,10 @@ func _process(delta: float) -> void:
 	if cam.position.distance_to(cam_look) > 0.01:
 		cam.look_at(cam_look + jitter * 0.5, Vector3.UP)
 	_fit_camera()
+	for k in places:
+		if places[k].visible:
+			places[k].still = reduced
+			places[k].step(delta, cam.position)
 
 ## Upright: the camera keeps its width at fov_ref (unchanged). Sideways, at 16:9 or wider: it keeps the
 ## height a 16:9 picture at fov_ref would have. Between 1.15 and 16:9 the width is kept (more height shows).

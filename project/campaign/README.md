@@ -20,6 +20,12 @@ replaces placeholders file by file; nothing in the rules depends on a model.
 | Studio days | Three days of two slots between arcs: hang out in pairs (bonds), train, upgrade the studio, shop, spar, crunch (money now, tired later) or rest | `data.gd` ACTIVITY, `campaign.gd` days |
 | Finale | The loop opens; credits | `story.gd` FINALE |
 
+## Places
+
+Every fight is in the studio, whichever arc the crew is in (Duff, Dec 21); story scenes and the field map are
+in the arc's own place. In an arc's fight its colour shows in the studio's big window and nowhere else. What
+stands where, and why it belongs to which fox: `sets/README.md`. `arena.gd` `go_studio()` / `go_arc()`.
+
 ## The fight
 
 - Weakness chart: Build, Break, Review, Test, Ship. A weak hit or a crit knocks a target down; knocking
@@ -46,6 +52,9 @@ xvfb-run -a godot --path project --rendering-driver opengl3 --resolution 390x844
   --script res://tests/campaign_shots.gd -- /tmp/shots 60 1.0 1.0 1.2 [field|days]  # screenshots, not a test
 ```
 
+- `tests/campaign_places.gd`: every fight in the first field is in the studio and the crew goes back after; no
+  prop stands on the fight's floor; triangle and mesh budgets. `tests/campaign_stills.gd`: fixed pictures of
+  12 fights and every place. `tools/perf_campaign.gd`: triangles, draw calls and memory (needs xvfb-run).
 - `tools/wide_checks.sh` (needs xvfb-run): the title and the campaign's screens at 390x844, 844x390
   and 1920x1080, every button on screen and at least 48 px sideways, no two overlapping, and the phone
   turned on every screen (`tests/campaign_layout.gd`, `tests/title_layout.gd`). CI job `screens`.
