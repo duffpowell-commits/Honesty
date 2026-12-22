@@ -47,6 +47,7 @@ var phone := false
 var tab := 0
 var history: Array[String] = []
 var prefs := {"reduce": false, "large": false, "sound": true}
+var unsaved := false         # the save file could not be written: the menu says so instead of promising
 var progress := {"chapter": "", "done": [], "mistakes": 0, "turns": 0}
 var logo: Texture2D
 var wide_art: Array = []     # the sideways title's paintings: [[texture, keep (Rect2, fractions), table top (fraction)], ...]
@@ -771,7 +772,8 @@ func _phone(s: Vector2) -> void:
 				_text(state.to_upper(), Rect2(inner.position.x, y, inner.size.x, 22 * k), 11, GREEN if state == "closed" else GOLD, Kit.MONO_FONT,
 					HORIZONTAL_ALIGNMENT_RIGHT)
 				y += 30 * k
-			_text("Turns taken: %d\nWrong calls: %d\nSaved automatically after every turn." % [progress.turns, progress.mistakes],
+			_text("Turns taken: %d\nWrong calls: %d\n%s" % [progress.turns, progress.mistakes,
+				"NOT SAVED: the save file can’t be written." if unsaved else "Saved automatically after every turn."],
 				Rect2(inner.position.x, y + 8 * k, inner.size.x, 80 * k), 12, DIM, Kit.MONO_FONT)
 		3:
 			var names := [["reduce", "Reduce motion"], ["large", "Larger text"], ["sound", "Sound"]]
@@ -792,7 +794,7 @@ func _phone(s: Vector2) -> void:
 				"Title screen", "", 1, true, _choose.bind("title"), "title")
 			# Which build this is, so a review can name the exact commit it played. Beside it, the licenses.
 			var row := Rect2(inner.position + Vector2(0, 4 * (bh + 5 * k)), Vector2(inner.size.x / 2.0 - 3 * k, bh))
-			_text("Build " + build_id(), Rect2(row.position + Vector2(0, 6 * k), row.size), 11, DIM, Kit.MONO_FONT).set_meta("build", build_id())
+			_text("Not saved. It won’t be kept next time." if unsaved else "Build " + build_id(), Rect2(row.position + Vector2(0, 6 * k), row.size), 11, DIM, Kit.MONO_FONT).set_meta("build", build_id())
 			_button(Rect2(row.position + Vector2(inner.size.x / 2.0 + 3 * k, 0), row.size), "Licenses", "", 4, true,
 				func(): add_child(Licenses.new()), "licenses")
 
