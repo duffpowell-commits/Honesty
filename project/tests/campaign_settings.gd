@@ -190,9 +190,20 @@ func _run() -> void:
 	s.start_arc(0)
 	s.data.step = "field"
 	s.save()
-	await _settings_hold()
-	await _progress_is_safe()
-	await _nothing_stirs()
+	if "disk" in OS.get_cmdline_user_args():
+		await _full_disk()
+	else:
+		await _settings_hold()
+		await _progress_is_safe()
+		# On its own, because going past the size limit would end this run.
+		var out := []
+		var line := "trap '' XFSZ; exec '%s' --headless --path '%s' --script res://tests/campaign_settings.gd -- disk" % [OS.get_executable_path(), ProjectSettings.globalize_path("res://")]
+		var code := OS.execute("bash", ["-c", line], out, true)
+		for l in str(out[0]).split("\n"):
+			if l.begins_with("PASS") or l.begins_with("FAIL") or "SCRIPT ERROR" in l:
+				print(l)
+		check(code == 0 and "CAMPAIGN SETTINGS PASS" in out[0] and not "SCRIPT ERROR" in out[0], "all of that on a full disk")
+		await _nothing_stirs()
 	for f in [PREFS, PREFS + ".new", OLD, RUN]:
 		_remove(f)
 	var size := "%dx%d" % [root.size.x, root.size.y]
@@ -287,6 +298,32 @@ func _progress_is_safe() -> void:
 	bad.save(PREFS)
 	c = await _open()
 	check(not c.arena.reduced and c.prefs.sound, "a setting of the wrong kind counts as not set")
+	await _close(c)
+
+## A full disk cuts the new file short and ConfigFile still says OK.
+func _full_disk() -> void:
+	_opening_save(false, true)
+	var text := ConfigFile.new()
+	text.load(PREFS)
+	text.set_value("run", "padding", "x".repeat(2000))      # a run with some weight, so the cut goes through it
+	text.save(PREFS)
+	var before := _raw()
+	var c := await _open()
+	check(await _to_settings(c), "Settings, by tap")
+	OS.execute("prlimit", ["--pid", str(OS.get_process_id()), "--fsize=600:unlimited"])
+	var cut := PREFS + ".cut"
+	check(text.save(cut) == OK and FileAccess.get_file_as_bytes(cut).size() == 600, "a full disk cuts a file short and calls it saved (or this test tests nothing)")
+	_remove(cut)
+	check(await _tap(c, "Reduce motion: off") and c.arena.reduced, "on a full disk the switch still works")
+	check(_raw() == before, "and the opening's save stays whole")
+	await _frames(20)
+	check(_says(c, "couldn't be saved"), "and the screen says it wasn't saved")
+	OS.execute("prlimit", ["--pid", str(OS.get_process_id()), "--fsize=unlimited:unlimited"])
+	check(await _tap(c, "Sound: on"), "another switch once there is room")
+	await _frames(20)
+	check(_saved("reduce") == true and _saved("sound") == false and not _says(c, "couldn't be saved"), "carries both, and the note goes away")
+	var now := ConfigFile.new()
+	check(now.load(PREFS) == OK and now.get_value("run", "padding", "").length() == 2000, "with the run still in it")
 	await _close(c)
 
 func _says(c: Node, words: String) -> bool:

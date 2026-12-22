@@ -12,9 +12,9 @@ extends Control
 const Stage = preload("res://episode/stage.gd")
 const Hud = preload("res://episode/hud.gd")
 const Rules = preload("res://episode/rules.gd")
+const SaveFile = preload("res://save_file.gd")
 const Wardrobe = preload("res://episode/wardrobe.gd")
 const Kit = preload("res://episode/kit.gd")
-const OLD_PREFS := "user://office_preferences.cfg"
 const V := Rules.VIG
 const B := Rules.BLITZO
 const T := Rules.TORQUE
@@ -47,9 +47,11 @@ const SOUNDS := ["tap", "good", "bad", "boom", "stamp", "whoosh", "down", "up", 
 signal never                    # nothing emits this: a scene that has been replaced waits on it for good
 
 static var boot := "title"
+static var carried: ConfigFile = null   # a restart that could not be written down, handed to the scene that plays it
 static var splashed := false   # the studio splash plays once, when the game opens
 const SPLASH_SECONDS := 2.5     # "title", or "resume" to go straight back in after a reload
-static var save_path := "user://episode_v1.cfg"   # the tests point this at a file of their own
+static var save_path := "user://episode_v1.cfg"   # the tests point this, and the next, at files of their own
+static var old_prefs_path := "user://office_preferences.cfg"   # the earlier build's settings, only ever read
 
 var view := TextureRect.new()     # the stage, drawn at the screen's real pixel size
 var port := SubViewport.new()
@@ -61,6 +63,9 @@ var chapter := "opening"
 var carry := 0                 # chaos carried into the next incident
 var stats := fresh_stats()
 var saved_rules := {}
+var unreadable := false       # there is a save file, and it could not be read
+var owed: ConfigFile = null   # the last save of the run, if it did not reach the file
+var unsaved := false          # the last switch did not reach the file
 var prefs := {"reduce": false, "large": false, "sound": true}
 var skipping := false
 var running := false           # a run is under way (the play clock's whole)
@@ -140,7 +145,14 @@ static func fresh_stats() -> Dictionary:
 
 func _load() -> void:
 	var cfg := ConfigFile.new()
-	if cfg.load(save_path) == OK:
+	var read := cfg.load(save_path) == OK
+	unreadable = not read and FileAccess.file_exists(save_path)
+	if carried != null:
+		cfg = carried
+		carried = null
+		owed = cfg
+		read = true
+	if read:
 		# A save file is only a text file: anything in it may be the wrong kind of thing.
 		var at = cfg.get_value("run", "chapter", "opening")
 		chapter = at if at is String and at in ORDER else "opening"
@@ -173,7 +185,7 @@ func _load() -> void:
 	else:
 		# First run: honour "reduce motion" if the player set it in the earlier build.
 		var old := ConfigFile.new()
-		if old.load(OLD_PREFS) == OK:
+		if old.load(old_prefs_path) == OK:
 			prefs.reduce = bool(old.get_value("accessibility", "reduce_motion", false))
 
 func _save(with_rules := true) -> void:
@@ -186,7 +198,39 @@ func _save(with_rules := true) -> void:
 	cfg.set_value("run", "rules", rules.to_dict() if with_rules and chapter in TITLES else {})
 	for key in prefs:
 		cfg.set_value("prefs", key, prefs[key])
-	cfg.save(save_path)
+	_keep(cfg)
+
+## Writes the run down. What doesn't reach the file is owed: the next switch, save or way out tries it again,
+## and the menu says so until it is there.
+func _keep(cfg: ConfigFile) -> bool:
+	# A save that can't be read may still be somebody's run: a new one goes beside it, never over it.
+	if unreadable:
+		unreadable = not SaveFile.set_aside(save_path)
+	owed = cfg if unreadable or not SaveFile.write(cfg, save_path) else null
+	unsaved = owed != null
+	_tell()
+	return owed == null
+
+func _tell() -> void:
+	if hud != null:
+		hud.unsaved = unsaved
+		hud.run_owed = owed != null
+		if owed == null:
+			hud.leaving = ""
+
+## Puts the switches in the save and leaves the rest of the file as it is; with a run still owed, the run goes
+## in too. All of them, not just the one pressed: "reduce motion" may have come from the earlier build, and a
+## file without it would forget that. False, and nothing written, if the file is there and can't be read: what
+## this would write back is a save without the run in it.
+func _save_prefs() -> bool:
+	var cfg := owed
+	if cfg == null:
+		cfg = ConfigFile.new()
+		if cfg.load(save_path) != OK and FileAccess.file_exists(save_path):
+			return false
+	for key in prefs:
+		cfg.set_value("prefs", key, prefs[key])
+	return _keep(cfg) if owed != null else SaveFile.write(cfg, save_path)
 
 func has_run() -> bool:
 	return chapter != "opening" or not saved_rules.is_empty()
@@ -194,6 +238,7 @@ func has_run() -> bool:
 func _apply_prefs() -> void:
 	stage.set_reduced(prefs.reduce)
 	hud.prefs = prefs
+	_tell()
 	music.volume_db = -12.0 if prefs.sound else -80.0
 	hud.redraw()
 
@@ -204,21 +249,43 @@ func _on_chose(id: String) -> void:
 			hud.waiting = false
 			hud.advanced.emit()
 		"restart":
+			var turn := owed
 			_save(false)
+			if owed != null and hud.leaving != id:
+				owed = turn           # still the turn that is owed, not the restart nobody has confirmed
+				_ask_first(id)
+				return
 			_reload("resume")
 		"title":
+			if owed != null and not _keep(owed) and hud.leaving != id:
+				_ask_first(id)
+				return
 			_reload("title")
 		_:
 			if id.begins_with("set:"):
 				var key := id.trim_prefix("set:")
 				prefs[key] = not prefs[key]
+				unsaved = not _save_prefs()
 				_apply_prefs()
-				var cfg := ConfigFile.new()
-				cfg.load(save_path)
-				cfg.set_value("prefs", key, prefs[key])
-				cfg.save(save_path)
+
+## The menu's way out with a save that can't be written: the scene stays, and the same button asks for a second tap.
+func _ask_first(id: String) -> void:
+	unsaved = owed != null
+	_tell()
+	hud.leaving = id
+	hud.redraw()
+
+## A card's way out: what is owed is tried until it is there or the player goes on without it.
+func _settle_save() -> void:
+	while owed != null and not _keep(owed):
+		if await card("NOT SAVED", "The save file can’t be written", "The phone may be full. Make some room and try again,\nor go on without saving.",
+				[["again", "Try again"], ["go", "Go on anyway"]], Hud.RED) == "go":
+			return
 
 func _reload(how: String) -> void:
+	# One more try. A restart goes on from memory if it still can't be written, and stays owed; going to the title drops it.
+	if owed != null and not _keep(owed) and how == "resume":
+		carried = owed
 	dead = true
 	boot = how
 	get_tree().reload_current_scene()
@@ -514,6 +581,7 @@ func battle(enc: String) -> bool:
 	if loaded and rules.outcome == "won":
 		var next: String = ORDER[ORDER.find(enc) + 1]
 		if next in SCENES:
+			carry = rules.chaos      # the mess this win was made with, not the one it was walked in with
 			dress(next)        # the room as the win left it: the marks on lunch, the proven lights
 		return true            # saved on the winning turn: it stays won
 	var resumed := loaded and not rules.over()
@@ -548,6 +616,7 @@ func battle(enc: String) -> bool:
 				"There aren’t enough turns left to close this one.\nRetry the incident now, or play it out to the deadline.", [["retry", "Retry incident"], ["on", "Play it out"]], Hud.RED)
 			if call == "retry":
 				_save(false)
+				await _settle_save()
 				_reload("resume")
 				await never
 		hud.set_mode("foxes")
@@ -1000,6 +1069,7 @@ func lost() -> void:
 	await card("DEADLINE", rules.lose_line(),
 		"No hit points, remember. Only the clock.\nYou restart this incident with the mess you walked in with.", [["retry", "Retry incident"]], Hud.RED)
 	_save(false)
+	await _settle_save()
 	_reload("resume")
 
 # ---------------------------------------------------------------- beat 1: the cabinet opens
@@ -1372,6 +1442,7 @@ func _release_miss(spare: int, at: Vector3) -> void:
 		await card("RELEASE SLIPPED", "The Creep got a page out",
 			"That was one wrong call more than the morning had earned.\nThe release goes back to the top.", [["retry", "Try again"]], Hud.RED)
 		_save(false)
+		await _settle_save()
 		_reload("resume")
 		await never
 	pop("NO SPARE CALLS" if release_slips == spare else "%d SPARE" % (spare - release_slips), at, Hud.RED, 44)
@@ -1561,6 +1632,7 @@ func ending() -> void:
 	carry = 0
 	stats = fresh_stats()
 	_save(false)
+	await _settle_save()
 	if id == "campaign":
 		dead = true
 		get_tree().change_scene_to_file("res://campaign/campaign.tscn")

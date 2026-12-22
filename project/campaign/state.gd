@@ -5,8 +5,10 @@ extends RefCounted
 
 const D = preload("res://campaign/data.gd")
 const Core = preload("res://campaign/battle_core.gd")
+const SaveFile = preload("res://save_file.gd")
 
 static var save_path := "user://campaign_v1.cfg"
+static var unsaved := false    # the last step did not reach the file (the menu says so); every save tries it all again
 
 var data := {}
 
@@ -39,10 +41,14 @@ func _init(d := {}) -> void:
 
 # ---------------------------------------------------------------- saving
 
-func save() -> void:
+## False if it didn't reach the file; the old save is then as it was.
+func save() -> bool:
 	var cfg := ConfigFile.new()
 	cfg.set_value("run", "data", data)
-	cfg.save(save_path)
+	# A save that can't be read may still be somebody's run: a new one goes beside it, never over it.
+	var clear := not FileAccess.file_exists(save_path) or not load_run().is_empty() or SaveFile.set_aside(save_path)
+	unsaved = not clear or not SaveFile.write(cfg, save_path)
+	return not unsaved
 
 static func load_run() -> Dictionary:
 	var cfg := ConfigFile.new()
