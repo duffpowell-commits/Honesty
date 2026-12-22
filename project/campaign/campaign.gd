@@ -398,13 +398,16 @@ func _draw_title(has_save: bool) -> void:
 	UI.label(screen, "SLOP WARS", Vector2(0, 18), 64, UI.GOLD, UI.SLANT, W(), HORIZONTAL_ALIGNMENT_CENTER)
 	UI.label(screen, "THE FULL AUTOMATION", Vector2(0, 96), 28, UI.CREAM, UI.SLANT, W(), HORIZONTAL_ALIGNMENT_CENTER)
 	UI.label(screen, "A campaign in five arcs · placeholder art build", Vector2(0, 136), 17, UI.DIM, UI.BODY, W(), HORIZONTAL_ALIGNMENT_CENTER)
-	var row := [["new", "NEW CAMPAIGN", UI.CREAM if has_save else UI.GOLD, 28], ["prologue", "PROLOGUE: THE MORNING", UI.DIM, 19]]
+	var row := [["new", "NEW CAMPAIGN", UI.CREAM if has_save else UI.GOLD, 28], ["prologue", "PROLOGUE: THE MORNING", UI.DIM, 20]]
 	if has_save:
 		row.push_front(["continue", "CONTINUE", UI.GOLD, 28])
 	var bw := minf(320.0, (W() - 48.0 - (row.size() - 1) * 16.0) / row.size())
 	var x := (W() - row.size() * bw - (row.size() - 1) * 16.0) / 2.0
 	for b in row:
-		tap_button(b[1], Rect2(x, H() - 90, bw, 64), b[0], b[2], b[3])
+		var px: int = b[3]            # three buttons on a 16:9 screen are narrower: the words shrink to fit
+		while px > 14 and UI.SLANT.get_string_size(b[1], HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > bw - 30.0:
+			px -= 1
+		tap_button(b[1], Rect2(x, H() - 90, bw, 64), b[0], b[2], px)
 		x += bw + 16.0
 
 func lead_screen() -> String:

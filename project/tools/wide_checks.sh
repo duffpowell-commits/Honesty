@@ -37,6 +37,8 @@ for size in 390x844 844x390 768x400 1920x1080 2340x1000; do
 	win "$size" "$out/title-$size.log" title_layout.gd "$out/title-$size.png"
 	judge "title $size" "$out/title-$size.log" "^TITLE LAYOUT PASS"
 done
+timeout 300 xvfb-run -a -s "-screen 0 2400x1200x24" godot --path . --rendering-driver opengl3 --script res://tests/campaign_title_fit.gd > "$out/campaign-title-fit.log" 2>&1
+judge "campaign title, every button's words, seven shapes" "$out/campaign-title-fit.log" "^CAMPAIGN TITLE FIT PASS"
 for size in 390x844 844x390; do      # Settings, Licenses: whole texts, readable, closes
 	win "$size" "$out/licenses-$size.log" licenses_tests.gd
 	judge "licenses $size" "$out/licenses-$size.log" "^LICENSES PASS"
