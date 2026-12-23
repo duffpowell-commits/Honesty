@@ -46,18 +46,24 @@ func save() -> bool:
 	var cfg := ConfigFile.new()
 	cfg.set_value("run", "data", data)
 	# A save that can't be read may still be somebody's run: a new one goes beside it, never over it.
-	var clear := not FileAccess.file_exists(save_path) or not load_run().is_empty() or SaveFile.set_aside(save_path)
+	var old := ConfigFile.new()
+	var clear := not FileAccess.file_exists(save_path) or (old.load(save_path) == OK and not run_in(old).is_empty()) or SaveFile.set_aside(save_path)
 	unsaved = not clear or not SaveFile.write(cfg, save_path)
 	return not unsaved
 
+## A browser that won't take the quick copy of a save (web_save.gd).
+static func slow_to_keep() -> bool:
+	return SaveFile.WebSave.on() and SaveFile.WebSave.thin
+
 static func load_run() -> Dictionary:
-	SaveFile.recover(save_path)
-	var cfg := ConfigFile.new()
-	if cfg.load(save_path) != OK:
-		return {}
+	var cfg := SaveFile.read(save_path, func(c): return not run_in(c).is_empty())
+	return run_in(cfg) if cfg != null else {}
+
+## The run in a save, or nothing if it doesn't hold one.
+static func run_in(cfg: ConfigFile) -> Dictionary:
 	var d = cfg.get_value("run", "data", {})
 	# A save is only a text file: anything in it may be the wrong kind of thing.
-	if not d is Dictionary or d.get("version", 0) != 1 or not d.get("lead", "") in D.FOXES:
+	if not d is Dictionary or not d.get("version", 0) is int or d.get("version", 0) != 1 or not d.get("lead", "") in D.FOXES:
 		return {}
 	for k in ["foxes", "bonds", "roles", "items", "base", "field", "known", "stats", "ranks_seen"]:
 		if not d.get(k) is Dictionary:
@@ -68,8 +74,7 @@ static func load_run() -> Dictionary:
 	return d
 
 static func erase() -> void:
-	SaveFile.forget(save_path)
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
+	SaveFile.erase(save_path)
 
 func snapshot() -> Dictionary:
 	return data.duplicate(true)

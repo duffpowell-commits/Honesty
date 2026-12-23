@@ -948,7 +948,8 @@ func map_screen() -> int:
 	var id := await wait_for(ids, auto_pick)
 	if id == "menu":
 		var m := await card("MENU", "Field: %s\nLv %d crew · Budget %d%s" % [arc.field, state.data.foxes[state.data.lead].lv, state.data.cash,
-				"\nNOT SAVED: the save file can’t be written." if State.unsaved else ""],
+				"\nNOT SAVED: the save file can’t be written." if State.unsaved
+					else "\nThis browser is slow to keep a save. Wait a few seconds before you close the tab." if State.slow_to_keep() else ""],
 			[["back", "Back to the map"], ["roles", "Roles and lineup"], ["items", "Items"], ["title", "Save and quit to title"]])
 		match m:
 			"roles":

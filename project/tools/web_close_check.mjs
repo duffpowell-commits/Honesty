@@ -1,9 +1,16 @@
-// Closes a real browser right after each of the opening's three taps, and comes back. (Vig, Dec 23: the step was lost.)
+// Closes a real browser right after a step, and comes back; opens the game in two tabs; and refuses it localStorage.
+// (Vig and Codex, Dec 23: a step the player had seen happen was lost.)
 //   node tools/web_close_check.mjs <web build folder> <chrome or chrome-headless-shell>
-// Needs playwright-core (PLAYWRIGHT_CORE=<its folder>, if it isn't installed here). It closes the tab the moment the
-// save's copy is in localStorage, before Godot's own copy of the file has reached IndexedDB. Each step can only be tapped
-// if the one before it came back. A browser killed outright in that moment still loses the step: Chrome hasn't written
-// either copy to the disk yet.
+// Needs playwright-core (PLAYWRIGHT_CORE=<its folder>, if it isn't installed here). SHOTS=<folder> saves pictures.
+//   close     Each of the opening's three taps: the tab is closed the moment the save's copy is in localStorage, and it
+//             fails if Godot's own copy got to IndexedDB first, since that would test nothing. Coming back, the game
+//             itself has to be at the next step: the same place on the screen now does the next thing.
+//   tabs      Two tabs on one save, the one behind the other hidden and still, as a browser has it: the one
+//             that has fallen behind is told, writes nothing, and loads the other's save.
+//   refused   localStorage switched off: the game plays and saves on, by the slow copy alone.
+//   campaign  A new campaign, closed as its first save lands: Continue is there and goes on from it. Godot's own copy is
+//             kept from getting there at all, since here it is sometimes as quick as the look that would catch it late.
+// A browser killed outright in that moment still loses the step: Chrome has neither copy on the disk yet.
 // Last line: WEB CLOSE PASS or WEB CLOSE FAIL.
 import { createRequire } from 'module'; import http from 'http'; import fs from 'fs'; import os from 'os'; import path from 'path';
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_CORE || 'playwright-core');
@@ -16,53 +23,175 @@ const server = http.createServer((q, r) => {
 	fs.createReadStream(f).pipe(r);
 });
 await new Promise(ok => server.listen(0, ok));
-const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'web-close-'));
-const KEY = 'save:user://episode_v1.cfg';
-let page, browser, fails = 0;
+const KEY = 'save:user://episode_v1.cfg', CAMPAIGN_KEY = 'save:user://campaign_v1.cfg';
+const only = process.env.ONLY ? process.env.ONLY.split(',') : null;
+let fails = 0;
 const check = (ok, what) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + what); fails += ok ? 0 : 1; };
 const wait = s => new Promise(ok => setTimeout(ok, s * 1000));
-async function open() {
-	browser = await chromium.launchPersistentContext(profile, { viewport: { width: 844, height: 390 }, hasTouch: true, executablePath: exe,
-		args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
-	page = browser.pages()[0] || await browser.newPage();
-	// when each save got to IndexedDB, to know we closed before that
-	await page.addInitScript(() => {
-		window.stored = [];
-		const put = IDBObjectStore.prototype.put;
-		IDBObjectStore.prototype.put = function (v, k) {
-			if (/episode_v1\.cfg$/.test(k) && v && v.contents) window.stored.push(new TextDecoder().decode(v.contents));
-			return put.call(this, v, k);
-		};
-	});
-	await page.goto(`http://127.0.0.1:${server.address().port}/`);
-	await wait(22);
+const NEW = [232, 361], CONTINUE = [138, 361], SKIP = [798, 88], BUTTON = [420, 354], MARKED = [325, 205], LOOK_AT_THIS = [533, 254];
+
+// A browser with a profile of its own, which stays when it's closed.
+class Visitor {
+	constructor(name) { this.profile = fs.mkdtempSync(path.join(os.tmpdir(), 'web-close-')); this.name = name; }
+	// `refuse`: no localStorage. `late`: a save never gets as far as IndexedDB, however long the tab stays.
+	async open({ refuse = false, late = false } = {}) {
+		this.browser = await chromium.launchPersistentContext(this.profile, { viewport: { width: 844, height: 390 }, hasTouch: true, executablePath: exe,
+			args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+		await this.browser.addInitScript(([no, late]) => {
+			window.stored = [];          // each save as Godot's own copy of it gets to IndexedDB
+			const put = IDBObjectStore.prototype.put;
+			IDBObjectStore.prototype.put = function (v, k) {
+				if (/_v1\.cfg$/.test(k) && v && v.contents) {
+					if (late) return put.call(this, v, k + '.late');
+					window.stored.push(new TextDecoder().decode(v.contents));
+				}
+				return put.call(this, v, k);
+			};
+			window.frames_run = 0;       // how many frames the game has had, and none while its tab is hidden
+			const raf = window.requestAnimationFrame.bind(window), held = [];
+			window.requestAnimationFrame = f => window.away ? held.push(f) : raf(t => { window.frames_run++; f(t); });
+			window.show = () => { window.away = false; for (const f of held.splice(0)) window.requestAnimationFrame(f); };
+			if (no) Storage.prototype.setItem = () => { throw new DOMException('no', 'QuotaExceededError'); };
+		}, [refuse, late]);
+		return this.tab();
+	}
+	async tab() {
+		const page = (this.used ||= new Set()).size ? await this.browser.newPage() : this.browser.pages()[0] || await this.browser.newPage();
+		this.used.add(page);
+		page.visitor = this;
+		await this.look(page);
+		page.said = [];
+		page.on('dialog', d => { page.said.push(d.message()); d.accept(); });
+		await page.goto(`http://127.0.0.1:${server.address().port}/`);
+		await started(page);
+		return page;
+	}
+	// Only the tab in front gets frames, as in a real browser. This one, without a screen, would run them all.
+	async look(page) {
+		if (this.front === page) return;
+		this.front = page;
+		for (const p of this.used) if (p !== page) await p.evaluate(() => { window.away = true; }).catch(() => {});
+		await page.bringToFront();
+		await page.evaluate(() => window.show?.()).catch(() => {});
+	}
+	async close(page) { await page.close(); await this.browser.close(); this.used = this.front = null; await wait(1); }
+	async leave() { await this.browser.close().catch(() => {}); fs.rmSync(this.profile, { recursive: true, force: true }); }
 }
-async function close() {
-	await page.close();
-	await browser.close();
-	await wait(1.5);
+const frames = page => page.evaluate(() => window.frames_run).catch(() => 0);
+// So many seconds of the game's own time. It counts 8/60 of a second a frame at most, so on a slow machine that is longer.
+async function run(page, s) {
+	const until = await frames(page) + s * 7.5, began = Date.now();
+	while (Date.now() - began < 120000 && (await frames(page) < until || Date.now() - began < s * 1000)) await wait(0.05);
 }
-const NEW = [232, 361], CONTINUE = [138, 361], SKIP = [798, 88], BUTTON = [420, 354], MARKED = [325, 205];
-const tap = async (at, s) => { await page.touchscreen.tap(...at); await wait(s); };
-const save = () => page.evaluate(k => localStorage.getItem(k) || '', KEY).catch(() => '');
-await open();
-await tap(NEW, 6);
-await tap(SKIP, 4);
-for (const [name, at, mark] of [['Look inside', BUTTON, /"lunch": 1/], ['Mark', BUTTON, /"lunch": 2/], ['the marked burger', MARKED, /chapter="greenlight"/]]) {
+// The page is loaded and the title is up.
+async function started(page) {
+	await page.waitForFunction(() => { const s = document.getElementById('status'); return window.frames_run > 0 && (!s || getComputedStyle(s).visibility === 'hidden' || getComputedStyle(s).display === 'none'); }, null, { timeout: 90000, polling: 200 });
+	await run(page, 4);
+}
+const tap = async (page, at, s) => { await page.visitor.look(page); await page.touchscreen.tap(...at); if (s) await run(page, s); };
+const save = (page, key = KEY) => page.evaluate(k => localStorage.getItem(k) || '', key).catch(() => '');
+const shot = async (page, name) => { if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, name + '.png') }); };
+// Waits for the save to say this. How long it took, or -1.
+async function until(page, mark, key = KEY, secs = 20) {
 	const began = Date.now();
-	await tap(at, 0);
-	while (!mark.test(await save()) && Date.now() - began < 8000) await wait(0.02);
-	const early = await page.evaluate(m => !window.stored.some(t => new RegExp(m).test(t)), mark.source);
-	check(mark.test(await save()), `${name}: saved ${Date.now() - began} ms after the tap, ${early ? 'before' : 'AFTER'} Godot's own copy`);
-	await close();
-	await open();
-	check(mark.test(await save()), `${name}: closed at once, and it's still saved`);
-	await tap(CONTINUE, 5);
-	if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, name.replaceAll(' ', '_') + '.png') });
-	if (name === 'Mark') await tap(SKIP, 3);       // past the printer's swap, to the rings
+	while (Date.now() - began < secs * 1000) {
+		if (mark.test(await save(page, key))) return Date.now() - began;
+		await wait(0.02);
+	}
+	return -1;
 }
-await browser.close().catch(() => {});
+const early = (page, mark) => page.evaluate(m => !window.stored.some(t => new RegExp(m).test(t)), mark.source);
+
+const parts = {
+	async close() {
+		const v = new Visitor('close');
+		let page = await v.open();
+		await tap(page, NEW, 6);
+		await tap(page, SKIP, 4);
+		for (const [name, at, mark] of [['Look inside', BUTTON, /"lunch": 1/], ['Mark', BUTTON, /"lunch": 2/], ['the marked burger', MARKED, /chapter="greenlight"/]]) {
+			await tap(page, at, 0);
+			const took = await until(page, mark);
+			check(took >= 0, `${name}: the game took the tap from where it was, and saved it in ${took} ms`);
+			check(await early(page, mark), `${name}: that's before Godot's own copy`);
+			await v.close(page);
+			page = await v.open();
+			await tap(page, CONTINUE, 5);
+			await shot(page, name.replaceAll(' ', '_'));
+			if (name === 'Mark') await tap(page, SKIP, 3);       // past the printer's swap, to the rings
+		}
+		await tap(page, SKIP, 4);
+		await tap(page, LOOK_AT_THIS, 0);
+		check(await until(page, /chapter="green"/) >= 0, 'the marked burger: the game went on from serving it to Incident 1');
+		await v.leave();
+	},
+	async tabs() {
+		const v = new Visitor('tabs');
+		const one = await v.open();
+		await tap(one, NEW, 6);
+		await tap(one, SKIP, 5);
+		const two = await v.tab();                // a second tab, on the same save
+		await tap(two, CONTINUE, 5);
+		await shot(two, 'tab_two');
+		await tap(two, BUTTON, 0);
+		check(await until(two, /"lunch": 1/) >= 0, 'two tabs: the second plays on');
+		await run(two, 3);
+		await tap(two, SKIP, 3);
+		await tap(two, BUTTON, 0);
+		check(await until(two, /"lunch": 2/) >= 0, 'two tabs: and on again');
+		const kept = await save(two);
+		await tap(one, BUTTON, 0);
+		for (let k = 0; k < 40 && !one.said.length; k++) await wait(0.25);
+		check(one.said.length === 1 && /another tab/.test(one.said[0]), `two tabs: the first, now behind, says: ${one.said[0]}`);
+		check(await save(two) === kept, "two tabs: and leaves the second's save alone");
+		await two.close();
+		await wait(2);
+		await started(one);                       // it loads itself again
+		await tap(one, CONTINUE, 6);
+		await shot(one, 'tab_loaded_again');
+		await tap(one, SKIP, 4);
+		await tap(one, MARKED, 0);
+		check(await until(one, /chapter="greenlight"/) >= 0 && one.said.length === 1, "two tabs: loaded again, it goes on from the second's step");
+		await v.leave();
+	},
+	async refused() {
+		const v = new Visitor('refused');
+		let page = await v.open({ refuse: true });
+		await tap(page, NEW, 6);
+		await tap(page, SKIP, 4);
+		await tap(page, BUTTON, 8);
+		check(await save(page) === '' && page.said.length === 0, 'localStorage refused: nothing in it, and the game plays on');
+		check(!(await early(page, /"lunch": 1/)), 'localStorage refused: a few seconds later the slow copy is there');
+		await tap(page, [798, 35], 1.5);
+		await shot(page, 'refused_menu');
+		await v.close(page);
+		page = await v.open({ refuse: true });
+		await tap(page, CONTINUE, 5);
+		await tap(page, BUTTON, 8);
+		check(!(await early(page, /"lunch": 2/)), 'localStorage refused: and Continue goes on from it');
+		await v.leave();
+	},
+	async campaign() {
+		const v = new Visitor('campaign');
+		let page = await v.open({ late: true });
+		await tap(page, [422, 361], 9);           // The campaign
+		await tap(page, [290, 345], 3);           // New campaign
+		await tap(page, [585, 136], 5);           // Normal
+		await shot(page, 'campaign_lead');
+		await tap(page, [100, 250], 0);           // Vig leads
+		const took = await until(page, /"lead": "/, CAMPAIGN_KEY);
+		check(took >= 0 && await early(page, /"lead": "/), `campaign: its first save is in localStorage after ${took} ms, and not in IndexedDB`);
+		await v.close(page);
+		page = await v.open();
+		await tap(page, [422, 361], 9);
+		await shot(page, 'campaign_back');
+		const first = await save(page, CAMPAIGN_KEY);
+		await tap(page, [147, 345], 6);           // Continue, which is only there with a run to go on with
+		await shot(page, 'campaign_on');
+		check(/"lead": "vig"/.test(first) && await save(page, CAMPAIGN_KEY) !== first, 'campaign: closed at once, Continue goes on from it and saves again');
+		await v.leave();
+	},
+};
+await Promise.all(Object.keys(parts).filter(k => !only || only.includes(k)).map(k => parts[k]().catch(e => check(false, `${k}: ${e.message}`))));
 server.close();
-fs.rmSync(profile, { recursive: true, force: true });
 console.log(fails ? `WEB CLOSE FAIL (${fails})` : 'WEB CLOSE PASS');
 process.exit(fails ? 1 : 0);

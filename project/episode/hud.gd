@@ -47,6 +47,7 @@ var phone := false
 var tab := 0
 var history: Array[String] = []
 var prefs := {"reduce": false, "large": false, "sound": true}
+var slow_to_keep := false    # a browser that won't take the quick copy of a save (web_save.gd): Progress says so
 var unsaved := false         # the last switch could not be written down: Settings says so
 var run_owed := false        # nor the last turn: Progress says so instead of promising
 var progress := {"chapter": "", "done": [], "mistakes": 0, "turns": 0}
@@ -812,7 +813,9 @@ func _phone(s: Vector2) -> void:
 					HORIZONTAL_ALIGNMENT_RIGHT)
 				y += 30 * k
 			_text("Turns taken: %d\nWrong calls: %d\n%s" % [progress.turns, progress.mistakes,
-				"NOT SAVED: the save file can’t be written." if run_owed else "Saved automatically after every turn."],
+				"NOT SAVED: the save file can’t be written." if run_owed
+					else "Saved, but this browser is slow to keep it. Wait a few seconds before you close the tab." if slow_to_keep
+					else "Saved automatically after every turn."],
 				Rect2(inner.position.x, y + 8 * k, inner.size.x, 80 * k), 12, DIM, Kit.MONO_FONT)
 		3:
 			var names := [["reduce", "Reduce motion"], ["large", "Larger text"], ["sound", "Sound"]]

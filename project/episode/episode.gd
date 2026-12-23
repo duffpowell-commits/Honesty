@@ -146,9 +146,8 @@ static func fresh_stats() -> Dictionary:
 	return {"turns": 0, "mistakes": 0, "done": [], "seen": [], "wrong": {}, "shipped": false, "play": 0.0, "total": 0.0, "lunch": 0}
 
 func _load() -> void:
-	SaveFile.recover(save_path)
-	var cfg := ConfigFile.new()
-	var read := cfg.load(save_path) == OK
+	var cfg := SaveFile.read(save_path, holds_run)
+	var read := cfg != null
 	unreadable = not read and FileAccess.file_exists(save_path)
 	if carried != null:
 		cfg = carried
@@ -193,6 +192,11 @@ func _load() -> void:
 		if old.load(old_prefs_path) == OK:
 			prefs.reduce = bool(old.get_value("accessibility", "reduce_motion", false))
 
+## Whether a save holds a run of the opening at all.
+static func holds_run(cfg: ConfigFile) -> bool:
+	var s = cfg.get_value("run", "stats", null)
+	return cfg.get_value("run", "chapter", "") in ORDER and s is Dictionary and s.get("done") is Array
+
 func _save(with_rules := true) -> void:
 	if dead:
 		return
@@ -220,6 +224,7 @@ func _tell() -> void:
 	if hud != null:
 		hud.unsaved = unsaved
 		hud.run_owed = owed != null
+		hud.slow_to_keep = SaveFile.WebSave.on() and SaveFile.WebSave.thin
 		if owed == null:
 			hud.leaving = ""
 
@@ -230,9 +235,11 @@ func _tell() -> void:
 func _save_prefs() -> bool:
 	var cfg := owed
 	if cfg == null:
-		cfg = ConfigFile.new()
-		if cfg.load(save_path) != OK and FileAccess.file_exists(save_path):
+		cfg = SaveFile.read(save_path, holds_run, false)
+		if cfg == null and FileAccess.file_exists(save_path):
 			return false
+		if cfg == null:
+			cfg = ConfigFile.new()
 	for key in prefs:
 		cfg.set_value("prefs", key, prefs[key])
 	return _keep(cfg) if owed != null else SaveFile.write(cfg, save_path)

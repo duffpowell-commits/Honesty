@@ -1,0 +1,95 @@
+extends RefCounted
+## A second copy of each save, in the browser's own localStorage. Only the browser build uses it.
+##
+## There, a file in user:// is only in memory: Godot copies it to IndexedDB later, over several of the game's frames
+## (1.3 to 2.2 s after the tap at 8 frames a second), and a tab closed in between loses a step the player has already
+## seen happen (Vig, Dec 23). localStorage has it before put() returns.
+##
+## Every save written in a browser carries a revision, one more than the last this tab read or wrote. That says which of
+## the two copies is newer when a run is read back, and shows when another tab has saved since: then this one has
+## fallen behind, and it stops writing, says so, and loads again from the other's save.
+
+const SECTION := "save"
+
+static var stand_in = null      # tests: an object with take(key) -> String, put(key, text) -> bool and moved()
+static var seen := {}           # path -> the revision this tab last read or wrote
+static var thin := false        # the browser wouldn't take the last copy, so only the slow one has it
+static var behind := false      # another tab has saved since: nothing more is written from here
+
+static func on() -> bool:
+	return stand_in != null or OS.has_feature("web")
+
+static func revision(cfg: ConfigFile) -> int:
+	var n = cfg.get_value(SECTION, "rev", 0) if cfg != null else 0
+	return maxi(0, n) if n is int else 0
+
+## The copy as it is now. Null if there is none, or it can't be read.
+static func copy(path: String) -> ConfigFile:
+	var text := _take("save:" + path)
+	var cfg := ConfigFile.new()
+	return cfg if text != "" and cfg.parse(text) == OK else null
+
+## The save was erased, and this says when: an older file may still come up out of IndexedDB.
+static func is_gone(cfg: ConfigFile) -> bool:
+	return cfg != null and cfg.get_value(SECTION, "gone", false) is bool and cfg.get_value(SECTION, "gone", false)
+
+## Which of the file and the copy a new visit goes on from. `sound` says whether a ConfigFile holds a run of this kind
+## at all: one that doesn't never wins over one that does, however new it is. Nothing is moved or written here.
+## `going_on` is a visit that will play on from what it gets, and so has seen that revision; a mere look has not.
+static func newest(path: String, file: ConfigFile, sound: Callable, going_on: bool) -> ConfigFile:
+	var held := copy(path)
+	var file_rev := revision(file)
+	var held_rev := revision(held)
+	if going_on:
+		seen[path] = maxi(file_rev, held_rev)
+	if is_gone(held):
+		return null if held_rev > file_rev else file
+	if held == null or not sound.call(held):
+		return file
+	return held if file == null or not sound.call(file) or held_rev > file_rev else file
+
+## Numbers a save about to be written. False if another tab has saved since this one last looked.
+static func stamp(cfg: ConfigFile, path: String) -> bool:
+	if behind:
+		return false
+	var there := revision(copy(path))
+	if not seen.has(path):
+		seen[path] = there
+	if there > seen[path]:
+		behind = true
+		_moved()
+		return false
+	cfg.set_value(SECTION, "rev", seen[path] + 1)
+	return true
+
+## The numbered save, once its file is written.
+static func put(path: String, text: String) -> void:
+	seen[path] = seen.get(path, 0) + 1
+	thin = not _put("save:" + path, text)
+
+static func erase(path: String) -> void:
+	var cfg := ConfigFile.new()
+	if stamp(cfg, path):
+		cfg.set_value(SECTION, "gone", true)
+		put(path, cfg.encode_to_text())
+
+# ---------------------------------------------------------------- the browser
+
+static func _take(key: String) -> String:
+	var got = stand_in.take(key) if stand_in != null \
+		else JavaScriptBridge.eval("(function(k){try{return localStorage.getItem(k)}catch(e){return null}})(%s)" % JSON.stringify(key), true)
+	return got if got is String else ""
+
+static func _put(key: String, text: String) -> bool:
+	if stand_in != null:
+		return stand_in.put(key, text)
+	var got = JavaScriptBridge.eval("(function(k,v){try{localStorage.setItem(k,v);return localStorage.getItem(k)===v?1:0}catch(e){return 0}})(%s,%s)"
+		% [JSON.stringify(key), JSON.stringify(text)], true)
+	return int(got) == 1 if got is int or got is float else false
+
+static func _moved() -> void:
+	if stand_in != null:
+		stand_in.moved()
+		return
+	JavaScriptBridge.eval("setTimeout(function(){alert(%s);location.reload()},0)"
+		% JSON.stringify("This game is open in another tab, and that one has saved since. This tab will load that save now."), true)
