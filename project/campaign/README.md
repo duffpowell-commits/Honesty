@@ -42,6 +42,13 @@ stands where, and why it belongs to which fox: `sets/README.md`. `arena.gd` `go_
 - Difficulty: Safe Mode, Normal, Crunch. After any loss: retry, change the lineup, or drop to Safe Mode.
   Before every boss the game names who would be safest on the bench.
 
+
+**On a turn the screen holds only what the turn needs** (Vig, Dec 22: "a crowded interface"; it had 41 bits of text
+up, now 12): the name, HP and SP of whoever is up, a face and a health bar for the rest, each enemy's name and health,
+and a weak spot once somebody has found it. ATTACK and SKILL are big; SCAN, ITEM, GUARD and DUAL are small. INFO holds
+everything else: the whole weakness chart, roles, SP, the Harness and the hooks. `tests/campaign_fight_screen.gd`
+counts.
+
 ## Checks
 
 ```
