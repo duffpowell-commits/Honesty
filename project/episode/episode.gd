@@ -146,6 +146,7 @@ static func fresh_stats() -> Dictionary:
 	return {"turns": 0, "mistakes": 0, "done": [], "seen": [], "wrong": {}, "shipped": false, "play": 0.0, "total": 0.0, "lunch": 0}
 
 func _load() -> void:
+	SaveFile.recover(save_path)
 	var cfg := ConfigFile.new()
 	var read := cfg.load(save_path) == OK
 	unreadable = not read and FileAccess.file_exists(save_path)

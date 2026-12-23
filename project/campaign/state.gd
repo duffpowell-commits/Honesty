@@ -51,6 +51,7 @@ func save() -> bool:
 	return not unsaved
 
 static func load_run() -> Dictionary:
+	SaveFile.recover(save_path)
 	var cfg := ConfigFile.new()
 	if cfg.load(save_path) != OK:
 		return {}
@@ -67,6 +68,7 @@ static func load_run() -> Dictionary:
 	return d
 
 static func erase() -> void:
+	SaveFile.forget(save_path)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
 
 func snapshot() -> Dictionary:

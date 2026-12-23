@@ -16,8 +16,9 @@
 #   - tests/campaign_places.gd and tests/campaign_fight_route.gd: every fight is in the studio, and the crew
 #     goes back to the right place after losing, retrying, winning and changing arcs
 #   - tests/episode_settings.gd: the opening's switches never cost a saved run, and Reduce motion holds the room still
-#   - tests/episode_board.gd at 390x844 and 844x390, and without a window: the build board's words stay on it, and
-#     what Vig says after Continue agrees with its lights and leaves it readable, at both text sizes
+#   - tests/episode_board.gd at 390x844, 844x390 and 1386x780, and without a window: the build board's words stay on
+#     it, what Vig says after Continue agrees with its lights, and no line, menu or guide box covers it held sideways
+#   - tests/browser_save.gd: a browser closed right after a step keeps it (tools/web_close_check.mjs tries it in a real one)
 #   - tests/campaign_save.gd: a full disk never costs the campaign's save, and leaving unsaved asks first
 #   - tests/campaign_foes.gd: every enemy has its model, clips, budgets and feet on the floor
 #   - tests/four_fox_tests.gd and tests/fox_arms_tests.gd: the crew walks to its marks, stands with the arms down and
@@ -89,7 +90,9 @@ timeout 300 godot --headless --fixed-fps 30 --path . --script res://tests/episod
 judge "the opening's settings: a save is never lost to a switch, Reduce motion holds still" "$out/episode-settings.log" "^EPISODE SETTINGS PASS"
 timeout 300 godot --headless --fixed-fps 30 --path . --script res://tests/episode_board.gd > "$out/episode-board.log" 2>&1
 judge "the build board and the line after Continue, every pair of lights" "$out/episode-board.log" "^EPISODE BOARD PASS"
-for size in 390x844 844x390; do
+timeout 60 godot --headless --path . --script res://tests/browser_save.gd > "$out/browser-save.log" 2>&1
+judge "a browser closed right after a step" "$out/browser-save.log" "^BROWSER SAVE PASS"
+for size in 390x844 844x390 1386x780; do
 	win "$size" "$out/episode-board-$size.log" episode_board.gd ${WIDE_SHOTS:+"$WIDE_SHOTS/board"}
 	judge "the build board $size" "$out/episode-board-$size.log" "^EPISODE BOARD PASS"
 done
