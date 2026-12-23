@@ -24,18 +24,20 @@ static func write(cfg: ConfigFile, path: String) -> bool:
 static func whole(path: String, want: PackedByteArray) -> bool:
 	return FileAccess.get_file_as_bytes(path) == want
 
-## The save, or null if there is none that can be read. `sound` says whether a ConfigFile holds this kind of run: only a
-## browser asks it, where there are two copies to choose from. `going_on` is off for a look at a save the game won't
+## The save, or null if there is none that can be read. `sound` says how much of this kind of run a ConfigFile holds
+## (web_save.gd, newest()): only a browser asks it, where there are two copies to choose from. `going_on` is off for a look at a save the game won't
 ## play on from.
 static func read(path: String, sound: Callable, going_on := true) -> ConfigFile:
 	var cfg := ConfigFile.new()
 	var file := cfg if cfg.load(path) == OK else null
 	return WebSave.newest(path, file, sound, going_on) if WebSave.on() else file
 
-static func erase(path: String) -> void:
-	if WebSave.on():
-		WebSave.erase(path)
+## True when the save is gone. In a browser it may have to stay (web_save.gd); then the file does too.
+static func erase(path: String) -> bool:
+	if WebSave.on() and not WebSave.erase(path):
+		return false
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	return not FileAccess.file_exists(path)
 
 ## Moves a save nobody can read out of the way of a new one. True when the way is clear.
 static func set_aside(path: String) -> bool:

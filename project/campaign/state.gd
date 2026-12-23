@@ -73,8 +73,8 @@ static func run_in(cfg: ConfigFile) -> Dictionary:
 			return {}
 	return d
 
-static func erase() -> void:
-	SaveFile.erase(save_path)
+static func erase() -> bool:
+	return SaveFile.erase(save_path)
 
 func snapshot() -> Dictionary:
 	return data.duplicate(true)
@@ -296,6 +296,37 @@ func finish_battle(b: Core) -> Dictionary:
 			if up > 0:
 				ranked.append([p[0], p[1], up])
 	return {"xp": r.xp, "cash": r.cash, "news": news, "rank_up": ranked}
+
+## Which fight this is, as long as the crew hasn't moved on from it.
+func _where() -> String:
+	return "%s %d %d %d %d %d" % [data.step, data.arc, data.field.get("floor", -1), data.field.get("at", -1), data.day, data.slot]
+
+## The fight here is won and its rewards are in. Saved like this, the game can be closed on the CLEAR card, or in the
+## scenes after it, and come back to that card instead of the fight (Vig, Dec 23).
+func mark_won(res: Dictionary) -> void:
+	data["won"] = {"at": _where(), "res": res}
+
+## What the CLEAR card says, if the fight here is already won; otherwise nothing.
+func won_here() -> Dictionary:
+	var w = data.get("won")
+	if not w is Dictionary or not w.get("at") is String or w.at != _where():
+		return {}
+	# The save is only a text file: what isn't right in it is left off the card, and the fight stays won.
+	var r = w.get("res")
+	var out := {"xp": 0, "cash": 0, "news": {}, "rank_up": []}
+	if not r is Dictionary:
+		return out
+	for k in ["xp", "cash"]:
+		if r.get(k) is int:
+			out[k] = r[k]
+	if r.get("news") is Dictionary:
+		for id in D.FOXES:           # in the card's own order: the file has them by name
+			var n = r.news.get(id)
+			if n is Dictionary and n.get("levels") is int and n.get("learned") is Array:
+				out.news[id] = {"levels": n.levels, "learned": n.learned.filter(func(s): return s in D.SKILL)}
+	if r.get("rank_up") is Array:
+		out.rank_up = r.rank_up.filter(func(b): return b is Array and b.size() == 3 and b[0] in D.FOXES and b[1] in D.FOXES and b[2] is int)
+	return out
 
 # ---------------------------------------------------------------- the field
 

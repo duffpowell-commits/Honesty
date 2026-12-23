@@ -301,7 +301,8 @@ func _main() -> void:
 				await roles_screen("Each job has its own moves. The Harness stays back and keeps watch. Not sure? This line-up works.")
 				state.data.step = "tutorial"
 			"tutorial":
-				await story(Story.TUTORIAL_PRE)
+				if state.won_here().is_empty():
+					await story(Story.TUTORIAL_PRE)
 				state.data.field = {"hooks": {"lint": true, "guard": true, "budget": true}}
 				if not await fight([["tick", 1], ["flaky", 1]], 11, false, "battle", true):
 					return
@@ -726,12 +727,21 @@ func _draw_pick(title: String, pool: Array, animate: bool) -> void:
 # ---------------------------------------------------------------- fights
 
 ## Plays a fight in the studio, wherever the crew was, and goes back there after. On a loss: retry, drop to Safe Mode, or change the lineup. Returns
-## false only if the player quits to the title.
+## false only if the player quits to the title. A fight that is already won here goes straight to its CLEAR card.
 func fight(foes: Array, seed: int, ambush: bool, kind: String, teach := false) -> bool:
 	var snap := state.snapshot()
 	var tries := 0
 	var from := arena.place_now
 	arena.go_studio(_arcs_won(), D.ARCS[state.data.arc].accent if from != "studio" else Color(0, 0, 0, 0))
+	var already := state.won_here()
+	if not already.is_empty():
+		UI.clear(screen)
+		arena.hide_foxes()
+		for k in 4:
+			arena.add_fox(state.data.roles[D.FRONT[k]], Arena.PARTY_SPOTS[k] + Vector3(0, 0, -2.0), 0.0)
+		arena.frame(Vector3(0, 2.2, 4.4), Vector3(0, 1.0, 0.2), 0.0, 52)
+		await _won(already, from)
+		return true
 	while true:
 		play_music("boss" if kind in ["mid", "boss"] else "battle")
 		UI.clear(screen)
@@ -749,11 +759,9 @@ func fight(foes: Array, seed: int, ambush: bool, kind: String, teach := false) -
 		view.queue_free()
 		if won:
 			var res := state.finish_battle(b)
-			await results(res)
-			arena.clear_enemies()
-			if from != "studio":
-				_dress_arc()
-			play_music("field")
+			state.mark_won(res)
+			state.save()
+			await _won(res, from)
 			return true
 		tries += 1
 		state.data = snap.duplicate(true)
@@ -785,6 +793,13 @@ func fight(foes: Array, seed: int, ambush: bool, kind: String, teach := false) -
 				if await _leave():
 					return false
 	return false
+
+func _won(res: Dictionary, from: String) -> void:
+	await results(res)
+	arena.clear_enemies()
+	if from != "studio":
+		_dress_arc()
+	play_music("field")
 
 func results(res: Dictionary) -> void:
 	var lines := ["+%d XP each   ·   +%d budget" % [res.xp, res.cash]]
@@ -866,7 +881,8 @@ func resolve(n: Dictionary) -> bool:
 			return await fight(state.node_foes(n), n.seed + state.data.arc * 1000, n.seed % 3 == 0, "battle")
 		"hook":
 			var h := state.hook_at_floor()
-			await card(D.HOOKS[h].name.to_upper(), "The cut end of the %s. Something's guarding it.\n%s" % [D.HOOKS[h].name, D.HOOKS[h].text], [["go", "Fight for it"]])
+			if state.won_here().is_empty():
+				await card(D.HOOKS[h].name.to_upper(), "The cut end of the %s. Something's guarding it.\n%s" % [D.HOOKS[h].name, D.HOOKS[h].text], [["go", "Fight for it"]])
 			if not await fight(state.node_foes(n), n.seed + state.data.arc * 1000, false, "battle"):
 				return false
 			state.restore_hook(h)
@@ -874,15 +890,8 @@ func resolve(n: Dictionary) -> bool:
 			await story([Story.ARC[state.data.arc].hook])
 			await card("HOOK RESTORED", "%s is live again for the rest of this arc, while someone is on the Harness." % D.HOOKS[h].name, [["ok", "Good"]], "", UI.CYAN)
 		"mid", "boss":
-			var pre: Array = Story.ARC[state.data.arc]["mid_pre" if n.kind == "mid" else "boss_pre"]
-			await story([{"cast": ["lead", state.data.roles.orchestrator, state.data.roles.reviewer, state.data.roles.builder]}] + pre)
-			var bench := state.suggest_bench(state.node_foes(n))
-			var choice := await card("BEFORE THE FIGHT", "%s\nTorque's read: %s would be safest on the Harness for this one." % [_threat_note(state.node_foes(n)), D.FOX[bench].name],
-				[["go", "Go"], ["lineup", "Change the lineup"], ["suggest", "Bench %s and go" % D.FOX[bench].name]], "suggest")
-			if choice == "lineup":
-				await roles_screen("Line up for the fight.")
-			elif choice == "suggest" and bench != state.data.lead:
-				state.bench(bench)
+			if state.won_here().is_empty():
+				await _before_boss(n)
 			if not await fight(state.node_foes(n), n.seed + state.data.arc * 1000 + 7, false, n.kind):
 				return false
 			var post: Array = Story.ARC[state.data.arc]["mid_post" if n.kind == "mid" else "boss_post"]
@@ -909,6 +918,18 @@ func resolve(n: Dictionary) -> bool:
 		"stairs", "start":
 			pass
 	return true
+
+## The words before a big fight, and the last chance to change the lineup for it.
+func _before_boss(n: Dictionary) -> void:
+	var pre: Array = Story.ARC[state.data.arc]["mid_pre" if n.kind == "mid" else "boss_pre"]
+	await story([{"cast": ["lead", state.data.roles.orchestrator, state.data.roles.reviewer, state.data.roles.builder]}] + pre)
+	var bench := state.suggest_bench(state.node_foes(n))
+	var choice := await card("BEFORE THE FIGHT", "%s\nTorque's read: %s would be safest on the Harness for this one." % [_threat_note(state.node_foes(n)), D.FOX[bench].name],
+		[["go", "Go"], ["lineup", "Change the lineup"], ["suggest", "Bench %s and go" % D.FOX[bench].name]], "suggest")
+	if choice == "lineup":
+		await roles_screen("Line up for the fight.")
+	elif choice == "suggest" and bench != state.data.lead:
+		state.bench(bench)
 
 func _threat_note(foes: Array) -> String:
 	var weak := {}
@@ -1114,6 +1135,8 @@ func _items_screen() -> void:
 func days() -> bool:
 	arena.go_studio(_arcs_won())
 	play_music("theme")
+	if not state.won_here().is_empty() and not await _spar():      # closed on a practice fight's CLEAR card
+		return false
 	await story(Story.DAYS_INTRO[mini(state.data.arc, Story.DAYS_INTRO.size() - 1)])
 	var k := 0
 	while not state.days_done():
@@ -1145,11 +1168,8 @@ func days() -> bool:
 				args = {"buy": buy}
 		var res := state.do_activity(act, args)
 		if res.spar:
-			if not await fight(state.spar_foes(), 900 + state.data.arc * 10 + state.data.day, false, "battle"):
+			if not await _spar():
 				return false
-			arena.go_studio(_arcs_won())
-			play_music("theme")
-			state.finish_spar()
 		elif not res.lines.is_empty():
 			sfx("good")
 			if act in ["lunch", "arcade", "review_session"]:
@@ -1158,6 +1178,16 @@ func days() -> bool:
 		for r in res.rank_up:
 			await bond_scene(r[0], r[1], r[2])
 		state.save()
+	return true
+
+## Tonight's practice fight. False only if the player quits to the title.
+func _spar() -> bool:
+	if not await fight(state.spar_foes(), 900 + state.data.arc * 10 + state.data.day, false, "battle"):
+		return false
+	arena.go_studio(_arcs_won())
+	play_music("theme")
+	state.finish_spar()
+	state.save()
 	return true
 
 func _day_menu() -> String:

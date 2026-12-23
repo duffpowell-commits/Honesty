@@ -11,7 +11,7 @@ extends RefCounted
 
 const SECTION := "save"
 
-static var stand_in = null      # tests: an object with take(key) -> String, put(key, text) -> bool and moved()
+static var stand_in = null      # tests: an object with take(key) -> String, put(key, text) -> bool, drop(key) and moved()
 static var seen := {}           # path -> the revision this tab last read or wrote
 static var thin := false        # the browser wouldn't take the last copy, so only the slow one has it
 static var behind := false      # another tab has saved since: nothing more is written from here
@@ -33,8 +33,8 @@ static func copy(path: String) -> ConfigFile:
 static func is_gone(cfg: ConfigFile) -> bool:
 	return cfg != null and cfg.get_value(SECTION, "gone", false) is bool and cfg.get_value(SECTION, "gone", false)
 
-## Which of the file and the copy a new visit goes on from. `sound` says whether a ConfigFile holds a run of this kind
-## at all: one that doesn't never wins over one that does, however new it is. Nothing is moved or written here.
+## Which of the file and the copy a new visit goes on from. `sound` says what a ConfigFile holds: a whole run of this
+## kind (2, or true), only the switches (1), or nothing to go on from (0). More always wins over less, however new. Nothing is moved or written here.
 ## `going_on` is a visit that will play on from what it gets, and so has seen that revision; a mere look has not.
 static func newest(path: String, file: ConfigFile, sound: Callable, going_on: bool) -> ConfigFile:
 	var held := copy(path)
@@ -44,9 +44,11 @@ static func newest(path: String, file: ConfigFile, sound: Callable, going_on: bo
 		seen[path] = maxi(file_rev, held_rev)
 	if is_gone(held):
 		return null if held_rev > file_rev else file
-	if held == null or not sound.call(held):
+	var held_worth := int(sound.call(held)) if held != null else 0
+	if held_worth == 0:
 		return file
-	return held if file == null or not sound.call(file) or held_rev > file_rev else file
+	var file_worth := int(sound.call(file)) if file != null else 0
+	return held if held_worth > file_worth or (held_worth == file_worth and held_rev > file_rev) else file
 
 ## Numbers a save about to be written. False if another tab has saved since this one last looked.
 static func stamp(cfg: ConfigFile, path: String) -> bool:
@@ -67,11 +69,17 @@ static func put(path: String, text: String) -> void:
 	seen[path] = seen.get(path, 0) + 1
 	thin = not _put("save:" + path, text)
 
-static func erase(path: String) -> void:
+## False if the save has to stay: another tab has gone on with it, or the browser won't let go of its copy, which would
+## bring the run back anyway.
+static func erase(path: String) -> bool:
 	var cfg := ConfigFile.new()
-	if stamp(cfg, path):
-		cfg.set_value(SECTION, "gone", true)
-		put(path, cfg.encode_to_text())
+	if not stamp(cfg, path):
+		return false
+	cfg.set_value(SECTION, "gone", true)
+	put(path, cfg.encode_to_text())
+	if thin:
+		_drop("save:" + path)
+	return is_gone(copy(path)) or _take("save:" + path) == ""
 
 # ---------------------------------------------------------------- the browser
 
@@ -86,6 +94,12 @@ static func _put(key: String, text: String) -> bool:
 	var got = JavaScriptBridge.eval("(function(k,v){try{localStorage.setItem(k,v);return localStorage.getItem(k)===v?1:0}catch(e){return 0}})(%s,%s)"
 		% [JSON.stringify(key), JSON.stringify(text)], true)
 	return int(got) == 1 if got is int or got is float else false
+
+static func _drop(key: String) -> void:
+	if stand_in != null:
+		stand_in.drop(key)
+		return
+	JavaScriptBridge.eval("(function(k){try{localStorage.removeItem(k)}catch(e){}})(%s)" % JSON.stringify(key), true)
 
 static func _moved() -> void:
 	if stand_in != null:

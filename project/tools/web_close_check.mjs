@@ -10,6 +10,9 @@
 //   refused   localStorage switched off: the game plays and saves on, by the slow copy alone.
 //   campaign  A new campaign, closed as its first save lands: Continue is there and goes on from it. Godot's own copy is
 //             kept from getting there at all, since here it is sometimes as quick as the look that would catch it late.
+//   won       The first campaign fight, won by touch and closed as the win is saved: Continue comes back to its CLEAR
+//             card and goes on, and the win is counted once. The save is a real one with the crew made strong and the
+//             words before the fight done, so that it's short. Godot's own copy is kept back here too.
 // A browser killed outright in that moment still loses the step: Chrome has neither copy on the disk yet.
 // Last line: WEB CLOSE PASS or WEB CLOSE FAIL.
 import { createRequire } from 'module'; import http from 'http'; import fs from 'fs'; import os from 'os'; import path from 'path';
@@ -28,7 +31,7 @@ const only = process.env.ONLY ? process.env.ONLY.split(',') : null;
 let fails = 0;
 const check = (ok, what) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + what); fails += ok ? 0 : 1; };
 const wait = s => new Promise(ok => setTimeout(ok, s * 1000));
-const NEW = [232, 361], CONTINUE = [138, 361], SKIP = [798, 88], BUTTON = [420, 354], MARKED = [325, 205], LOOK_AT_THIS = [533, 254];
+const NEW = [232, 361], CONTINUE = [138, 361], SKIP = [798, 88], BUTTON = [420, 354], MARKED = [325, 205], LOOK_AT_THIS = [533, 254], CLEAR_ON = [585, 194];
 
 // A browser with a profile of its own, which stays when it's closed.
 class Visitor {
@@ -168,6 +171,43 @@ const parts = {
 		await tap(page, CONTINUE, 5);
 		await tap(page, BUTTON, 8);
 		check(!(await early(page, /"lunch": 2/)), 'localStorage refused: and Continue goes on from it');
+		await v.leave();
+	},
+	async won() {
+		const v = new Visitor('won');
+		let page = await v.open();
+		await tap(page, [422, 361], 9);
+		await tap(page, [290, 345], 3);
+		await tap(page, [585, 136], 5);
+		await tap(page, [100, 250], 0);
+		check(await until(page, /"lead": "vig"/, CAMPAIGN_KEY) >= 0, 'won: a campaign to start from');
+		await run(page, 2);
+		await page.evaluate(k => localStorage.setItem(k, localStorage.getItem(k).replace('"step": "intro"', '"step": "tutorial"').replaceAll('"lv": 1,', '"lv": 40,').replace(/rev=\d+/, 'rev=99')), CAMPAIGN_KEY);
+		await v.close(page);
+		page = await v.open({ late: true });
+		await tap(page, [422, 361], 9);
+		await tap(page, [147, 345], 5);           // Continue
+		await tap(page, [740, 337], 6);           // Skip the words before the fight
+		await shot(page, 'won_fight');
+		const began = Date.now();
+		while (!/"won": \{/.test(await save(page, CAMPAIGN_KEY)) && Date.now() - began < 240000) {
+			await tap(page, [746, 194], 1.5);     // Attack
+			await tap(page, [363, 242], 0.4);     // the Tick, if it's up
+			await tap(page, [585, 190], 2);       // the Flaky Test
+		}
+		const win = await save(page, CAMPAIGN_KEY);
+		check(/"won": \{/.test(win) && /"battles": 1,/.test(win) && await early(page, /"won": /), 'won: the win is in localStorage as it happens, and not in IndexedDB');
+		await v.close(page);
+		page = await v.open();
+		await tap(page, [422, 361], 9);
+		await tap(page, [147, 345], 6);
+		await shot(page, 'won_back');
+		const back = await save(page, CAMPAIGN_KEY);
+		check(/"won": \{/.test(back) && /"step": "tutorial"/.test(back) && /"battles": 1,/.test(back), 'won: closed at once, Continue still has it won');
+		await tap(page, CLEAR_ON, 3);             // Continue, on the CLEAR card: only there if that is what came up
+		await shot(page, 'won_on');
+		await tap(page, [740, 337], 0);
+		check(await until(page, /"step": "(arc_intro|field)"/, CAMPAIGN_KEY) >= 0 && /"battles": 1,/.test(await save(page, CAMPAIGN_KEY)), 'won: and goes on to the first arc, with the win counted once');
 		await v.leave();
 	},
 	async campaign() {

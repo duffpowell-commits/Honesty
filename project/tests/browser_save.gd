@@ -4,6 +4,8 @@ extends SceneTree
 ##   - A copy that holds no run, or is older, never replaces a good save.
 ##   - A browser that refuses the copy: the game goes on saving, and says it is slow.
 ##   - Two tabs: the one that has fallen behind stops writing and says so; what the other saved stays.
+##   - An erase that's refused, or comes from a tab that's behind, leaves the run where it was.
+##   - The opening only takes up a run it can go on from whole; switches set before the first New game are kept too.
 ##   - A phone writes its file as before, with nothing of this in it.
 ##   godot --headless --path . --script res://tests/browser_save.gd
 ## Last line: BROWSER SAVE PASS or BROWSER SAVE FAIL. (tools/web_close_check.mjs does the same to a real browser.)
@@ -19,6 +21,7 @@ class Browser extends RefCounted:
 	var items := {}
 	var full := false
 	var off := false
+	var stuck := false          # it won't let go of what it has, either
 	var told := 0
 	func take(key: String) -> String:
 		return "" if off else items.get(key, "")
@@ -27,6 +30,9 @@ class Browser extends RefCounted:
 			return false
 		items[key] = text
 		return true
+	func drop(key: String) -> void:
+		if not stuck and not off:
+			items.erase(key)
 	func moved() -> void:
 		told += 1
 
@@ -35,7 +41,7 @@ func check(ok: bool, what: String) -> void:
 	fails += int(not ok)
 
 func sound(cfg: ConfigFile) -> bool:
-	return cfg.get_value("run", "step", null) is int
+	return cfg.get_value("run", "step", "") is int
 
 func step(n: int) -> ConfigFile:
 	var cfg := ConfigFile.new()
@@ -65,6 +71,7 @@ func clear(b: Browser) -> void:
 	b.items.clear()
 	b.full = false
 	b.off = false
+	b.stuck = false
 	b.told = 0
 	DirAccess.remove_absolute(PATH)
 	fresh_page()
@@ -82,7 +89,9 @@ func _initialize() -> void:
 	choosing(b)
 	refusing(b)
 	two_tabs(b)
+	erasing(b)
 	games(b)
+	opening(b)
 	WebSave.stand_in = null
 	DirAccess.remove_absolute(PATH)
 	print("BROWSER SAVE PASS" if fails == 0 else "BROWSER SAVE FAIL (%d)" % fails)
@@ -171,6 +180,105 @@ func two_tabs(b: Browser) -> void:
 	SaveFile.write(step(1), PATH)
 	WebSave.seen = {PATH: 0}
 	check(not SaveFile.write(step(2), PATH) and b.told == 1, "two tabs that both begin a new game: the second to save is told")
+
+func erasing(b: Browser) -> void:
+	clear(b)
+	SaveFile.write(step(1), PATH)
+	var late := file()
+	check(SaveFile.erase(PATH) and visit() == -1, "erase: the run is gone")
+	put_file(late)
+	check(visit() == -1, "erase: an older file that comes up late doesn't bring it back")
+	clear(b)
+	SaveFile.write(step(1), PATH)
+	b.full = true
+	check(SaveFile.erase(PATH) and visit() == -1, "erase in a full browser: its copy is dropped instead, and the run is gone")
+	clear(b)
+	SaveFile.write(step(1), PATH)
+	late = file()
+	b.full = true
+	b.stuck = true
+	check(not SaveFile.erase(PATH) and file() == late and visit() == 1, "erase refused altogether: it says so, and the run is whole")
+	clear(b)
+	SaveFile.write(step(1), PATH)
+	visit()
+	late = file()
+	var seen := WebSave.seen.duplicate()
+	visit()
+	SaveFile.write(step(2), PATH)                # another tab, further on
+	var kept := b.items.duplicate()
+	put_file(late)
+	WebSave.seen = seen
+	check(not SaveFile.erase(PATH) and file() == late and b.items == kept and b.told == 1, "erase from a tab that's behind: nothing is touched, and it's told")
+	check(visit() == 2, "and the other tab's run is there")
+	clear(b)
+	b.off = true
+	SaveFile.write(step(1), PATH)
+	check(SaveFile.erase(PATH) and visit() == -1, "erase with no storage at all: the file is all there was, and it's gone")
+	clear(b)
+
+## What the opening takes up when the newer of its two saves isn't whole.
+func opening(b: Browser) -> void:
+	Episode.save_path = PATH
+	var good := ConfigFile.new()
+	var rules = preload("res://episode/rules.gd").new()
+	rules.start("green")
+	var stats: Dictionary = Episode.fresh_stats()
+	stats.done = ["patty"]
+	stats.turns = 7
+	for kv in [["chapter", "green"], ["carry", 1], ["stats", stats], ["rules", rules.to_dict()]]:
+		good.set_value("run", kv[0], kv[1])
+	good.set_value("prefs", "sound", false)
+	check(Episode.holds_run(good) == 2, "the opening: a save of its own is a whole run")
+	var no_enc: Dictionary = rules.to_dict()
+	no_enc.erase("enc")
+	var hurt := {
+		"no record": ["stats", null], "a record with no turns": ["stats", {"mistakes": 0, "done": []}],
+		"a record with no wrong calls": ["stats", {"turns": 1, "done": []}], "turns in words": ["stats", {"turns": "one", "mistakes": 0, "done": []}],
+		"no chapter": ["chapter", null], "a chapter there isn't": ["chapter", "lunchtime"], "no carry": ["carry", null],
+		"no rules": ["rules", null], "half the rules": ["rules", {"enc": "green"}], "rules for nothing": ["rules", no_enc],
+		"another incident's rules": ["chapter", "drift"]}
+	for what in hurt:
+		clear(b)
+		SaveFile.write(good, PATH)
+		var newer := ConfigFile.new()
+		newer.parse(good.encode_to_text())
+		newer.set_value("run", hurt[what][0], hurt[what][1])      # null takes the key out
+		newer.set_value("save", "rev", 9)
+		b.items[b.items.keys()[0]] = newer.encode_to_text()
+		fresh_page()
+		var ep = Episode.new()
+		ep._load()
+		check(ep.chapter == "green" and int(ep.stats.turns) == 7 and int(ep.carry) == 1 and not ep.saved_rules.is_empty(),
+			"the opening: a newer copy with %s never replaces the whole run" % what)
+		ep.free()
+	clear(b)
+	var early = Episode.new()
+	early._load()
+	early.prefs.sound = false
+	check(early._save_prefs(), "the opening: a switch before the first New game is saved")
+	DirAccess.remove_absolute(PATH)              # closed before the file was stored
+	fresh_page()
+	var back = Episode.new()
+	back._load()
+	check(back.prefs.sound == false and back.chapter == "opening" and not back.has_run() and not back.unreadable, "and comes back, with no run to continue")
+	back.prefs.large = true
+	check(back._save_prefs(), "and the next switch is saved too")
+	fresh_page()
+	var third = Episode.new()
+	third._load()
+	check(third.prefs.sound == false and third.prefs.large == true, "with the first one still set")
+	clear(b)
+	SaveFile.write(good, PATH)
+	var only := ConfigFile.new()
+	only.set_value("prefs", "sound", true)
+	only.set_value("save", "rev", 9)
+	b.items[b.items.keys()[0]] = only.encode_to_text()
+	fresh_page()
+	var fourth = Episode.new()
+	fourth._load()
+	check(fourth.chapter == "green", "but a newer copy with only switches never replaces a run")
+	for e in [early, back, third, fourth]:
+		e.free()
 
 ## The opening's and the campaign's own saves.
 func games(b: Browser) -> void:

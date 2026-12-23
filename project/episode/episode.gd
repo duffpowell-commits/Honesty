@@ -161,7 +161,7 @@ func _load() -> void:
 		var mess = cfg.get_value("run", "carry", 0)
 		carry = clampi(int(mess), 0, 99) if mess is int or mess is float else 0
 		var s = cfg.get_value("run", "stats", {})
-		if s is Dictionary and s.has("turns") and s.has("mistakes") and s.get("done") is Array:
+		if whole_stats(s):
 			stats = s
 			if not stats.get("seen") is Array:
 				stats["seen"] = []
@@ -192,10 +192,22 @@ func _load() -> void:
 		if old.load(old_prefs_path) == OK:
 			prefs.reduce = bool(old.get_value("accessibility", "reduce_motion", false))
 
-## Whether a save holds a run of the opening at all.
-static func holds_run(cfg: ConfigFile) -> bool:
-	var s = cfg.get_value("run", "stats", null)
-	return cfg.get_value("run", "chapter", "") in ORDER and s is Dictionary and s.get("done") is Array
+## A run's record that _load() can go on from.
+static func whole_stats(s) -> bool:
+	return s is Dictionary and (s.get("turns") is int or s.get("turns") is float) and (s.get("mistakes") is int or s.get("mistakes") is float) \
+		and s.get("done") is Array
+
+## How much of a run a save holds, for the browser's choice between two (web_save.gd): 2 is one that _load() takes up
+## whole, with the incident it was in; 1 is only the switches, set before the first New game; 0 is neither.
+static func holds_run(cfg: ConfigFile) -> int:
+	if not cfg.has_section("run"):
+		return int(cfg.has_section("prefs"))
+	var at = cfg.get_value("run", "chapter", 0)
+	var mess = cfg.get_value("run", "carry", "")
+	var r = cfg.get_value("run", "rules", 0)
+	if not at is String or not at in ORDER or not (mess is int or mess is float) or not whole_stats(cfg.get_value("run", "stats", 0)) or not r is Dictionary:
+		return 0
+	return 2 if r.is_empty() or (r.get("enc") is String and r.enc == at and Rules.new().from_dict(r)) else 0
 
 func _save(with_rules := true) -> void:
 	if dead:
