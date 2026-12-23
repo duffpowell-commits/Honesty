@@ -60,6 +60,7 @@ static var SHOTS := {
 const TALK_DISTANCES := [1.5, 1.8, 2.1]     # metres from a speaker's face a talk_shot may stand
 const TALK_HALF_VIEW := 27.0   # degrees: about half a talk_shot's picture across, on a wide screen
 const BOARD := Vector3(2.05, 0, 0.1)        # the build board is wheeled in where the patty table stood
+const SLATE := Rect2(-1.25, 0.55, 2.5, 1.9)  # its dark face, in its own metres: nothing is written past it
 const LIGHTS := {"green": Color("#3fd97f"), "red": Color("#ff5a4a"), "fixed": Color("#ffb432"), "proven": Color("#3fd97f")}
 ## The backlog: the campaign's own enemies (foes/), scaled to MOB_HEIGHT.
 const MOB_HEIGHT := {"tick": 0.5, "leech": 1.15, "brute": 1.75}
@@ -654,13 +655,13 @@ func _board() -> void:
 		Kit.box(board, Vector3(0.08, 2.52, 0.08), Vector3(side * 1.27, 1.26, -0.07), Color("#5a3a2a"))
 		Kit.box(board, Vector3(0.12, 0.07, 0.8), Vector3(side * 1.27, 0.035, -0.07), Color("#3a2a33"))
 	Kit.box(board, Vector3(2.66, 2.06, 0.06), Vector3(0, 1.5, 0), Color("#a9683f"))
-	Kit.box(board, Vector3(2.5, 1.9, 0.03), Vector3(0, 1.5, 0.03), Color("#232a3a"))
+	Kit.box(board, Vector3(SLATE.size.x, SLATE.size.y, 0.03), Vector3(0, SLATE.get_center().y, 0.03), Color("#232a3a"))
 	var head := Kit.sign(board, "BUILD BOARD", Vector3(-0.55, 2.28, 0.052), 38, Color("#f2bf73"), Kit.MONO_FONT, false)
 	head.outline_size = 0
 	board_sub = Kit.sign(board, "", Vector3(0.6, 2.28, 0.052), 26, LIGHTS.green, Kit.MONO_FONT, false)
 	board_sub.outline_size = 0
 	for c in Rules.CHECKS.size():
-		var y := 1.9 - c * 0.42
+		var y := 1.94 - c * 0.39
 		Kit.box(board, Vector3(2.4, 0.004, 0.01), Vector3(0, y + 0.2, 0.05), Color("#3d465c"))
 		var lamp := Kit.ball(board, 0.13, Vector3(-1.02, y, 0.11), LIGHTS.green, 1.4)
 		Kit.disc(board, 0.16, 0.03, Vector3(-1.02, y, 0.05), Color("#141018"), 16).rotation.x = PI / 2
@@ -672,7 +673,7 @@ func _board() -> void:
 			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if l == tag else HORIZONTAL_ALIGNMENT_LEFT
 		lights.append({"lamp": lamp, "note": note, "tag": tag, "state": "green"})
 	for k in 3:
-		var ink := Kit.sign(board, "PROOF OK", Vector3([0.42, 0.3, 0.5][k], [1.7, 0.86, 1.28][k], 0.07), 44, Color("#d8404e"), Kit.TITLE_FONT, false)
+		var ink := Kit.sign(board, "PROOF OK", Vector3([0.42, 0.3, 0.5][k], [1.76, 0.96, 1.36][k], 0.07), 44, Color("#d8404e"), Kit.TITLE_FONT, false)
 		ink.outline_size = 8
 		ink.outline_modulate = Color("#f7f2df")
 		ink.rotation.z = [0.22, -0.16, 0.1][k]
@@ -725,7 +726,7 @@ func hide_board() -> void:
 	false_green_reds = 0
 
 func light_at(c: int) -> Vector3:
-	return board.to_global(Vector3(-0.2, 1.9 - clampi(c, 0, 3) * 0.42 + 0.25, 0.3))
+	return board.to_global(Vector3(-0.2, 1.94 - clampi(c, 0, 3) * 0.39 + 0.25, 0.3))
 
 func _step_board(delta: float) -> void:
 	if not board.visible:
