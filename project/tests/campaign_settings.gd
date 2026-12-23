@@ -153,16 +153,22 @@ func _stirs(arena: Node, time := 1.2) -> Array:
 	return [most, which]
 
 ## Watches what `show` puts under `holder` until it is gone: [most it moved or grew, faintest it got, frames seen].
+## A slow machine moves the game on 0.13 s a frame, however long the frame took. That stepped right over a banner's
+## 0.2 s fade, and a limit by the clock ran out before a number had faded (CI, build 80). So what is watched plays five
+## times slower, and `limit` is in the game's own seconds.
 func _watch(holder: Node, show: Callable, limit := 4.0) -> Array:
 	var before := holder.get_children()
+	var pace := Engine.time_scale
+	Engine.time_scale = pace * 0.2
 	show.call()
 	var start := {}
 	var most := 0.0
 	var faintest := 1.0
 	var frames := 0
-	var end := Time.get_ticks_msec() + int(limit * 1000.0)
-	while Time.get_ticks_msec() < end:
+	var left := limit
+	while left > 0.0:
 		await process_frame
+		left -= maxf(root.get_process_delta_time(), 0.001)
 		var there := holder.get_children().filter(func(n): return not n in before and not n.is_queued_for_deletion())
 		if there.is_empty():
 			break
@@ -175,6 +181,7 @@ func _watch(holder: Node, show: Callable, limit := 4.0) -> Array:
 			most = maxf(most, maxf((p - start[n][0]).length(), (s - start[n][1]).length()))
 			if "modulate" in n:
 				faintest = minf(faintest, n.modulate.a)
+	Engine.time_scale = pace
 	return [most, faintest, frames]
 
 # ---------------------------------------------------------------- the checks
