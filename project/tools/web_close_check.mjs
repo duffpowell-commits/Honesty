@@ -13,6 +13,9 @@
 //   won       The first campaign fight, won by touch and closed as the win is saved: Continue comes back to its CLEAR
 //             card and goes on, and the win is counted once. The save is a real one with the crew made strong and the
 //             words before the fight done, so that it's short. Godot's own copy is kept back here too.
+//   saves     The two in tools/qa_saves: three enemies on the screen, one of them picked by touch; and two bond scenes
+//             after a win, closed in the second, which comes back without the first. localStorage is off on the way
+//             into one more CLEAR card, which says that the browser is slow to keep it (a picture, with SHOTS).
 // A browser killed outright in that moment still loses the step: Chrome has neither copy on the disk yet.
 // Last line: WEB CLOSE PASS or WEB CLOSE FAIL.
 import { createRequire } from 'module'; import http from 'http'; import fs from 'fs'; import os from 'os'; import path from 'path';
@@ -208,6 +211,47 @@ const parts = {
 		await shot(page, 'won_on');
 		await tap(page, [740, 337], 0);
 		check(await until(page, /"step": "(arc_intro|field)"/, CAMPAIGN_KEY) >= 0 && /"battles": 1,/.test(await save(page, CAMPAIGN_KEY)), 'won: and goes on to the first arc, with the win counted once');
+		await v.leave();
+	},
+	async saves() {
+		const v = new Visitor('saves');
+		const with_save = async (name, how) => {
+			let page = await v.open();
+			await page.evaluate(([k, t]) => localStorage.setItem(k, t), [CAMPAIGN_KEY, fs.readFileSync(new URL(`qa_saves/${name}.cfg`, import.meta.url), 'utf8').replace('rev=99', 'rev=' + Date.now())]);
+			await v.close(page);
+			page = await v.open(how);
+			await tap(page, [422, 361], 9);
+			await tap(page, [147, 345], 6);       // Continue
+			return page;
+		};
+		let page = await with_save('three_enemies');
+		await run(page, 5);                       // they ambush, and go first
+		await shot(page, 'three_enemies');
+		await tap(page, [746, 194], 2);           // Attack
+		await shot(page, 'three_targets');
+		check(await until(page, /"at": 6,/, CAMPAIGN_KEY, 2) >= 0, 'saves: at the fight with three enemies');
+		await v.close(page);
+
+		page = await with_save('two_bond_scenes');
+		await shot(page, 'bonds_card');
+		await tap(page, CLEAR_ON, 3);
+		check(await until(page, /"read": true,\s*"res"/, CAMPAIGN_KEY) >= 0 && /"scenes": 0/.test(await save(page, CAMPAIGN_KEY)), 'saves: past the CLEAR card, with both bond scenes to come');
+		await shot(page, 'bonds_first');
+		for (let k = 0; k < 40 && !/"scenes": 1/.test(await save(page, CAMPAIGN_KEY)); k++) await tap(page, [300, 337], 0.6);
+		check(/"scenes": 1/.test(await save(page, CAMPAIGN_KEY)), 'saves: the first scene is seen, and saved as seen');
+		await run(page, 0.8);
+		await shot(page, 'bonds_second');
+		await v.close(page);
+		page = await v.open();
+		await tap(page, [422, 361], 9);
+		await tap(page, [147, 345], 1.5);
+		await shot(page, 'bonds_second_again');
+		for (let k = 0; k < 40 && !/"scenes": 2/.test(await save(page, CAMPAIGN_KEY)); k++) await tap(page, [300, 337], 0.6);
+		check(/"scenes": 2/.test(await save(page, CAMPAIGN_KEY)) && /"battles": 1,/.test(await save(page, CAMPAIGN_KEY)), 'saves: closed in the second, it goes on from the second, with the win counted once');
+		await v.close(page);
+
+		page = await with_save('two_bond_scenes', { refuse: true });
+		await shot(page, 'slow_card');
 		await v.leave();
 	},
 	async campaign() {
