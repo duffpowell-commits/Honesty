@@ -255,6 +255,8 @@ func redraw() -> void:
 	if phone:
 		_phone(s)
 
+## How far down a wide screen the build board's frame comes, as a part of its height.
+const BOARD_FOOT := 0.62
 func _wide(s: Vector2) -> void:
 	var pad := 8.0 * k
 	var bar_h := 0.0
@@ -268,14 +270,26 @@ func _wide(s: Vector2) -> void:
 		bar = Rect2((s.x - 340 * k) / 2.0, bar.position.y, 340 * k, bar_h)
 	_spots()
 	_bar(list, bar, int(ceil(list.size() / float(rows))))
-	# A line and the guide box go side by side. One on top of the other they covered the foot of the build board, which
-	# both of them are about.
+	# The build board stands right of the middle, and everything said over it is about it. So the guide box and a line go
+	# side by side below it, and whatever would reach up over its rows keeps to the left of it instead: a line of three
+	# rows, or either of them above a two-row menu. That has room for one voice, and the guide box is the one that
+	# goes with the menu; the line is still there on the way back.
+	var left_w := bar.size.x * 0.56 - 6.0 * k
+	var at_board: bool = rules != null and rules.enc == "green" and not cinema and bar_h > 0.0 and s.x >= 660.0 * k
+	var high := at_board and rows > 1
 	var pair := words != "" and not guide.is_empty() and s.x >= 660.0 * k
-	var bottom := _guide_above(bar, bar.size.x * 0.44 if pair else 0.0)
-	if words != "":
-		var w := bar.size.x * 0.56 - 6.0 * k if pair else minf(s.x - 2 * pad, 640.0 * k)
-		var h := _talk_height(w)
-		_talk(Rect2(pad if pair else (s.x - w) / 2.0, (bar.position.y if pair else bottom) - (6.0 * k if bar_h > 0 else 0.0) - h, w, h))
+	if high and not guide.is_empty():
+		_guide_above(Rect2(pad, bar.position.y, left_w, bar_h), left_w)
+	else:
+		var bottom := _guide_above(bar, bar.size.x * 0.44 if pair else 0.0)
+		if words != "":
+			var gap := 6.0 * k if bar_h > 0 else 0.0
+			var w := left_w if pair or high else minf(s.x - 2 * pad, 640.0 * k)
+			var h := _talk_height(w)
+			if at_board and not pair and bottom - gap - h < BOARD_FOOT * s.y:
+				w = left_w
+				h = _talk_height(w)
+			_talk(Rect2(pad if w == left_w else (s.x - w) / 2.0, (bar.position.y if pair else bottom) - gap - h, w, h))
 	if rules != null and not cinema and not quiet:
 		_meters(Rect2(s.x - pad - 62 * k - 6 * k - 330 * k, pad, 330 * k, 50 * k))
 		_brief(Rect2(pad, pad, minf(290 * k, s.x * 0.36), 0))
