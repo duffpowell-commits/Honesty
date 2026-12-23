@@ -138,6 +138,8 @@ func _run() -> void:
 		await one(k)
 	await bonds()
 	await refused()
+	await another_run()
+	await slow()
 	kind = "a save with the wrong things in it"
 	bad()
 	print("CAMPAIGN CLEAR CARD PASS (%d checks)" % checks if fails == 0 else "CAMPAIGN CLEAR CARD FAIL (%d of %d)" % [fails, checks])
@@ -386,6 +388,61 @@ func refused() -> void:
 		await process_frame
 	ok("XP each" in words(), "and once it can, the card has nothing more to say")
 
+## Another run's win, in the same place, is in the file when this run wins there and can't be written.
+func another_run() -> void:
+	kind = "a win over another run's save"
+	started = Time.get_ticks_msec()
+	var st := State.new(State.fresh("torque", "normal"))
+	st.start_arc(0)
+	st.data.step = "field"
+	at_node(st, "battle", 0)
+	st.save()
+	await open_again()
+	while view() == null and not stuck():
+		await process_frame
+	var old := State.new(State.fresh("vig", "normal"))
+	old.start_arc(0)
+	old.data.step = "field"
+	at_node(old, "battle", 0)
+	old.data.stats.battles = 1
+	old.mark_won({"xp": 25, "cash": 12, "news": {}, "rank_up": []})
+	old.save()
+	var dir := ProjectSettings.globalize_path(State.save_path) + ".new"
+	DirAccess.make_dir_absolute(dir)
+	await win()
+	await wait_words("XP each")
+	ok(old.data.won.at == game.state.data.won.at, "both are won in the same place (or this tests nothing)")
+	ok("fight this one again" in words() and not "This win is kept" in words(), "the card doesn't take the other's win for this one")
+	DirAccess.remove_absolute(dir)
+
+## In a browser that won't take the quick copy: what the card says, and doesn't.
+func slow() -> void:
+	kind = "a win in a slow browser"
+	started = Time.get_ticks_msec()
+	var web = State.SaveFile.WebSave
+	var st := State.new(State.fresh("vig", "normal"))
+	st.start_arc(0)
+	st.data.step = "field"
+	at_node(st, "battle", 0)
+	st.mark_won({"xp": 25, "cash": 12, "news": {}, "rank_up": []})
+	st.save()
+	web.stand_in = FullBrowser.new()
+	await open_again()
+	await wait_words("XP each")
+	ok("This browser is slow to keep a save. Wait a few seconds before you close the tab." in words(), "the card says to wait")
+	ok(not "NOT SAVED" in words() and not "Try to save again" in buttons(), "and nothing worse")
+	web.stand_in = null
+	web.thin = false
+	web.seen.clear()
+
+class FullBrowser extends RefCounted:
+	func take(_key: String) -> String:
+		return ""
+	func put(_key: String, _text: String) -> bool:
+		return false
+	func moved() -> void:
+		pass
+
 ## The record of a won fight is only text in a file: it may hold anything, and the fight still stays won.
 func bad() -> void:
 	var st := State.new(State.fresh("vig", "normal"))
@@ -407,5 +464,17 @@ func bad() -> void:
 	for won in [null, 3, "field", {}, {"at": 5}, {"at": "field 0 0 1 0 0"}]:
 		back.data.won = won
 		ok(back.won_here().is_empty(), "%s: not this fight" % str(won))
+	st.save()
+	ok(st.win_is_kept(), "the win in the file is this one")
+	st.mark_read(1)
+	ok(st.win_is_kept(), "also from past the card")
+	for change in [func(d): d.lead = "torque", func(d): d.cash += 1, func(d): d.foxes.vig.xp += 1, func(d): d.stats.battles += 1, func(d): d.won.res.xp += 1, func(d): d.items.clear()]:
+		var other := State.new(st.data.duplicate(true))
+		change.call(other.data)
+		ok(not other.win_is_kept(), "another run's win in the same place is not this one")
+	var stale := State.new(st.data.duplicate(true))
+	stale.data.field.at += 1
+	stale.save()
+	ok(not st.win_is_kept() and not stale.win_is_kept(), "nor one that's in the file for a fight the run isn't at")
 	st.data.day += 1
 	ok(st.won_here().is_empty(), "and not once the crew has moved on")

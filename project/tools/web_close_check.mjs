@@ -13,9 +13,11 @@
 //   won       The first campaign fight, won by touch and closed as the win is saved: Continue comes back to its CLEAR
 //             card and goes on, and the win is counted once. The save is a real one with the crew made strong and the
 //             words before the fight done, so that it's short. Godot's own copy is kept back here too.
-//   saves     The two in tools/qa_saves: three enemies on the screen, one of them picked by touch; and two bond scenes
-//             after a win, closed in the second, which comes back without the first. localStorage is off on the way
-//             into one more CLEAR card, which says that the browser is slow to keep it (a picture, with SHOTS).
+//   saves     The two in tools/qa_saves. Three enemies: the right one picked by touch, then the left, and each time that
+//             one's health bar goes down and no other. Two bond scenes after a win: closed in the second, it comes back
+//             to the second (its speaker's portrait, not the first's), with cash, XP, battles and bonds as they were.
+//             Then localStorage is off: the CLEAR card has more lines than it had. What they say is only in the picture,
+//             and in tests/campaign_clear_card.gd: a canvas has no words to read.
 // A browser killed outright in that moment still loses the step: Chrome has neither copy on the disk yet.
 // Last line: WEB CLOSE PASS or WEB CLOSE FAIL.
 import { createRequire } from 'module'; import http from 'http'; import fs from 'fs'; import os from 'os'; import path from 'path';
@@ -106,6 +108,21 @@ async function until(page, mark, key = KEY, secs = 20) {
 	}
 	return -1;
 }
+// Looks at a box of the screen: how much of it is the colour of an enemy's health, or of the cards' words; or the box.
+const look = async (page, [x, y, w, h], what) => page.evaluate(async ([png, x, y, w, h, what]) => {
+	const img = await createImageBitmap(await (await fetch('data:image/png;base64,' + png)).blob());
+	const c = new OffscreenCanvas(w, h).getContext('2d');
+	c.drawImage(img, -x, -y);
+	const d = c.getImageData(0, 0, w, h).data;
+	if (what === 'box') return Array.from(d);
+	let n = 0;
+	for (let i = 0; i < d.length; i += 4) n += what === 'health' ? d[i] > 200 && d[i + 1] < 120 && d[i + 2] < 120 : d[i] > 200 && d[i + 1] > 190 && d[i + 2] > 170;
+	return n / (w * h);
+}, [(await page.screenshot()).toString('base64'), x, y, w, h, what]);
+const apart = (a, b) => a.reduce((sum, v, i) => sum + Math.abs(v - b[i]), 0) / a.length;      // 0 is the same picture
+const BARS = [[95, 33, 202, 4], [321, 33, 202, 4], [547, 33, 202, 4]], PORTRAIT = [56, 240, 76, 70], CARD_WORDS = [130, 222, 320, 26];
+const health = async page => { const out = []; for (const b of BARS) out.push(await look(page, b, 'health')); return out; };
+const paid = text => (text.match(/"(cash|lv|xp|battles)": \d+|"[a-z]+\|[a-z]+": \d+/g) || []).join(' ');
 const early = (page, mark) => page.evaluate(m => !window.stored.some(t => new RegExp(m).test(t)), mark.source);
 
 const parts = {
@@ -227,31 +244,48 @@ const parts = {
 		let page = await with_save('three_enemies');
 		await run(page, 5);                       // they ambush, and go first
 		await shot(page, 'three_enemies');
-		await tap(page, [746, 194], 2);           // Attack
-		await shot(page, 'three_targets');
-		check(await until(page, /"at": 6,/, CAMPAIGN_KEY, 2) >= 0, 'saves: at the fight with three enemies');
+		let was = await health(page);
+		check(was.every(h => h > 0.95), `saves: three enemies, all whole (${was.map(h => h.toFixed(2))})`);
+		for (const [who, at, k] of [['Lint Gremlin, on the right', [605, 250], 2], ['Ticket Tick, on the left', [344, 278], 0]]) {
+			await tap(page, [746, 194], 2);       // Attack
+			await shot(page, 'three_targets_' + k);
+			await tap(page, at, 4);
+			const now = await health(page);
+			await shot(page, 'three_hit_' + k);
+			check(was.every((h, i) => i === k ? now[i] < h - 0.03 : Math.abs(now[i] - h) < 0.01), `saves: a tap on the ${who}, hits that one alone (${now.map(h => h.toFixed(2))})`);
+			was = now;
+		}
 		await v.close(page);
 
 		page = await with_save('two_bond_scenes');
 		await shot(page, 'bonds_card');
+		const plain = await look(page, CARD_WORDS, 'words'), owed = paid(await save(page, CAMPAIGN_KEY));
+		check(owed.length > 100, 'saves: the CLEAR card, with the rewards already in the save');
 		await tap(page, CLEAR_ON, 3);
 		check(await until(page, /"read": true,\s*"res"/, CAMPAIGN_KEY) >= 0 && /"scenes": 0/.test(await save(page, CAMPAIGN_KEY)), 'saves: past the CLEAR card, with both bond scenes to come');
 		await shot(page, 'bonds_first');
+		const first = await look(page, PORTRAIT, 'box');
 		for (let k = 0; k < 40 && !/"scenes": 1/.test(await save(page, CAMPAIGN_KEY)); k++) await tap(page, [300, 337], 0.6);
 		check(/"scenes": 1/.test(await save(page, CAMPAIGN_KEY)), 'saves: the first scene is seen, and saved as seen');
 		await run(page, 0.8);
 		await shot(page, 'bonds_second');
+		const second = await look(page, PORTRAIT, 'box');
+		check(apart(first, second) > 20, `saves: the second scene is another fox's (${apart(first, second).toFixed(0)} apart)`);
 		await v.close(page);
 		page = await v.open();
 		await tap(page, [422, 361], 9);
 		await tap(page, [147, 345], 1.5);
 		await shot(page, 'bonds_second_again');
+		const again = await look(page, PORTRAIT, 'box');
+		check(apart(again, second) < 5 && apart(again, first) > 20, `saves: closed in the second, it's the second that comes back (${apart(again, second).toFixed(0)} from it, ${apart(again, first).toFixed(0)} from the first)`);
 		for (let k = 0; k < 40 && !/"scenes": 2/.test(await save(page, CAMPAIGN_KEY)); k++) await tap(page, [300, 337], 0.6);
-		check(/"scenes": 2/.test(await save(page, CAMPAIGN_KEY)) && /"battles": 1,/.test(await save(page, CAMPAIGN_KEY)), 'saves: closed in the second, it goes on from the second, with the win counted once');
+		check(/"scenes": 2/.test(await save(page, CAMPAIGN_KEY)) && paid(await save(page, CAMPAIGN_KEY)) === owed, 'saves: and is seen out, with cash, XP, levels, battles and bonds all as they were');
 		await v.close(page);
 
 		page = await with_save('two_bond_scenes', { refuse: true });
 		await shot(page, 'slow_card');
+		const more = await look(page, CARD_WORDS, 'words');
+		check(plain < 0.001 && more > 0.02, `saves: localStorage off, the CLEAR card has more to say (${plain.toFixed(3)} of it words, then ${more.toFixed(3)})`);
 		await v.leave();
 	},
 	async campaign() {

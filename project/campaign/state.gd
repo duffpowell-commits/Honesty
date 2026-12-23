@@ -306,11 +306,20 @@ func _where() -> String:
 func mark_won(res: Dictionary) -> void:
 	data["won"] = {"at": _where(), "res": res, "read": false, "scenes": 0}
 
-## Whether the save itself has the fight here as won, whatever became of the saves since.
+## Whether the save already holds this very win, whatever became of the saves since: the same run, to the last point of
+## XP, with the same fight won. Another run's win in the same place is not this one (Vig, Dec 23).
 func win_is_kept() -> bool:
+	if won_here().is_empty():
+		return false
 	var cfg := SaveFile.read(save_path, func(c): return not run_in(c).is_empty(), false)
-	var w = run_in(cfg).get("won") if cfg != null else null
-	return w is Dictionary and w.get("at") is String and w.at == _where()
+	var kept := run_in(cfg) if cfg != null else {}
+	if not kept.get("won") is Dictionary:
+		return false
+	var mine: Dictionary = str_to_var(var_to_str(data))      # as a file would give it back
+	for run in [mine, kept]:
+		for k in ["read", "scenes"]:                         # how far past the card may differ
+			run.won.erase(k)
+	return mine == kept
 
 ## The CLEAR card has been read, and so many of the bond scenes after it seen: closed now, none of them comes again.
 func mark_read(scenes: int) -> void:
