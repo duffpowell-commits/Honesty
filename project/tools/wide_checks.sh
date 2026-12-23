@@ -5,6 +5,9 @@
 #   - tests/campaign_layout.gd at 390x844 and 844x390 from the title, 844x390 turning the phone on
 #     every screen, 844x390 through the studio days, 1920x1080 on the field
 #   - tests/campaign_target_taps.gd at 390x844 and 844x390: a tap on each of three enemies picks that enemy
+#   - tests/episode_burger_taps.gd at 390x844 and 844x390: the opening's three taps, left the instant each is taken,
+#     are never asked for twice; Skip anywhere in the printer's swap leaves each ring on its own burger
+#   - tests/campaign_fight_screen.gd: only what the turn needs is on the fight screen, and INFO has the rest
 #   - tests/campaign_first_fight.gd: following the first fight's tip, and nothing else, gets One More; also its
 #     rules, without a window, for every lead and difficulty
 #   - tests/campaign_turn_pick.gd: the phone turned while picking a target, then a tap picks the right enemy
@@ -15,9 +18,11 @@
 #   - tests/campaign_speaking_shot.gd at 844x390, 1024x768 and 2340x1080: a fox who talks with his paws is seen with them, over the box
 #   - tests/fox_cast_tests.gd: every fox has his own body and his own face, in the scene, in dialogue and on ROLES
 #   - tests/episode_settings.gd: the opening's switches never cost a saved run, and Reduce motion holds the room still
-#   - tests/episode_board.gd at 390x844 and 844x390, and without a window: the build board's words stay on it, and
-#     what Vig says after Continue agrees with its lights and leaves it readable, at both text sizes
+#   - tests/episode_board.gd at 390x844, 844x390 and 1386x780, and without a window: the build board's words stay on
+#     it, what Vig says after Continue agrees with its lights, and no line, menu or guide box covers it held sideways
+#   - tests/browser_save.gd: a browser closed right after a step keeps it (tools/web_close_check.mjs tries it in a real one)
 #   - tests/campaign_save.gd: a full disk never costs the campaign's save, and leaving unsaved asks first
+#   - tests/campaign_clear_card.gd: a won fight closed on its CLEAR card comes back to that card, and is paid once
 #   - tests/campaign_foes.gd: every enemy has its model, clips, budgets and feet on the floor
 #   - tests/four_fox_tests.gd and tests/fox_arms_tests.gd: the crew walks to its marks, stands with the arms down and
 #     the fingers curled, and gestures are short
@@ -64,6 +69,15 @@ for size in 390x844 844x390; do
 	judge "target taps $size" "$out/target-taps-$size.log" "^CAMPAIGN TARGET TAPS PASS"
 done
 for size in 390x844 844x390; do
+	timeout 900 xvfb-run -a godot --path . --fixed-fps 60 --rendering-driver opengl3 --resolution "$size" \
+		--script res://tests/episode_burger_taps.gd > "$out/burger-$size.log" 2>&1
+	judge "Duff's burger by touch $size" "$out/burger-$size.log" "^EPISODE BURGER TAPS PASS"
+done
+for size in 390x844 844x390; do
+	win "$size" "$out/fight-screen-$size.log" campaign_fight_screen.gd
+	judge "fight screen $size" "$out/fight-screen-$size.log" "^CAMPAIGN FIGHT SCREEN PASS"
+done
+for size in 390x844 844x390; do
 	win "$size" "$out/ring-$size.log" campaign_ring.gd
 	judge "ring $size" "$out/ring-$size.log" "^CAMPAIGN RING PASS"
 done
@@ -83,11 +97,13 @@ timeout 300 godot --headless --fixed-fps 30 --path . --script res://tests/episod
 judge "the opening's settings: a save is never lost to a switch, Reduce motion holds still" "$out/episode-settings.log" "^EPISODE SETTINGS PASS"
 timeout 300 godot --headless --fixed-fps 30 --path . --script res://tests/episode_board.gd > "$out/episode-board.log" 2>&1
 judge "the build board and the line after Continue, every pair of lights" "$out/episode-board.log" "^EPISODE BOARD PASS"
-for size in 390x844 844x390; do
+timeout 60 godot --headless --path . --script res://tests/browser_save.gd > "$out/browser-save.log" 2>&1
+judge "a browser closed right after a step" "$out/browser-save.log" "^BROWSER SAVE PASS"
+for size in 390x844 844x390 1386x780; do
 	win "$size" "$out/episode-board-$size.log" episode_board.gd ${WIDE_SHOTS:+"$WIDE_SHOTS/board"}
 	judge "the build board $size" "$out/episode-board-$size.log" "^EPISODE BOARD PASS"
 done
-for t in campaign_save campaign_places campaign_fight_route campaign_foes campaign_first_fight; do      # where fights, stories and maps happen; no window needed
+for t in campaign_save campaign_clear_card campaign_places campaign_fight_route campaign_foes campaign_first_fight; do      # where fights, stories and maps happen; no window needed
 	timeout 400 godot --headless --path . --script "res://tests/$t.gd" > "$out/$t.log" 2>&1
 	judge "$t" "$out/$t.log" "^CAMPAIGN .* PASS"
 	grep -E "^route|^PASS  " "$out/$t.log" | sed 's/^/      /'

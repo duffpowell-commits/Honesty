@@ -1,6 +1,6 @@
 extends SceneTree
-## Pictures of the tutorial as a player meets it: every line of the opening, every reason between the steps and
-## every guide box in Incident 1, then the swap. Real buttons, the straight line of play.
+## Pictures of the tutorial as a player meets it: every line of the opening, Duff's burger (with one wrong pick),
+## and every reason and guide box in the first incident until the player is on their own. Real buttons.
 ##   xvfb-run -a godot --path . --rendering-driver opengl3 --resolution 390x844 --script res://tools/look_tutorial.gd -- <folder>
 const Episode = preload("res://episode/episode.gd")
 var out := ""
@@ -31,11 +31,12 @@ func _run() -> void:
 		await process_frame
 	ep = current_scene
 	ep.prefs.sound = false
-	var last := ""
+	var tried := false
 	while true:
 		await process_frame
 		var h: Control = ep.hud
-		if ep.chapter == "green" or (ep.chapter == "greenlight" and h.card.get("title", "") == "ALL CHECKS PASSED"):
+		if ep.chapter == "green" and ep.rules.enc == "green" and ep.rules.checks_in("proven") > 0 and h.mode == "foxes":
+			await snap("on_your_own")
 			break
 		if not h.card.is_empty():
 			await snap("card")
@@ -46,6 +47,12 @@ func _run() -> void:
 		elif h.waiting:
 			await snap("line")
 			h._advance()
+		elif h.mode == "choices" and not h._held():
+			await snap("burger")
+			var keys: Array = h.buttons().map(func(b): return b.key).filter(func(k): return k.begins_with("choice:"))
+			press("choice:plain" if "choice:plain" in keys and not tried else keys[0])
+			tried = tried or "choice:plain" in keys
+			await create_timer(0.3).timeout
 		elif h.mode in ["foxes", "actions"] and not h._held() and not h.guide.is_empty():
 			await snap("guide")
 			press(h.guide.key)

@@ -27,8 +27,7 @@ func _run() -> void:
 		var r := Rules.new()
 		match su[0]:
 			"patty":
-				r.start("patty")
-				stage.sync_patty(false, r.made, r.verified)
+				stage.lunch(false, false)
 			"green":
 				r.start("green")
 				stage.sync_board(r.checks, false)

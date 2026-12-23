@@ -77,6 +77,17 @@ func _fight(f: Array) -> void:
 			break
 	await _hold(1.3)
 	await _snap(f[0] + "_2_turn")
+	for m in ["info", "skill", "item"]:      # info: from Dec 22
+		if m == "info" and not view.has_method("_info"):
+			continue
+		view._show_menu(m)
+		await _hold(0.8)
+		await _snap(f[0] + "_2_" + m)
+	view._pick_target({"kind": "item", "item": view.core.items.keys()[0]}, "ally")
+	await _hold(0.6)
+	await _snap(f[0] + "_3_ally")
+	view._show_menu("main")
+	await _hold(0.8)
 	view._pick_target({"kind": "attack"}, "one")
 	await _hold(0.9)
 	await _snap(f[0] + "_3_target")

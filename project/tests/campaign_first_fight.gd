@@ -224,7 +224,13 @@ func _play(lead: String, off: String, tag: String) -> void:
 	ok(not v.core.events.any(func(e): return e.t == "act"), "something happened before the first tap")
 	await shot(tag + "1_tip")
 	tip_ok(v, "Tap SKILL")
-	ok("weak" in v.intel.text and "resists" in v.intel.text and "not seen yet" in v.intel.text, "the chart's marks aren't explained: '%s'" % v.intel.text)
+	# The weak spot is up beside its name, and the whole chart with what ? means is one tap away.
+	ok(v.top.get_children().any(func(l): return l is Label and l.text.begins_with("Weak: ")), "the weak spot to hit isn't shown")
+	await tap("INFO")
+	await create_timer(0.3).timeout
+	ok(v.menu.get_children().any(func(l): return l is Label and "nobody has tried" in l.text), "INFO doesn't say what ? means")
+	await shot(tag + "1b_info")
+	await tap("BACK")
 	# Only what the tip says.
 	var m: Dictionary = v.core.teach_move(v.core.cur)
 	await tap("SKILL")

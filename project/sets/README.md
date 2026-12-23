@@ -8,7 +8,11 @@ The light is baked into the textures and drawn unshaded, so a place is a few mes
 | --- | --- |
 | `office` | The studio: campaign title, studio days, arc outros, finale and **every fight** |
 | `prologue` | The same studio on the prologue's smaller stage |
+| `play` | The prologue's own things, the ones that move or get tapped: cabinet and drawers, printer, table, patties, signs, build board, IN tray, tickets, the mess. One node each, one texture (`episode/stage.gd` `_prop`) |
 | `pipeline`, `archive`, `dashboard`, `history`, `foundry` | Arcs 1 to 5: story scenes and the field map, never a fight |
+
+Every painted surface gets the same brush work (`tools/sets/setlib.py` `worn()`): strokes, light rubbed off the edges,
+dark in the corners, so the room holds up beside the foxes.
 
 `place.gd` loads one. `campaign/arena.gd` picks it: `go_studio(won, arc_color)` and `go_arc(arc)`.
 
