@@ -805,7 +805,28 @@ func nudge() -> String:
 			return lines[1 if rules.musts_built() == 3 and rules.tray.is_empty() else 2]
 
 func resume_line() -> String:
-	return "Vig: Where were we. Right. " + rules.objective()
+	return "Vig: Where were we. Right. " + (board_news() if rules.enc == "green" else rules.objective())
+
+## False Green, come back to: what the lights say now. The incident opens on a board where everything passed; once a
+## light has been shown to fail, that is no longer true of it. Two rows at most on a phone held sideways, in the larger
+## text too: a third would cover the bottom of the board it is about.
+func board_news() -> String:
+	var said: PackedStringArray = []
+	if rules.checks_in("proven") > 0:
+		said.append("One light’s proven.")
+	var red: int = rules.checks_in("red")
+	if red > 0:
+		said.append("Two lights are red and still need fixing." if red == 2
+			else ("One light’s" if said.is_empty() else "Another’s") + " red and still needs fixing.")
+	var fixed: int = rules.checks_in("fixed")
+	if fixed > 0:
+		said.append("Two lights are fixed, but nobody’s re-run them yet." if fixed == 2
+			else ("One light’s" if said.is_empty() else "Another’s") + " fixed, but nobody’s re-run it yet.")
+	if said.is_empty():
+		return rules.objective()
+	if rules.fakes_left() > red + fixed:
+		said.append("I don’t trust the rest of that green.")
+	return " ".join(said)
 
 func coach() -> String:
 	if rules.context == 0:

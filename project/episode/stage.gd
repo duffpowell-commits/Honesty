@@ -60,6 +60,7 @@ static var SHOTS := {
 const TALK_DISTANCES := [1.5, 1.8, 2.1]     # metres from a speaker's face a talk_shot may stand
 const TALK_HALF_VIEW := 27.0   # degrees: about half a talk_shot's picture across, on a wide screen
 const BOARD := Vector3(2.05, 0, 0.1)        # the build board is wheeled in where the patty table stood
+const SLATE := Rect2(-1.25, 0.55, 2.5, 1.9)  # its dark face, in its own metres: nothing is written past it
 const LIGHTS := {"green": Color("#3fd97f"), "red": Color("#ff5a4a"), "fixed": Color("#ffb432"), "proven": Color("#3fd97f")}
 ## The backlog: the campaign's own enemies (foes/), scaled to MOB_HEIGHT.
 const MOB_HEIGHT := {"tick": 0.5, "leech": 1.15, "brute": 1.75}

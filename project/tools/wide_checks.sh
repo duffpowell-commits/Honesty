@@ -16,6 +16,8 @@
 #   - tests/campaign_places.gd and tests/campaign_fight_route.gd: every fight is in the studio, and the crew
 #     goes back to the right place after losing, retrying, winning and changing arcs
 #   - tests/episode_settings.gd: the opening's switches never cost a saved run, and Reduce motion holds the room still
+#   - tests/episode_board.gd at 390x844 and 844x390, and without a window: the build board's words stay on it, and
+#     what Vig says after Continue agrees with its lights and leaves it readable, at both text sizes
 #   - tests/campaign_save.gd: a full disk never costs the campaign's save, and leaving unsaved asks first
 #   - tests/campaign_foes.gd: every enemy has its model, clips, budgets and feet on the floor
 #   - tests/four_fox_tests.gd and tests/fox_arms_tests.gd: the crew walks to its marks, stands with the arms down and
@@ -85,6 +87,12 @@ timeout 400 godot --headless --fixed-fps 60 --path . --script res://tests/campai
 judge "ring, every attack" "$out/ring-moves.log" "^CAMPAIGN RING PASS"
 timeout 300 godot --headless --fixed-fps 30 --path . --script res://tests/episode_settings.gd > "$out/episode-settings.log" 2>&1
 judge "the opening's settings: a save is never lost to a switch, Reduce motion holds still" "$out/episode-settings.log" "^EPISODE SETTINGS PASS"
+timeout 300 godot --headless --fixed-fps 30 --path . --script res://tests/episode_board.gd > "$out/episode-board.log" 2>&1
+judge "the build board and the line after Continue, every pair of lights" "$out/episode-board.log" "^EPISODE BOARD PASS"
+for size in 390x844 844x390; do
+	win "$size" "$out/episode-board-$size.log" episode_board.gd ${WIDE_SHOTS:+"$WIDE_SHOTS/board"}
+	judge "the build board $size" "$out/episode-board-$size.log" "^EPISODE BOARD PASS"
+done
 for t in campaign_save campaign_places campaign_fight_route campaign_foes campaign_first_fight; do      # where fights, stories and maps happen; no window needed
 	timeout 400 godot --headless --path . --script "res://tests/$t.gd" > "$out/$t.log" 2>&1
 	judge "$t" "$out/$t.log" "^CAMPAIGN .* PASS"
