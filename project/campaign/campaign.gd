@@ -837,6 +837,8 @@ func results(res: Dictionary) -> void:
 
 ## What the CLEAR card adds when the win isn't safely down: a line, or none.
 func _kept() -> Array:
+	if State.unsaved and state.win_is_kept():
+		return ["NOT SAVED: the save file can’t be written. This win is kept, but what you do next may not be."]
 	if State.unsaved:
 		return ["NOT SAVED: the save file can’t be written. Close the game now and you fight this one again."]
 	if State.slow_to_keep():

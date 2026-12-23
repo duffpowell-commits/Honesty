@@ -357,7 +357,7 @@ func refused() -> void:
 	State.save_path = "user://no_such_folder/save.cfg"
 	await win()
 	await wait_words("XP each")
-	ok("NOT SAVED" in words() and "Try to save again" in buttons(), "the card says so, and offers to try again")
+	ok("NOT SAVED" in words() and "fight this one again" in words() and "Try to save again" in buttons(), "the card says so, and offers to try again")
 	await fits()
 	await press("Try to save again")
 	await wait_words("XP each")
@@ -372,6 +372,19 @@ func refused() -> void:
 	await open_again()
 	var came := await first_thing()
 	ok(came == "CLEAR", "closed there, it comes back to %s" % came)
+	# The other way round: the win is in the file, and it's the saves after it that can't be written.
+	var dir := ProjectSettings.globalize_path(path) + ".new"
+	DirAccess.make_dir_absolute(dir)             # nothing can be written where the next save goes first
+	await open_again()
+	came = await first_thing()
+	ok(came == "CLEAR" and "NOT SAVED" in words(), "won before, and now it can't save: back at %s, and it says so" % came)
+	ok("This win is kept" in words() and not "fight this one again" in words(), "but not that the fight is to be fought again")
+	ok(not State.load_run().get("won", {}).is_empty(), "which is so: the win is still in the file")
+	DirAccess.remove_absolute(dir)
+	await press("Try to save again")
+	while "NOT SAVED" in words() and not stuck():
+		await process_frame
+	ok("XP each" in words(), "and once it can, the card has nothing more to say")
 
 ## The record of a won fight is only text in a file: it may hold anything, and the fight still stays won.
 func bad() -> void:

@@ -306,6 +306,12 @@ func _where() -> String:
 func mark_won(res: Dictionary) -> void:
 	data["won"] = {"at": _where(), "res": res, "read": false, "scenes": 0}
 
+## Whether the save itself has the fight here as won, whatever became of the saves since.
+func win_is_kept() -> bool:
+	var cfg := SaveFile.read(save_path, func(c): return not run_in(c).is_empty(), false)
+	var w = run_in(cfg).get("won") if cfg != null else null
+	return w is Dictionary and w.get("at") is String and w.at == _where()
+
 ## The CLEAR card has been read, and so many of the bond scenes after it seen: closed now, none of them comes again.
 func mark_read(scenes: int) -> void:
 	if data.get("won") is Dictionary:
