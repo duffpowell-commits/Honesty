@@ -16,6 +16,8 @@ const Rules = preload("res://episode/rules.gd")
 const Stage = preload("res://episode/stage.gd")
 const CLEAR := 0.03          # how far inside the slate's edge the words have to stop, in the board's own metres
 const FEW := ["green-green-read", "red-green-read", "red-fixed", "fixed-fixed-read", "proven-red-read"]
+## The reasons said out loud before some first taps: here they've all been heard, so his line comes straight up.
+const SAID := ["why_read", "why_mess", "why_honest", "why_rerun", "why_coffee", "why_focus"]
 const LOGO := 2
 const BUTTON := 1
 var save := "user://episode_board_tests_%d.cfg" % OS.get_process_id()      # its own, so two sizes can run side by side
@@ -55,7 +57,7 @@ func open(s: Dictionary, large: bool) -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("run", "chapter", "green")
 	cfg.set_value("run", "carry", 1)
-	cfg.set_value("run", "stats", {"turns": 9, "mistakes": 0, "done": ["patty"], "seen": [], "wrong": {}, "shipped": false, "play": 60.0, "total": 90.0})
+	cfg.set_value("run", "stats", {"turns": 9, "mistakes": 0, "done": ["patty"], "seen": SAID, "wrong": {}, "shipped": false, "play": 60.0, "total": 90.0})
 	cfg.set_value("run", "rules", rules_in(s).to_dict())
 	cfg.set_value("prefs", "reduce", true)
 	cfg.set_value("prefs", "large", large)
@@ -123,14 +125,17 @@ func spill(words: String) -> float:
 			return maxf(0.0, high - float(l.get_meta("box")))
 	return -1.0
 
-## Words on the board that his box covers, on a phone held sideways, where the box sits over the room.
+## Words on the board that his box or the guide box covers, on a phone held sideways, where they sit over the room.
 func covered() -> Array:
 	var out := []
-	var box := Rect2()
+	var boxes: Array[Rect2] = []
+	var his := false
 	for p in ep.hud.box.get_children():
-		if p.has_meta("talk") and not p.is_queued_for_deletion():
-			box = Rect2(p.position, p.size)
-	check(box.size.x > 0.0, "his box is on the screen")
+		if (p.has_meta("talk") or p.has_meta("guide")) and not p.is_queued_for_deletion():
+			boxes.append(Rect2(p.position, p.size))
+			his = his or p.has_meta("talk")
+	check(his, "his box is on the screen")
+	check((boxes.size() == 2) == (not ep.hud.guide.is_empty()), "and the guide box too, when there is one")
 	var cam: Camera3D = ep.port.get_camera_3d()
 	var to_hud: Vector2 = ep.hud.size / Vector2(ep.port.size)
 	for l in ep.stage.board.find_children("*", "Label3D", true, false):
@@ -140,7 +145,7 @@ func covered() -> Array:
 		for i in 8:
 			var p: Vector2 = cam.unproject_position(l.global_transform * l.get_aabb().get_endpoint(i)) * to_hud
 			on = Rect2(p, Vector2.ZERO) if i == 0 else on.expand(p)
-		if on.intersects(box):
+		if boxes.any(func(b): return on.intersects(b)):
 			out.append("“%s” is covered" % l.text)
 	return out
 

@@ -205,16 +205,17 @@ func _next_tap() -> Dictionary:
 			else _step(Rules.VIG, "pin", "It had nothing real to compare to. Vig keeps the real one.", red)
 	return _step(Rules.BLITZO, "break", "It ran 0 checks. Break it, so the board has to say so.", 1)
 
-## Reserve space above the real controls without adding another touch target.
-func _guide_above(bar: Rect2) -> float:
+## Reserve space above the real controls without adding another touch target. With `beside`, it keeps to that width at
+## the right-hand end of the bar.
+func _guide_above(bar: Rect2, beside := 0.0) -> float:
 	if guide.is_empty():
 		return bar.position.y
-	var w := minf(bar.size.x, 560 * k)
+	var w := beside if beside > 0.0 else minf(bar.size.x, 560 * k)
 	var title_h := _px(15) * 1.4
 	var detail_h := _lines(guide.why, w - 20 * k, 13) * _px(13) * 1.4
 	var h := 10 * k + title_h + detail_h
-	var r := Rect2((size.x - w) / 2, bar.position.y - 6 * k - h, w, h)
-	_panel(r, CHAR, GOLD)
+	var r := Rect2(bar.end.x - w if beside > 0.0 else (size.x - w) / 2, bar.position.y - 6 * k - h, w, h)
+	_panel(r, CHAR, GOLD).set_meta("guide", guide.key)
 	var at := r.position + Vector2(10, 4) * k
 	_text("Tap " + (guide.label if mode == "foxes" or guide.key == "back" else "“%s”" % guide.label), Rect2(at, Vector2(w - 20 * k, title_h)), 15, GOLD)
 	at.y += title_h
@@ -267,11 +268,14 @@ func _wide(s: Vector2) -> void:
 		bar = Rect2((s.x - 340 * k) / 2.0, bar.position.y, 340 * k, bar_h)
 	_spots()
 	_bar(list, bar, int(ceil(list.size() / float(rows))))
-	var bottom := _guide_above(bar)
+	# A line and the guide box go side by side. One on top of the other they covered the foot of the build board, which
+	# both of them are about.
+	var pair := words != "" and not guide.is_empty() and s.x >= 660.0 * k
+	var bottom := _guide_above(bar, bar.size.x * 0.44 if pair else 0.0)
 	if words != "":
-		var w := minf(s.x - 2 * pad, 640.0 * k)
+		var w := bar.size.x * 0.56 - 6.0 * k if pair else minf(s.x - 2 * pad, 640.0 * k)
 		var h := _talk_height(w)
-		_talk(Rect2((s.x - w) / 2.0, bottom - (6.0 * k if bar_h > 0 else 0.0) - h, w, h))
+		_talk(Rect2(pad if pair else (s.x - w) / 2.0, (bar.position.y if pair else bottom) - (6.0 * k if bar_h > 0 else 0.0) - h, w, h))
 	if rules != null and not cinema and not quiet:
 		_meters(Rect2(s.x - pad - 62 * k - 6 * k - 330 * k, pad, 330 * k, 50 * k))
 		_brief(Rect2(pad, pad, minf(290 * k, s.x * 0.36), 0))
