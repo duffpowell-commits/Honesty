@@ -171,7 +171,7 @@ func things_said() -> Array:
 				said[r.message] = true
 	return said.keys()
 
-## Each fox's menu over this board, then the foxes and the longest menu again under every line of the incident.
+## Each fox's menu over this board, then the foxes and every menu again with every line of the incident.
 func menus_and_lines(at: String, state: String) -> void:
 	var hud: Control = ep.hud
 	var bad := {}
@@ -183,18 +183,17 @@ func menus_and_lines(at: String, state: String) -> void:
 		for c in covered():
 			bad["%s’s menu: %s" % [["Vig", "Blitzo", "Torque", "Claude", "Coffee"][fox], c]] = true
 	for line in lines:
-		for menu in ["foxes", "actions"]:
-			hud.open_fox = Rules.BLITZO if menu == "actions" else -1
-			hud.mode = menu
+		for fox in range(-1, 5):
+			hud.open_fox = fox
+			hud.mode = "foxes" if fox < 0 else "actions"
 			hud.line(line)
-			hud.redraw()
 			for c in covered():
-				bad["%s, over the %s: %s" % [line.left(40), menu, c]] = true
+				bad["%s, over %s: %s" % [line.left(40), "the foxes" if fox < 0 else "fox %d’s menu" % fox, c]] = true
 	check(bad.is_empty(), "%s, %s: the board reads clear of every menu and line %s" % [at, state, str(bad.keys().slice(0, 4)) if not bad.is_empty() else ""])
 
 func _run() -> void:
 	lines = things_said()
-	check(lines.size() >= 12, "%d different lines to try over the board" % lines.size())
+	check(lines.size() == 13, "%d different lines to try over the board (13 when this was written: more is fine once they've been looked at)" % lines.size())
 	var shots: String = "" if OS.get_cmdline_user_args().is_empty() else OS.get_cmdline_user_args()[0]
 	if shots != "":
 		DirAccess.make_dir_recursive_absolute(shots)

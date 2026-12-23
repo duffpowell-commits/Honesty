@@ -6,7 +6,8 @@ extends SceneTree
 ##   - every enemy's name and health; a weak spot shows once it's found, and not before;
 ##   - INFO holds the rest: every type against every enemy, all four roles, SP, the Harness and the hooks, and
 ##     what the marks mean; BACK returns to the commands;
-##   - choosing who to heal shows everyone's numbers.
+##   - choosing who to heal shows everyone's numbers;
+##   - every command stays in its own place whatever else is on offer (Vig, Dec 23: SKILL moved when SCAN came).
 ##   xvfb-run -a godot --path project --rendering-driver opengl3 --resolution 844x390 \
 ##       --script res://tests/campaign_fight_screen.gd
 ## Last line: CAMPAIGN FIGHT SCREEN PASS (<size>, <most> bits of text at most) or CAMPAIGN FIGHT SCREEN FAIL.
@@ -56,6 +57,32 @@ func press(words: String) -> void:
 			return
 	ok(false, "no %s button" % words)
 
+## The commands on every fox's turn (only the reviewer can SCAN), with items and without: ATTACK, SKILL and the four
+## under them.
+func places() -> void:
+	var core = view.core
+	var items: Dictionary = core.items.duplicate(true)
+	var at := {}
+	var offered := {}
+	for i in core.front:
+		for with_items in [true, false]:
+			core.cur = i
+			core.items = items.duplicate(true) if with_items else {}
+			view._show_menu("main")
+			await create_timer(1.0).timeout      # the buttons slide in
+			for b in view.menu.get_children():
+				if b is Button and b.text in ["ATTACK", "SKILL", "DUAL", "SCAN", "ITEM", "GUARD"]:
+					if not at.has(b.text):
+						at[b.text] = b.position
+					ok(b.position.distance_to(at[b.text]) < 0.5, "%s moved from %s to %s" % [b.text, at[b.text], b.position])
+					offered[b.text + (" off" if b.disabled else " on")] = true
+	ok(at.size() == 6, "the commands are %s" % str(at.keys()))
+	for want in ["SCAN on", "SCAN off", "ITEM on", "ITEM off"]:
+		ok(offered.has(want), "never saw %s: this tests nothing" % want)
+	core.items = items
+	view._show_menu("main")
+	await process_frame
+
 func _run() -> void:
 	var s := root.size
 	root.content_scale_size = Campaign.WIDE_BASE if s.x > s.y * 1.15 else Campaign.TALL_BASE
@@ -92,6 +119,7 @@ func _run() -> void:
 		for f in view.core.alive(1):
 			ok(has(w, view.core.units[f].name), "%s isn't named" % view.core.units[f].name)
 		ok(not has(w, "Weak"), "a weak spot nobody has found yet is on the screen")
+	await places()
 	# The Tick's weak spot, once it's been hit there.
 	var foe: Dictionary = view.core.units[view.core.alive(1)[0]]
 	var weak: String = D.TYPES.filter(func(t): return foe.aff.get(t, "") == "weak")[0]

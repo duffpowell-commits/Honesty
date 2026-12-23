@@ -328,15 +328,14 @@ func _show_menu(mode: String) -> void:
 				rows.append(["BATON PASS", UI.CYAN, func(): _show_menu("baton")])
 			rows.append(["ATTACK", UI.CREAM, func(): _pick_target({"kind": "attack"}, "one")])
 			rows.append(["SKILL", UI.GOLD, func(): _show_menu("skill")])
-			var side := []       # the quieter ones, half the size, two to a row under the big ones
-			if _has(acts, "dual"):
-				side.append(["DUAL", func(): _show_menu("dual")])
-			if _has(acts, "scan"):
-				side.append(["SCAN", func(): _pick_target({"kind": "scan"}, "one")])
-			if _has(acts, "item"):
-				side.append(["ITEM", func(): _show_menu("item")])
-			side.append(["GUARD", func(): chosen.emit({"kind": "guard"})])
-			var lines: int = rows.size() + ceili(side.size() / 2.0)
+			# The quieter ones, half the size, two to a row under the big ones. Always the same four in the same four
+			# places, switched off when there's no use for them: ATTACK and SKILL stand on these, and a row that came and
+			# went moved them under the thumb (Vig, Dec 23).
+			var side := [["DUAL", _has(acts, "dual"), func(): _show_menu("dual")],
+				["SCAN", _has(acts, "scan"), func(): _pick_target({"kind": "scan"}, "one")],
+				["ITEM", _has(acts, "item"), func(): _show_menu("item")],
+				["GUARD", true, func(): chosen.emit({"kind": "guard"})]]
+			var lines: int = rows.size() + 2
 			_info_button()
 			_tip()
 			const BW := 236.0
@@ -350,10 +349,9 @@ func _show_menu(mode: String) -> void:
 				b.pressed.connect(r[2])
 				UI.slide_in(b, Vector2(260, 0), 0.22, k * 0.035)
 			for k in side.size():
-				var alone: bool = side.size() % 2 == 1 and k == side.size() - 1
 				var at := Vector2(x0 + (k % 2) * (BW + 8.0) / 2.0, y0 + (rows.size() + k / 2) * 70)
-				var b := UI.button(menu, side[k][0], Rect2(at, Vector2(BW if alone else (BW - 8.0) / 2.0, 64)), QUIET, 20)
-				b.pressed.connect(side[k][1])
+				var b := UI.button(menu, side[k][0], Rect2(at, Vector2((BW - 8.0) / 2.0, 64)), QUIET, 20, -0.18, side[k][1])
+				b.pressed.connect(side[k][2])
 				UI.slide_in(b, Vector2(260, 0), 0.22, (rows.size() + k / 2) * 0.035)
 		"skill", "item", "dual", "baton":
 			var rows := []
