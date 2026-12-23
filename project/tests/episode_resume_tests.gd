@@ -1,20 +1,18 @@
 extends SceneTree
-## Leaving the game and pressing Continue, at every point between winning Incident 1 and the start of Incident 2
-## (Codex, Dec 22: leaving just after the win kept the win and lost the marks the next scene is about). Plays the
-## incident for real, copies the save at each new line, card and turn from the winning tap on, then comes back from
-## each copy and looks at the table and the build board. Then every other incident, left on its winning turn.
+## Leaving the game and pressing Continue, at every moment of Duff's burger and the scene after it (Codex, Dec 22:
+## leaving just after the win kept the win and lost the marks the next scene is about). Plays it for real, copies the
+## save at each new line, button and card, then comes back from each copy: the same step is asked for, the table looks
+## right, and it plays on to Incident 1. The copies include the instant a tap is taken, and the step to expect is
+## counted here, tap by tap, not read back from the game. Then every incident, left on its winning turn.
 ##   godot --headless --path . --script res://tests/episode_resume_tests.gd
 ## Last line: EPISODE RESUME PASS or EPISODE RESUME FAIL.
 const Episode = preload("res://episode/episode.gd")
 const Rules = preload("res://episode/rules.gd")
-const PLAN := [[Rules.TORQUE, "scan", -1], [Rules.VIG, "brief", -1], [Rules.BLITZO, "glint", 0], [Rules.CLAUDE, "sear", 1],
-	[Rules.COFFEE, "coffee", -1], [Rules.TORQUE, "verify", -1]]
-## The same win after two wrong calls: more mess in the room, the same marks on the plate.
-const MESSY := [[Rules.TORQUE, "scan", -1], [Rules.VIG, "brief", -1], [Rules.BLITZO, "glint", 1], [Rules.BLITZO, "glint", 0], [Rules.COFFEE, "coffee", -1],
-	[Rules.CLAUDE, "sear", 1], [Rules.TORQUE, "verify", -1]]
+const STEPS := ["look", "mark", "lines"]      # the three taps
 const SAVE := "user://episode_resume_tests.cfg"
 var fails := 0
 var ep: Node
+var made := 0      # how many of the three taps this test has made
 
 func check(ok: bool, what: String) -> void:
 	if not ok:
@@ -55,7 +53,11 @@ func written(chapter: String, stats: Dictionary, rules: Dictionary, carry := 1) 
 ## What the player is looking at, in one line; changes with every line, card and turn.
 func moment() -> String:
 	var h = ep.hud
-	return "%s | %s | %s | %s" % [ep.chapter, h.card.get("title", ""), h.words if h.waiting else "", ep.rules.turns]
+	return "%s | %s | %s | %s" % [ep.chapter, h.card.get("title", ""), h.words if h.waiting else "", asked()]
+
+## The step being asked for in Duff's burger, "" when nothing is.
+func asked() -> String:
+	return ep.hud.options[0][0] if ep.hud.mode == "choices" else ""
 
 ## One step on: a line tapped past, a card answered. Answers that branch take the first button.
 func tap() -> void:
@@ -64,6 +66,10 @@ func tap() -> void:
 		h.chose.emit(h.card.buttons[0][0])
 	elif h.waiting:
 		h.advanced.emit()
+	elif asked() != "":
+		if asked() == STEPS[mini(made, 2)]:
+			made += 1
+		h.chose.emit(asked())      # the first button is the right one
 
 ## Everything the set shows apart from the foxes: what is out, and what it says.
 func looks() -> Dictionary:
@@ -88,8 +94,8 @@ func spot(n: Node) -> String:
 func marks() -> String:
 	var t := []
 	for p in ep.stage.patties:
-		t.append("%s %s %s %s" % [p.name.text, p.tag.text, "shine" if p.glint.visible else "", "lines" if p.sear.visible else ""])
-	return "%s, plan %s, table %s" % [str(t), ep.stage.brief_sheet.visible, ep.stage.table.visible]
+		t.append("%s%s%s at %.2f" % [p.name.text, " seen inside" if p.done.visible else " gray", " lines" if p.sear.visible else "", p.node.position.x])
+	return "%s, table %s" % [str(t), ep.stage.table.visible]
 
 ## Plays on to the first line of `chapter`. False if it takes too long.
 func to_line(chapter: String, secs := 240.0) -> bool:
@@ -103,89 +109,59 @@ func to_line(chapter: String, secs := 240.0) -> bool:
 			tap()
 	return false
 
-## The room at the printer's scene: the mess around it, and, once the patties have changed places, whether each still
-## wears its own mark.
-func room() -> String:
-	var raw_left: bool = ep.stage.patties[0].node.position.x < ep.stage.patties[1].node.position.x
-	return "%s | chaos %d | raw on the %s" % [marks(), ep.stage.chaos_shown, "left" if raw_left else "right"]
-
-## Plays the printer's scene to the line said over the swapped patties.
-func to_swap() -> bool:
-	var end: float = ep.clock + 60.0
-	while ep.clock < end and ep.chapter == "greenlight":
-		await process_frame
-		if ep.hud.waiting and "the marks are for" in ep.hud.words:
-			return true
-		tap()
-	return false
-
 func _run() -> void:
-	await incident_one("cleanly", PLAN)
-	await incident_one("after wrong calls", MESSY)
-	await the_others()
-	print("EPISODE RESUME PASS" if fails == 0 else "EPISODE RESUME FAIL (%d)" % fails)
-	quit(0 if fails == 0 else 1)
-
-func incident_one(how: String, plan: Array) -> void:
-	# Play Incident 1 and keep every moment from the winning tap to Incident 2's first card.
 	await open(written("patty", Episode.fresh_stats(), {}))
 	var moments: Array = []
-	var step := 0
 	var last := ""
 	var live := ""
-	var live_room := ""
-	var live_swap := ""
 	while not (ep.chapter == "green" and not ep.hud.card.is_empty()):
 		await process_frame
-		if step == plan.size():
-			var now := moment()
-			if now != last:
-				last = now
-				moments.append([now, FileAccess.get_file_as_bytes(SAVE)])
-				if ep.chapter == "greenlight" and live == "" and ep.hud.waiting:
-					live = marks()
-					live_room = room()
-				if ep.chapter == "greenlight" and ep.hud.waiting and "the marks are for" in ep.hud.words:
-					live_swap = room()
-		if ep.hud.mode == "foxes" and step < plan.size() and not ep.hud.waiting and ep.hud.card.is_empty():
-			var move: Array = plan[step]
-			step += 1
-			ep.hud.mode = "none"
-			ep.hud.picked.emit(move[0], move[1], move[2])
-			if step == plan.size():
-				check(ep.rules.outcome == "won", "the plan didn't win: %s" % ep.rules.outcome)
-				last = moment()
-				moments.append(["the winning tap", FileAccess.get_file_as_bytes(SAVE)])
-		elif step == 0 or step == plan.size() or ep.hud.waiting:
-			tap()
-	check("shine" in live and "lines" in live and live.count("CHECKED") == 2 and not "NOT CHECKED" in live, "played straight through, the marks were: " + live)
-	check(live_swap != "" and live_swap != live_room, "%s: the patties never changed places" % how)
-	print("won %s: %s" % [how, live_room])
-	if plan == MESSY:
-		check("chaos 1" not in live_room, "the wrong calls left no mess to check: " + live_room)
-	check(moments.size() > 12, "only %d moments between the win and Incident 2" % moments.size())
+		var now := moment()
+		if now != last:
+			last = now
+			moments.append([now, FileAccess.get_file_as_bytes(SAVE), made])
+			if ep.chapter == "greenlight" and live == "" and ep.hud.waiting:
+				live = marks()
+		var before := made
+		tap()
+		if made > before:      # left with the thumb still down: no frame has run since the tap
+			moments.append(["the tap on " + STEPS[before], FileAccess.get_file_as_bytes(SAVE), made])
+	check(made == 3, "straight through took %d of the three taps" % made)
+	check("COOKED seen inside lines at -0.2" in live and "RAW seen inside at 0.2" in live, "played straight through, the table was: " + live)
+	check(moments.size() > 20, "only %d moments between the first tap and Incident 1" % moments.size())
 	var kinds := {}
+	var asks := {}
 	for m in moments:
 		kinds[m[1].get_string_from_utf8()] = true
 		await open(m[1])
+		check((ep.chapter == "patty") == (m[2] < 3), "left at “%s”, %d taps made: came back to %s" % [m[0], m[2], ep.chapter])
+		if ep.chapter == "patty" and m[2] < 3:
+			var end: float = ep.clock + 60.0
+			while asked() == "" and ep.clock < end:
+				if ep.hud.waiting:
+					tap()
+				await process_frame
+			asks[asked()] = true
+			check(asked() == STEPS[m[2]], "left at “%s”: asked for %s, not %s" % [m[0], asked(), STEPS[m[2]]])
+			var t: String = marks()
+			check((" lines" in t) == (m[2] == 2) and not "inside" in t and ("?" in t) == (m[2] == 0), "left at “%s”: the table came back as %s" % [m[0], t])
 		if ep.chapter in ["patty", "greenlight"]:
-			check(await to_line("greenlight"), "left at “%s”: never got to the printer's scene" % m[0])
-			check(room() == live_room, "won %s, left at “%s”: the room came back as %s, not %s" % [how, m[0], room(), live_room])
-			check(await to_swap() and room() == live_swap, "won %s, left at “%s”: after the swap it is %s, not %s" % [how, m[0], room(), live_swap])
-		check(await to_line("green"), "left at “%s”: never got to Incident 2" % m[0])
-		check(ep.stats.done == ["patty"], "left at “%s”: Incident 1 counted as %s" % [m[0], str(ep.stats.done)])
-		check(not ep.stage.table.visible, "left at “%s”: lunch is still out in Incident 2" % m[0])
+			check(await to_line("greenlight"), "left at “%s”: never got to serving it" % m[0])
+			check(marks() == live, "left at “%s”: it was served as %s" % [m[0], marks()])
+		check(await to_line("green"), "left at “%s”: never got to Incident 1" % m[0])
+		check(ep.stats.done == ["patty"], "left at “%s”: the burger counted as %s" % [m[0], str(ep.stats.done)])
+		check(not ep.stage.table.visible, "left at “%s”: lunch is still out in Incident 1" % m[0])
+	check(asks.size() == 3, "only came back to %s" % str(asks.keys()))
 	print("%d moments, %d different saves" % [moments.size(), kinds.size()])
 
-func the_others() -> void:
 	# The other incidents, left on the winning turn: the next scene finds the room as it does after a win.
 	for i in Episode.ORDER.size() - 1:
 		var enc: String = Episode.ORDER[i]
 		var after: String = Episode.ORDER[i + 1]
-		if enc == "patty" or not enc in Episode.TITLES:
+		if not enc in Episode.TITLES:
 			continue
 		var stats := Episode.fresh_stats()
-		stats.done = Episode.ORDER.slice(0, i).filter(func(c): return c in Episode.TITLES)
+		stats.done = Episode.ORDER.slice(0, i).filter(func(c): return c == "patty" or c in Episode.TITLES)
 		var r := Rules.new()
 		r.start(enc, 1, enc in Episode.AS_FABLE)
 		r.outcome = "won"
@@ -202,3 +178,5 @@ func the_others() -> void:
 			check(came_back.get(k) == should[k], "%s, left on the winning turn: %s is %s, should be %s" % [enc, k, came_back.get(k, "gone"), should[k]])
 		for k in came_back:
 			check(should.has(k), "%s, left on the winning turn: %s (%s) is still out" % [enc, k, came_back[k]])
+	print("EPISODE RESUME PASS" if fails == 0 else "EPISODE RESUME FAIL (%d)" % fails)
+	quit(0 if fails == 0 else 1)

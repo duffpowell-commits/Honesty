@@ -6,6 +6,8 @@ extends SceneTree
 ##   - What Vig says on the way back in agrees with the lights: he never says it all passed while something isn't
 ##     passing, and he says how many are red, fixed and proven.
 ##   - His line fits its box, at both text sizes, and on a phone held sideways the box leaves the board readable.
+##   - So does everything else on that screen (Vig, Dec 23: the guide box over Blitzo's six jobs hid Lunch, and Torque's
+##     re-run in larger text cut the foot off it): every fox's menu, and every line this incident can say.
 ## Without a window it goes through all 30 pairs of lights, at 844x390 and at 390x844. In a window it does five of them,
 ## at the window's own size, and with a folder it saves a picture of each.
 ##   godot --headless --fixed-fps 30 --path . --script res://tests/episode_board.gd
@@ -16,11 +18,14 @@ const Rules = preload("res://episode/rules.gd")
 const Stage = preload("res://episode/stage.gd")
 const CLEAR := 0.03          # how far inside the slate's edge the words have to stop, in the board's own metres
 const FEW := ["green-green-read", "red-green-read", "red-fixed", "fixed-fixed-read", "proven-red-read"]
+## The reasons said out loud before some first taps: here they've all been heard, so his line comes straight up.
+const SAID := ["why_read", "why_mess", "why_honest", "why_rerun", "why_coffee", "why_focus"]
 const LOGO := 2
 const BUTTON := 1
 var save := "user://episode_board_tests_%d.cfg" % OS.get_process_id()      # its own, so two sizes can run side by side
 var fails := 0
 var ep: Node
+var lines: Array = []
 
 func check(ok: bool, what: String) -> void:
 	print(("PASS  " if ok else "FAIL  ") + what)
@@ -55,7 +60,7 @@ func open(s: Dictionary, large: bool) -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("run", "chapter", "green")
 	cfg.set_value("run", "carry", 1)
-	cfg.set_value("run", "stats", {"turns": 9, "mistakes": 0, "done": ["patty"], "seen": [], "wrong": {}, "shipped": false, "play": 60.0, "total": 90.0})
+	cfg.set_value("run", "stats", {"turns": 9, "mistakes": 0, "done": ["patty"], "seen": SAID, "wrong": {}, "shipped": false, "play": 60.0, "total": 90.0})
 	cfg.set_value("run", "rules", rules_in(s).to_dict())
 	cfg.set_value("prefs", "reduce", true)
 	cfg.set_value("prefs", "large", large)
@@ -123,14 +128,13 @@ func spill(words: String) -> float:
 			return maxf(0.0, high - float(l.get_meta("box")))
 	return -1.0
 
-## Words on the board that his box covers, on a phone held sideways, where the box sits over the room.
+## Words on the board that his box or the guide box covers, on a phone held sideways, where they sit over the room.
 func covered() -> Array:
 	var out := []
-	var box := Rect2()
+	var boxes: Array[Rect2] = []
 	for p in ep.hud.box.get_children():
-		if p.has_meta("talk") and not p.is_queued_for_deletion():
-			box = Rect2(p.position, p.size)
-	check(box.size.x > 0.0, "his box is on the screen")
+		if (p.has_meta("talk") or p.has_meta("guide")) and not p.is_queued_for_deletion():
+			boxes.append(Rect2(p.position, p.size))
 	var cam: Camera3D = ep.port.get_camera_3d()
 	var to_hud: Vector2 = ep.hud.size / Vector2(ep.port.size)
 	for l in ep.stage.board.find_children("*", "Label3D", true, false):
@@ -140,11 +144,56 @@ func covered() -> Array:
 		for i in 8:
 			var p: Vector2 = cam.unproject_position(l.global_transform * l.get_aabb().get_endpoint(i)) * to_hud
 			on = Rect2(p, Vector2.ZERO) if i == 0 else on.expand(p)
-		if on.intersects(box):
+		if boxes.any(func(b): return on.intersects(b)):
 			out.append("“%s” is covered" % l.text)
 	return out
 
+func his_box() -> bool:
+	return ep.hud.box.get_children().any(func(p): return p.has_meta("talk") and not p.is_queued_for_deletion())
+
+## Everything the rules can say in this incident, by playing it at random: the lines the player reads over the board.
+func things_said() -> Array:
+	var said := {}
+	var dice := RandomNumberGenerator.new()
+	dice.seed = 7
+	for game in 400:
+		var r := Rules.new()
+		r.start("green", 1)
+		while not r.over():
+			var jobs := []
+			for fox in 5:
+				for a in r.actions(fox):
+					if a.enabled:
+						jobs.append([fox, a.id, a.target])
+			var job: Array = jobs[dice.randi() % jobs.size()]
+			r.act(job[0], job[1], job[2])
+			if not r.over():
+				said[r.message] = true
+	return said.keys()
+
+## Each fox's menu over this board, then the foxes and every menu again with every line of the incident.
+func menus_and_lines(at: String, state: String) -> void:
+	var hud: Control = ep.hud
+	var bad := {}
+	for fox in 5:
+		hud.open_fox = fox
+		hud.mode = "actions"
+		hud.redraw()
+		await process_frame
+		for c in covered():
+			bad["%s’s menu: %s" % [["Vig", "Blitzo", "Torque", "Claude", "Coffee"][fox], c]] = true
+	for line in lines:
+		for fox in range(-1, 5):
+			hud.open_fox = fox
+			hud.mode = "foxes" if fox < 0 else "actions"
+			hud.line(line)
+			for c in covered():
+				bad["%s, over %s: %s" % [line.left(40), "the foxes" if fox < 0 else "fox %d’s menu" % fox, c]] = true
+	check(bad.is_empty(), "%s, %s: the board reads clear of every menu and line %s" % [at, state, str(bad.keys().slice(0, 4)) if not bad.is_empty() else ""])
+
 func _run() -> void:
+	lines = things_said()
+	check(lines.size() == 13, "%d different lines to try over the board (13 when this was written: more is fine once they've been looked at)" % lines.size())
 	var shots: String = "" if OS.get_cmdline_user_args().is_empty() else OS.get_cmdline_user_args()[0]
 	if shots != "":
 		DirAccess.make_dir_recursive_absolute(shots)
@@ -177,7 +226,10 @@ func round_of(some: Array, large: bool, shots: String) -> void:
 		check(over == 0.0, "%s, %s: his line is on the screen and fits%s" % [at, called(s), "" if over == 0.0 else " (off by %.1f)" % over])
 		if root.size.x > root.size.y:
 			var under := covered()
+			check(his_box(), "%s, %s: his box is on the screen" % [at, called(s)])
+			check((ep.hud.box.get_children().any(func(p): return p.has_meta("guide") and not p.is_queued_for_deletion())) == (not ep.hud.guide.is_empty()), "and the guide box too, when there is one")
 			check(under.is_empty(), "%s, %s: the board reads clear of his box %s" % [at, called(s), str(under) if not under.is_empty() else ""])
+			await menus_and_lines(at, called(s))
 		if shots != "":
 			for k in 20:
 				await process_frame

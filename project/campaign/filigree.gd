@@ -11,23 +11,23 @@ var pieces: Array = []         # [start, direction along the edge, direction int
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
-## The screen's gaps. Upright: a scroll on top of the crew's cards at both ends, and a fine vine round the top
-## corners. Sideways: scrolls down the inner side of the crew's cards and under the right end of the enemies'
-## bars, and the same fine vine.
-func fit(s: Vector2, wide: bool, cards: Rect2) -> void:
+## The screen's gaps. A fine vine round the top corners either way up. Upright: `around` is the crew's cards,
+## with a scroll on top of them at both ends. Sideways: it's the enemies' bars, with a scroll under each end
+## (none while the bars are away), and the bottom corners get the vine too.
+func fit(s: Vector2, wide: bool, around: Rect2) -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	pieces.clear()
 	for right in [false, true]:
 		var x: float = s.x - 3.0 if right else 3.0
 		var inward := Vector2.LEFT if right else Vector2.RIGHT
 		pieces.append([Vector2(x, 2.0), inward, Vector2.DOWN, 150.0, 7.0])
-		if not wide:
-			pieces.append([Vector2(x, cards.position.y - 1.0), inward, Vector2.UP, 200.0, 21.0])
+		if wide:
+			pieces.append([Vector2(x, s.y - 2.0), inward, Vector2.UP, 150.0, 7.0])
+			if around.has_area():
+				pieces.append([Vector2(around.end.x - 6.0 if right else around.position.x + 6.0, around.end.y + 1.0), inward, Vector2.DOWN, 130.0, 11.0])
+		else:
+			pieces.append([Vector2(x, around.position.y - 1.0), inward, Vector2.UP, 200.0, 21.0])
 			pieces.append([Vector2(x, 4.0), Vector2.DOWN, inward, 170.0, 7.0])
-	if wide:
-		pieces.append([cards.position + Vector2(cards.size.x + 1.0, 2.0), Vector2.DOWN, Vector2.RIGHT, 170.0, 13.0])
-		pieces.append([cards.end + Vector2(1.0, -2.0), Vector2.UP, Vector2.RIGHT, 170.0, 13.0])
-		pieces.append([Vector2(s.x - 3.0, 102.0), Vector2.LEFT, Vector2.DOWN, 170.0, 10.0])
 	queue_redraw()
 
 func rects() -> Array:

@@ -1,12 +1,12 @@
 extends SceneTree
-## Round-1 Gate 2 checks on the scenes before and into Incident 1, played from New game:
+## Round-1 Gate 2 checks on the opening, Duff's burger and the scene after it, played from New game to the green board:
 ##   1. Speaker-matched shots: when a fox's line is up and the camera has settled, the fox the shot
 ##      is on is the one speaking. A wide shot (three or more heads in the picture) is not a
 ##      close-up and is let through; the speaker must still be in it.
 ##   2. No line shown twice: once a line has been tapped past, it may not stay up across a cut to
 ##      another shot (it read as the line being said again).
-##   3. Portrait Skip: while Skip is up it may not cover the patty name cards (RAW / COOKED and their
-##      AWAITING PROOF tags), and both stay fully inside the screen.
+##   3. Portrait Skip: while Skip is up it may not cover the patty name cards (RAW / COOKED), and both stay
+##      fully inside the screen.
 ##   xvfb-run -a godot --path . --rendering-driver opengl3 --resolution 390x844 \
 ##       --script res://tests/opening_framing.gd
 ## Last line: OPENING FRAMING PASS, or OPENING FRAMING FAIL with the failures above it.
@@ -89,6 +89,8 @@ func _judge(speaker: String, words: String) -> void:
 	var who := NAMES.find(speaker)
 	if who < 0:
 		return            # the printer, a caption: not a fox
+	if ep.chapter == "patty":
+		return            # Duff's burger is played on a shot of the plate, which is what every line there is about
 	var heads := _heads()
 	var in_shot := heads.map(func(h): return h[0])
 	if not who in in_shot:
@@ -151,7 +153,7 @@ func _process(delta: float) -> bool:
 	was_moving = moving
 	still = 0.0 if moving else still + delta
 	if not hud.card.is_empty():
-		if hud.card.title.begins_with("INCIDENT"):
+		if hud.card.title.begins_with("INCIDENT") or hud.card.title == "ALL CHECKS PASSED":
 			return _end()
 		var b := _button(func(x): return x.key == "card:new")
 		if b.is_empty():
@@ -160,6 +162,9 @@ func _process(delta: float) -> bool:
 		if held > 0.5 and not b.is_empty():
 			held = 0.0
 			_tap(b)
+		return false
+	if hud.mode == "choices" and not hud._held():
+		_tap(_button(func(x): return str(x.key).begins_with("choice:")))
 		return false
 	_skip_check()
 	var line: String = hud.speaker + ": " + hud.words

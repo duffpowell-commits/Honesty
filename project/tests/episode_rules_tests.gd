@@ -1,5 +1,5 @@
 extends SceneTree
-## Rules of the five encounters, with no scene at all.
+## Rules of the four encounters, with no scene at all.
 ##   godot --headless --path . --script res://tests/episode_rules_tests.gd   -> "EPISODE RULES PASS"
 
 const Rules = preload("res://episode/rules.gd")
@@ -33,7 +33,6 @@ func burn(r: Rules) -> int:
 	return r.turns - before
 
 func _initialize() -> void:
-	patty()
 	green()
 	drift()
 	backlog()
@@ -44,48 +43,6 @@ func _initialize() -> void:
 	reynard_fixes()
 	print("EPISODE RULES PASS" if failed == 0 else "EPISODE RULES FAIL (%d)" % failed)
 	quit(1 if failed else 0)
-
-func patty() -> void:
-	var r := fresh("patty")
-	check(r.act(V, "brief").is_empty() and r.find_action(V, "brief").note == "Look first",
-		"patty: nothing but the scan is open before Torque scans")
-	check(has(r.act(T, "scan"), "scan") and r.turns == 0 and r.context == 4 and r.cues().size() == 3,
-		"patty: the scan is free (no Focus, no turn) and names who fixes what")
-	# The prototype's winning line, number for number (desk.gd): brief, glint, [sync], sear, coffee, verify.
-	var trace: Array = []
-	for step in [[V, "brief", -1], [B, "glint", 0], [C, "sear", 1], [K, "coffee", -1], [T, "verify", -1]]:
-		r.act(step[0], step[1], step[2])
-		trace.append([r.turns, r.context])
-	check(trace == [[1, 3], [2, 1], [3, 0], [4, 2], [5, 1]] and r.outcome == "won" and r.quality() == 2,
-		"patty: the prototype's economy holds (turn, Focus): %s, won on turn 5 of 7" % str(trace))
-	r = fresh("patty")
-	r.act(T, "scan")
-	var ev := r.act(T, "verify")
-	check(has(ev, "lesson") and r.turns == 0 and r.context == 4 and "Checked against what?" in r.message,
-		"patty: Verify before the brief is the free lesson (no Focus, no turn)")
-	ev = r.act(B, "glint", 1)
-	check("Every third mess costs" in r.message, "patty: the first wrong move says what a mess does")
-	check(has(ev, "chaos") and r.turns == 1 and r.context == 3 and r.chaos == 1 and not r.made[0] and r.mistakes == 1,
-		"patty: glinting the cooked patty costs the turn and the Focus, adds chaos, makes no cue")
-	r.act(V, "brief"); r.act(B, "glint", 0); r.act(K, "coffee")
-	check(r.find_action(T, "verify").enabled and not r.find_action(B, "glint", 0).enabled,
-		"patty: a made cue reads Done; Torque has something to sign")
-	r.act(T, "verify")
-	check(r.quality() == 1 and not r.find_action(T, "verify").enabled and r.find_action(T, "verify").note == "Nothing new to check",
-		"patty: Torque signs only what is made, and waits when there is nothing new")
-	# Persistently poor choices: a real game over.
-	r = fresh("patty")
-	r.act(T, "scan")
-	var guard := 0
-	while not r.over() and guard < 30:
-		guard += 1
-		if r.act(B, "glint", 1).is_empty() and r.act(C, "sear", 0).is_empty():
-			r.act(K, "coffee")
-	check(r.outcome == "lost" and r.turns == Rules.DEADLINES.patty and "DEADLINE" in r.message,
-		"patty: wrong choices all the way run out the turns: game over on turn %d" % r.turns)
-	check(r.act(V, "brief").is_empty() and r.find_action(V, "brief").note == "Closed", "patty: nothing acts after the deadline")
-	var best := solve("patty")
-	check(best == 5, "patty: fastest possible win is 5 turns (found %d)" % best)
 
 func drift() -> void:
 	var r := fresh("drift")
@@ -196,11 +153,8 @@ func scope() -> void:
 
 ## What the scan puts on the buttons, and the game knowing when an incident can no longer be closed.
 func cues_and_dead_ends() -> void:
-	var r := fresh("patty")
-	check(r.cue(B, "glint", 0).is_empty(), "cue: nothing on the buttons before a scan")
-	r.act(T, "scan")
-	check(r.cue(B, "glint", 0) == ["Torque: this one", true] and r.cue(B, "glint", 1)[1] == false and r.cue(C, "sear", 1)[1] == true,
-		"cue: after the scan each patty job says whether it is the right patty")
+	var r := fresh("drift")
+	check(r.cue(V, "pin", 0).is_empty(), "cue: nothing on the buttons before a scan")
 	r = fresh("drift")
 	r.act(T, "scan")
 	check(r.cue(V, "pin", 0) == ["Scan: yours", true] and r.cue(V, "pin", 2) == ["Scan: needs Blitzo", false],
@@ -219,21 +173,24 @@ func cues_and_dead_ends() -> void:
 		"cue: a tagged must-ship ticket is right to build and wrong to park")
 	check(extra_at < 0 or r.cue(V, "park", extra_at) == ["NOBODY ASKED", true], "cue: a tagged extra is right to park")
 	# Dead ends: never called on a fresh incident, called once the jobs left outnumber the turns.
-	for enc in ["patty", "green", "drift", "backlog", "scope"]:
+	for enc in ["green", "drift", "backlog", "scope"]:
 		r = fresh(enc, enc in ["backlog", "scope"])
 		check(not r.hopeless(), "dead end: a fresh %s incident is not called hopeless" % enc)
-	r = fresh("patty")
+	r = fresh("green")
 	r.act(T, "scan")
-	r.turns = Rules.DEADLINES.patty - 3          # four jobs left, three turns
-	check(r.hopeless(), "dead end: four patty jobs and three turns is called")
-	r.turns = Rules.DEADLINES.patty - 4
-	check(not r.hopeless(), "dead end: four patty jobs and four turns is not")
+	r.turns = Rules.DEADLINES.green - 4          # five jobs left, four turns
+	check(r.hopeless(), "dead end: five jobs on the board and four turns is called")
+	r = fresh("green")
+	for step in [[B, "break", 1], [C, "wire", 1], [B, "break", 2], [K, "coffee", -1], [V, "pin", 2]]:
+		r.act(step[0], step[1], step[2])
+	r.turns = Rules.DEADLINES.green - 1
+	check(not r.hopeless(), "dead end: one job on the board and one turn is not")
 	# Agreement with the full search: wherever the game says hopeless, no line wins.
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
 	var called := 0
 	var wrong := 0
-	for enc in ["patty", "green", "drift", "backlog"]:
+	for enc in ["green", "drift", "backlog"]:
 		for game in 60:
 			r = fresh(enc, enc == "backlog")
 			while not r.over():
@@ -258,7 +215,7 @@ func costs_are_true() -> void:
 	var acts := 0
 	var wrong := 0
 	for game in 600:
-		var enc: String = ["patty", "green", "drift", "backlog", "scope"][game % 5]
+		var enc: String = ["green", "drift", "backlog", "scope"][game % 4]
 		var r := fresh(enc, enc in ["backlog", "scope"])
 		var guard := 0
 		while not r.over() and guard < 80:
@@ -302,7 +259,7 @@ func saves() -> void:
 	var e1 := var_to_str(r.act(B, "tape", 1))
 	var e2 := var_to_str(back.act(B, "tape", 1))
 	check(e1 == e2 and var_to_str(r.to_dict()) == var_to_str(back.to_dict()), "save: the reloaded shift plays on exactly like the original")
-	check(not Rules.new().from_dict({"enc": "patty"}) and not Rules.new().from_dict({}), "save: a damaged save is refused, not half-loaded")
+	check(not Rules.new().from_dict({"enc": "green"}) and not Rules.new().from_dict({}), "save: a damaged save is refused, not half-loaded")
 	# A save written by the three-incident build (b7ddb74) has none of the new fields. It still loads.
 	var old := r.to_dict()
 	for f in ["checks", "stamped", "mobs", "wave", "mob_seq", "arrived"]:
@@ -524,17 +481,6 @@ func reynard_fixes() -> void:
 	check(ep.rules.mistakes == 1 and "wiring is Claude, a reference is Vig" in ep.coach(), "fix 2: the tip stays after one wrong call")
 	ep.free()
 	# 3. The sync label counts what really sets the sync off.
-	r = fresh("patty")
-	r.act(T, "scan")
-	var labels: Array = [r.sync_label()]
-	r.act(V, "brief")
-	labels.append(r.sync_label())
-	r.act(B, "glint", 0)       # the scheduled sync fires at the end of turn 2
-	labels.append(r.sync_label())
-	r.act(C, "sear", 1)
-	labels.append(r.sync_label())
-	check(labels == ["meeting in\n2 turns", "meeting in\n1 turn", "meeting\nover", "3 more:\n-1 Focus"],
-		"fix 3: the scheduled sync counts down by turn and shows done when it fires: %s" % str(labels))
 	r = fresh("green")
 	var chaos_labels: Array = []
 	for k in 4:
@@ -543,12 +489,13 @@ func reynard_fixes() -> void:
 	check(chaos_labels == ["3 more:\n-1 Focus", "2 more:\n-1 Focus", "1 more:\n-1 Focus", "3 more:\n-1 Focus"],
 		"fix 3: the mess sync counts chaos, not turns, and starts over when it fires: %s" % str(chaos_labels))
 
-## Whatever order the player does things in, what the foxes say is true of the table, and it is the reason for the
-## tap the guide box asks for (Codex on PR 31: marking COOKED before the plan got "nobody's marked it yet").
+## Whatever a new player does in the first incident, until their first light is proven: the guide box always names a
+## button that works, the reason a fox gives is the reason for that button, and doing only what the box says still
+## leaves an incident that can be won.
 func tutorial_words() -> void:
 	var ep = load("res://episode/episode.gd").new()
 	var hud = load("res://episode/hud.gd").new()
-	var frontier: Array = [fresh("patty").to_dict()]
+	var frontier: Array = [fresh("green").to_dict()]
 	var seen := {}
 	var wrong := {}
 	var keys := {}
@@ -559,28 +506,22 @@ func tutorial_words() -> void:
 		ep.rules.from_dict(d)
 		var r: Rules = ep.rules
 		states += 1
-		ep.stats = ep.fresh_stats()
 		hud.rules = r
 		hud.mode = "foxes"
-		var tap: String = hud._next_tap().get("key", "")
+		var tap: Dictionary = hud._next_tap()
+		if tap.is_empty():
+			wrong["nothing to tap: %s" % [[r.scanned, r.checks, r.context]]] = true
+		ep.stats = ep.fresh_stats()
+		if r.mistakes > 0 and r.scanned:
+			if ep.why_key() != "mess":
+				wrong["a wrong call and nobody says what the mess does"] = true
+			keys["mess"] = true
+			ep.stats.seen = ["why_mess"]
 		var key: String = ep.why_key()
 		keys[key] = true
-		var marked: int = r.made.count(true)
-		var line: String = ep.resume_line()
-		if r.scanned:
-			var want: String = {"fox0": "plan", "fox1": "raw", "fox2": "check", "fox3": "cooked", "fox4": "coffee"}.get(tap, "?")
-			if not key.begins_with(want):
-				wrong["%s said while the guide asks for %s" % [key, tap]] = true
-			if (marked > 0) != ("%d of 2 marked" % marked in line) and not r.brief:
-				wrong["%d marked and coming back says: %s" % [marked, line]] = true
-			if r.brief and not "%d of 2 marked, %d checked" % [marked, r.verified.count(true)] in line:
-				wrong["the count is off coming back: " + line] = true
-			if (r.context == 0) != ("out of focus" in line):
-				wrong["Focus %d and coming back says: %s" % [r.context, line]] = true
-			if marked > 0 and key in ["plan", "raw"]:
-				wrong["asks where to start with %d marked" % marked] = true
-			if r.context == 0 and not (marked == 2 and r.brief) and key != "coffee_early":
-				wrong["no Focus before both marks and the reason is " + key] = true
+		var want: String = {"fox0": "honest", "fox1": "read", "fox2": "rerun", "fox3": "honest", "fox4": "coffee"}.get(tap.get("key", ""), "?")
+		if r.scanned and key != want:
+			wrong["%s said while the guide asks for %s" % [key, tap.get("key", "")]] = true
 		for fox in 5:
 			for a in r.actions(fox):
 				if not a.enabled:
@@ -588,12 +529,28 @@ func tutorial_words() -> void:
 				var n := Rules.new()
 				n.from_dict(d)
 				n.act(fox, a.id, a.target)
-				var id := str([n.scanned, n.brief, n.made, n.verified, n.context, n.turns])
-				if not n.over() and not seen.has(id):
+				var id := str([n.scanned, n.checks, n.context, n.turns, n.mistakes > 0, n.chaos % Rules.SYNC_EVERY])
+				if not n.over() and n.checks_in("proven") == 0 and not seen.has(id):
 					seen[id] = true
 					frontier.append(n.to_dict())
-	check(wrong.is_empty() and states > 60, "tutorial: what is said is true in all %d states of the puzzle (%s)" % [states, str(wrong.keys())])
+	check(wrong.is_empty() and states > 60, "tutorial: the box and the foxes agree in all %d states (%s)" % [states, str(wrong.keys())])
 	for k in ep.WHY:
 		check(keys.has(k), "tutorial: the reason '%s' can come up" % k)
+	var r := fresh("green")
+	var taps := 0
+	hud.rules = r
+	while not r.over() and taps < 20:
+		hud.mode = "foxes"
+		hud.open_fox = -1
+		var fox_key: String = hud._next_tap().get("key", "")
+		if fox_key == "":
+			break
+		hud.mode = "actions"
+		hud.open_fox = int(fox_key.trim_prefix("fox"))
+		var job: PackedStringArray = hud._next_tap().get("key", "").split(":")
+		r.act(hud.open_fox, job[1], int(job[2]))
+		taps += 1
+	check(r.mistakes == 0 and r.checks_in("proven") == 1 and taps == 4 and solve_from(r) > 0,
+		"tutorial: tapping only what the box says proves a light in %d taps, no wrong call, and it can still be won (%d turns more)" % [taps, solve_from(r)])
 	hud.free()
 	ep.free()
