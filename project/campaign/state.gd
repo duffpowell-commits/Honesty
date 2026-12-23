@@ -304,7 +304,19 @@ func _where() -> String:
 ## The fight here is won and its rewards are in. Saved like this, the game can be closed on the CLEAR card, or in the
 ## scenes after it, and come back to that card instead of the fight (Vig, Dec 23).
 func mark_won(res: Dictionary) -> void:
-	data["won"] = {"at": _where(), "res": res}
+	data["won"] = {"at": _where(), "res": res, "read": false, "scenes": 0}
+
+## The CLEAR card has been read, and so many of the bond scenes after it seen: closed now, none of them comes again.
+func mark_read(scenes: int) -> void:
+	if data.get("won") is Dictionary:
+		data.won["read"] = true
+		data.won["scenes"] = scenes
+
+## How far the player got after the fight that was won here: -1 is not past the CLEAR card, otherwise bond scenes seen.
+func read_here() -> int:
+	if won_here().is_empty() or not data.won.get("read") is bool or not data.won.read:
+		return -1
+	return maxi(0, data.won.scenes) if data.won.get("scenes") is int else 0
 
 ## What the CLEAR card says, if the fight here is already won; otherwise nothing.
 func won_here() -> Dictionary:

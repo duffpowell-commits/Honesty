@@ -11,7 +11,7 @@ extends RefCounted
 
 const SECTION := "save"
 
-static var stand_in = null      # tests: an object with take(key) -> String, put(key, text) -> bool, drop(key) and moved()
+static var stand_in = null      # tests: an object with take(key) -> String, put(key, text) -> bool and moved()
 static var seen := {}           # path -> the revision this tab last read or wrote
 static var thin := false        # the browser wouldn't take the last copy, so only the slow one has it
 static var behind := false      # another tab has saved since: nothing more is written from here
@@ -69,17 +69,18 @@ static func put(path: String, text: String) -> void:
 	seen[path] = seen.get(path, 0) + 1
 	thin = not _put("save:" + path, text)
 
-## False if the save has to stay: another tab has gone on with it, or the browser won't let go of its copy, which would
-## bring the run back anyway.
+## Marks the save as erased, over its copy. That mark is what keeps an older file, still on its way out of IndexedDB, from
+## bringing the run back, so without it nothing is erased. False, with the copy as it was, if another tab has gone on
+## with the save, or the browser won't take the mark (it's smaller than the copy, so a full one does).
 static func erase(path: String) -> bool:
 	var cfg := ConfigFile.new()
 	if not stamp(cfg, path):
 		return false
 	cfg.set_value(SECTION, "gone", true)
-	put(path, cfg.encode_to_text())
-	if thin:
-		_drop("save:" + path)
-	return is_gone(copy(path)) or _take("save:" + path) == ""
+	if not _put("save:" + path, cfg.encode_to_text()) or not is_gone(copy(path)):
+		return false
+	seen[path] = revision(cfg)
+	return true
 
 # ---------------------------------------------------------------- the browser
 
@@ -94,12 +95,6 @@ static func _put(key: String, text: String) -> bool:
 	var got = JavaScriptBridge.eval("(function(k,v){try{localStorage.setItem(k,v);return localStorage.getItem(k)===v?1:0}catch(e){return 0}})(%s,%s)"
 		% [JSON.stringify(key), JSON.stringify(text)], true)
 	return int(got) == 1 if got is int or got is float else false
-
-static func _drop(key: String) -> void:
-	if stand_in != null:
-		stand_in.drop(key)
-		return
-	JavaScriptBridge.eval("(function(k){try{localStorage.removeItem(k)}catch(e){}})(%s)" % JSON.stringify(key), true)
 
 static func _moved() -> void:
 	if stand_in != null:

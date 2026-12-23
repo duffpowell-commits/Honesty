@@ -21,18 +21,18 @@ class Browser extends RefCounted:
 	var items := {}
 	var full := false
 	var off := false
-	var stuck := false          # it won't let go of what it has, either
+	var room := -1              # how many letters it has room for; -1 is plenty
 	var told := 0
 	func take(key: String) -> String:
 		return "" if off else items.get(key, "")
 	func put(key: String, text: String) -> bool:
-		if full or off:
+		var held := 0
+		for k in items:
+			held += (k + items[k]).length() if k != key else 0
+		if full or off or (room >= 0 and held + (key + text).length() > room):
 			return false
 		items[key] = text
 		return true
-	func drop(key: String) -> void:
-		if not stuck and not off:
-			items.erase(key)
 	func moved() -> void:
 		told += 1
 
@@ -71,7 +71,7 @@ func clear(b: Browser) -> void:
 	b.items.clear()
 	b.full = false
 	b.off = false
-	b.stuck = false
+	b.room = -1
 	b.told = 0
 	DirAccess.remove_absolute(PATH)
 	fresh_page()
@@ -181,6 +181,12 @@ func two_tabs(b: Browser) -> void:
 	WebSave.seen = {PATH: 0}
 	check(not SaveFile.write(step(2), PATH) and b.told == 1, "two tabs that both begin a new game: the second to save is told")
 
+## A longer save than step(1).
+func ten() -> ConfigFile:
+	var cfg := step(10)
+	cfg.set_value("run", "more", "x".repeat(200))
+	return cfg
+
 func erasing(b: Browser) -> void:
 	clear(b)
 	SaveFile.write(step(1), PATH)
@@ -190,14 +196,24 @@ func erasing(b: Browser) -> void:
 	check(visit() == -1, "erase: an older file that comes up late doesn't bring it back")
 	clear(b)
 	SaveFile.write(step(1), PATH)
-	b.full = true
-	check(SaveFile.erase(PATH) and visit() == -1, "erase in a full browser: its copy is dropped instead, and the run is gone")
-	clear(b)
-	SaveFile.write(step(1), PATH)
 	late = file()
-	b.full = true
-	b.stuck = true
-	check(not SaveFile.erase(PATH) and file() == late and visit() == 1, "erase refused altogether: it says so, and the run is whole")
+	b.room = (b.items.keys()[0] + b.items.values()[0]).length()
+	SaveFile.write(ten(), PATH)
+	check(WebSave.thin and visit() == 10, "erase in a full browser: it has no room for a longer save (or this tests nothing)")
+	check(SaveFile.erase(PATH) and visit() == -1, "erase in a full browser: the mark fits where the run was, and the run is gone")
+	put_file(late)
+	check(visit() == -1, "erase in a full browser: and a late file doesn't bring it back")
+	for how in ["full", "off"]:
+		clear(b)
+		SaveFile.write(step(1), PATH)
+		late = file()
+		var had := b.items.duplicate()
+		b.set(how, true)
+		check(not SaveFile.erase(PATH) and file() == late and b.items == had, "erase refused (%s): it says so, and nothing is touched" % how)
+		check(visit() == 1, "erase refused (%s): the run is whole" % how)
+		b.set(how, false)
+		check(visit() == 1 and SaveFile.write(step(2), PATH) and visit() == 2 and b.told == 0, "erase refused (%s): and it plays on when the browser is itself again" % how)
+		check(SaveFile.erase(PATH) and visit() == -1, "erase refused (%s): and can be erased then" % how)
 	clear(b)
 	SaveFile.write(step(1), PATH)
 	visit()
@@ -210,10 +226,6 @@ func erasing(b: Browser) -> void:
 	WebSave.seen = seen
 	check(not SaveFile.erase(PATH) and file() == late and b.items == kept and b.told == 1, "erase from a tab that's behind: nothing is touched, and it's told")
 	check(visit() == 2, "and the other tab's run is there")
-	clear(b)
-	b.off = true
-	SaveFile.write(step(1), PATH)
-	check(SaveFile.erase(PATH) and visit() == -1, "erase with no storage at all: the file is all there was, and it's gone")
 	clear(b)
 
 ## What the opening takes up when the newer of its two saves isn't whole.

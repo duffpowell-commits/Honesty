@@ -198,7 +198,8 @@ func _draw_card(title: String, body: String, buttons: Array, tone: Color, animat
 	if wide():
 		_draw_card_wide(title, body, buttons, tone, animate)
 		return
-	var h := 200.0 + buttons.size() * 78.0 + body.length() * 0.35
+	# Many short lines are taller than their letters say: the CLEAR card's last ones went under the buttons.
+	var h := maxf(200.0 + buttons.size() * 78.0 + body.length() * 0.35, 76.0 + _body_height(body, W() - 88) + 24.0 + buttons.size() * 78.0 + 14.0)
 	var p := UI.panel(screen, Rect2(24, (H() - h) / 2, W() - 48, h), Color(0.07, 0.06, 0.09, 0.96), 0.0, tone)
 	UI.label(p, title, Vector2(20, 18), 38, tone, UI.SLANT, W() - 88)
 	UI.label(p, body, Vector2(20, 76), 21, UI.CREAM, UI.BODY, W() - 88)
@@ -209,6 +210,13 @@ func _draw_card(title: String, body: String, buttons: Array, tone: Color, animat
 			UI.slide_in(btn, Vector2(0, 40), 0.22, k * 0.05)
 	if animate:
 		UI.pop_in(p, 0.22)
+
+## How tall a card's words come out: a Label puts 3 between its lines, which the font's own measure leaves out.
+func _body_height(body: String, width: float) -> float:
+	if body == "":
+		return 0.0
+	var tall := UI.BODY.get_multiline_string_size(body, HORIZONTAL_ALIGNMENT_LEFT, width, 21).y
+	return tall + 3.0 * maxf(0.0, roundf(tall / UI.BODY.get_height(21)) - 1.0)
 
 func _card_button(b: Array, rect: Rect2, color: Color) -> Button:
 	var two_lines: bool = "\n" in b[1] or b[1].length() > 30
@@ -247,7 +255,7 @@ func _draw_card_wide(title: String, body: String, buttons: Array, tone: Color, a
 	var pw := minf(W() - 48.0, 420.0 + cols * (bw + 12.0) + 52.0)
 	var tw := pw - cols * (bw + 12.0) - 52.0
 	var title_h := UI.SLANT.get_multiline_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, tw, 38).y
-	var body_h := UI.BODY.get_multiline_string_size(body, HORIZONTAL_ALIGNMENT_LEFT, tw, 21).y if body != "" else 0.0
+	var body_h := _body_height(body, tw)
 	var btn_h := rows * step - 10.0
 	var h := clampf(maxf(18.0 + title_h + 14.0 + body_h + 24.0, btn_h + 40.0), 150.0, H() - 20.0)
 	var r := Rect2((W() - pw) / 2.0, (H() - h) / 2.0, pw, h)
@@ -812,12 +820,28 @@ func results(res: Dictionary) -> void:
 				names.append(D.SKILL[s].name)
 			txt += " · learns " + ", ".join(names)
 		lines.append(txt)
+	var seen := state.read_here()       # more than -1 when the game was closed somewhere after the card
 	if autoplay:
 		await get_tree().process_frame
-	else:
-		await card("CLEAR", "\n".join(lines), [["ok", "Continue"]])
-	for r in res.get("rank_up", []):
-		await bond_scene(r[0], r[1], r[2])
+	elif seen < 0:
+		while await card("CLEAR", "\n".join(lines + _kept()), [["ok", "Continue"]] + ([["again", "Try to save again"]] if State.unsaved else [])) == "again":
+			state.save()
+	seen = maxi(seen, 0)
+	var ranked: Array = res.get("rank_up", [])
+	state.mark_read(seen)
+	state.save()
+	for k in range(seen, ranked.size()):
+		await bond_scene(ranked[k][0], ranked[k][1], ranked[k][2])
+		state.mark_read(k + 1)
+		state.save()
+
+## What the CLEAR card adds when the win isn't safely down: a line, or none.
+func _kept() -> Array:
+	if State.unsaved:
+		return ["NOT SAVED: the save file can’t be written. Close the game now and you fight this one again."]
+	if State.slow_to_keep():
+		return ["This browser is slow to keep a save. Wait a few seconds before you close the tab."]
+	return []
 
 func bond_scene(a: String, b: String, rank: int) -> void:
 	var key := "%s|%s" % [a, b] if a < b else "%s|%s" % [b, a]
