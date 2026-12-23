@@ -1,0 +1,4 @@
+# Godot's import cache: rebuilt on every machine by `godot --import`.
+.godot/
+# The build stamp is written at export time from the commit (tools/stamp_build.sh).
+build_stamp.txt

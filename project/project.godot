@@ -2,8 +2,9 @@ config_version=5
 
 [application]
 config/name="The Slop Wars - Proof Kitchen"
-run/main_scene="res://studio.tscn"
-config/features=PackedStringArray("4.7", "GL Compatibility")
+run/main_scene="res://episode/episode.tscn"
+config/features=PackedStringArray("4.8", "GL Compatibility")
+config/icon="res://episode/art/splash_logo.png"
 run/max_fps=30
 
 [display]
@@ -14,7 +15,7 @@ window/size/window_width_override=405
 window/size/window_height_override=720
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
-window/handheld/orientation=1
+window/handheld/orientation=4
 
 [input_devices]
 

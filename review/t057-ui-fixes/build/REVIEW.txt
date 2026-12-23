@@ -1,0 +1,51 @@
+Slop Wars    /    T-057    /    Reynard's three UI fixes on the four-fox opening
+Private review candidate for Torque. Not for itch, merge or any public link.
+
+Source      5e43bab8f275e9c989929edce6131de01ed061fb
+Base        7a6aa21ceb9dcdf9665beffa758c69a9f41fb169 (four-fox candidate, ZIP 3c8465cc, PR #12; unchanged)
+Branch      claude/t057-ui-fixes
+Engine      Godot 4.8.stable.official.6b1d9928d
+Web export  Release, single-threaded, exported from a clean checkout of the source above
+
+Slop-Wars-T057-uifix-5e43bab-web.zip
+118575738 bytes
+SHA-256  eecb60b03f7c5b1cd20e659b40008128beb475220e01f3668402ed958329310a
+
+Over GitHub's 100 MB per-file limit, so stored in two parts:
+  Slop-Wars-T057-uifix-5e43bab-web.zip.part0   60000000 bytes   cc5c271823f2e815f0c6071073996c7b351c27d86d2424fab6b750b0c0b984b6
+  Slop-Wars-T057-uifix-5e43bab-web.zip.part1   58575738 bytes   a33f0ca3015c482a81f11218f6fb04a28623151f4fb31d7ab6d0df396f89ff0f
+Join in order, then check the whole ZIP before extracting:
+  cat Slop-Wars-T057-uifix-5e43bab-web.zip.part0 Slop-Wars-T057-uifix-5e43bab-web.zip.part1 > Slop-Wars-T057-uifix-5e43bab-web.zip
+  (Windows: copy /b part0 + part1 Slop-Wars-T057-uifix-5e43bab-web.zip)
+  sha256sum Slop-Wars-T057-uifix-5e43bab-web.zip   -> must be eecb60b0...310a, 118575738 bytes
+
+What changed (only these three; Reynard's findings on PR #12, Dec 13)
+1. Fox menus keep every option in its slot. In False Green, Vig, Blitzo and Claude always list one
+   button per light; a light that isn't that job's right now stays, switched off and saying why
+   ("Not red", "Fixed: needs a re-run", "Proven"). Lunch can no longer move into Save button's slot.
+2. "A red light is honest. Its bug report says what it needs: wiring is Claude, a reference is Vig."
+   now shows as soon as a light is red, before any wrong pick (it used to come only after two).
+   This names the right fox earlier than the Dec 10 coach rule did; the touch run now allows it.
+3. The sync label beside CHAOS counts what really sets it off: in Patty "sync in 2 turns",
+   "1 turn", then "sync done"; elsewhere "mess sync at +N chaos" (it fires every 3 chaos, not on
+   turns). No rule, cost or schedule changed.
+Not changed: Skip's Messages-log gap, board evidence size, the other smaller notes.
+
+Builder checks (not acceptance)
+EPISODE RULES PASS with new reynard_fixes checks (fix 2 seen failing on the old code), EPISODE CHECKS
+PASS (rules, bad save, 13 touch runs at 844x390 and 390x844), FOUR FOX PASS, VIG RIG PASS. Exported
+index.pck boots to the title in desktop Godot 4.8 with no script error. No browser run of this ZIP by
+the builder, no phone. Screens: review/t057-ui-fixes/fix_screens.png.
+
+Please check: repeat Reynard's 06:40 / 07:58 taps (Save button then Studio logo) and confirm the slots
+hold; the routing tip after the first light turns red; the sync label in Patty and False Green; the
+four-fox opening and Vig unchanged.
+
+Web files, SHA-256 and byte counts
+9563a71ccf01e408b2ca37f5a0c9945a49f03c24971c3c7b88bc0c8f047a74a9       2968  index.audio.position.worklet.js
+5b476a9c9ce642c0ee4256436d1bc31d9c38f868aca0f9a8e2a57c18d2dec2a3       7298  index.audio.worklet.js
+9988a396c0abeb6d20a7ffc1745e91ab30cf2253e1f5fa039c159bca744604f9       5317  index.html
+c430d0e8fbfdbb756b1809ef7b5bb5a3131325ed100bd23c8ff9f353129bbd16     282807  index.js
+a0cd8752b162e526748e659f24d0b83b7c03a32d7c6fb41f9c431d50a2bcdd61  109513540  index.pck
+3cb4495c0b98dfbe4b663cbf2b6836473572339beb66d902367893162a70be0e      21443  index.png
+ff9a6dd128625680e56144c68144397c3ae8118f7b4af23ade85e5adee4446e0   32012415  index.wasm

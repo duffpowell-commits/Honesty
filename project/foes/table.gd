@@ -1,0 +1,35 @@
+extends Object
+## Written by tools/foes/index.py: each enemy's height and where its eyes are, in metres.
+## tall: how high a boss stands in a fight (the rest are Foe.SIZE times life). Any taller and its head is behind the name plates.
+## whole: the picture of a model used as it is (the "whole" mesh), when an enemy is built round one.
+const FOES := {
+	"autopilot": {"h": 2.45, "face": 2.02, "tall": 2.30},
+	"brute": {"h": 2.02, "face": 1.72},
+	"citation": {"h": 1.62, "face": 1.02},
+	"citation_needed": {"h": 2.20, "face": 1.68, "tall": 2.20},
+	"confidence": {"h": 2.32, "face": 1.95, "tall": 2.30},
+	"conflict": {"h": 1.72, "face": 1.30},
+	"creep": {"h": 2.95, "face": 1.72, "tall": 2.55},
+	"darkpat": {"h": 1.62, "face": 0.78},
+	"false_green": {"h": 2.20, "face": 1.62, "tall": 2.30},
+	"flaky": {"h": 1.42, "face": 1.05},
+	"forcepush": {"h": 2.32, "face": 1.93, "tall": 2.25},
+	"greenlight": {"h": 2.48, "face": 2.10, "tall": 2.30},
+	"halluc": {"h": 1.72, "face": 1.30},
+	"hydra": {"h": 2.55, "face": 1.75, "tall": 2.45},
+	"leech": {"h": 1.72, "face": 1.32},
+	"lint": {"h": 1.48, "face": 0.72},
+	"loop": {"h": 2.62, "face": 2.22, "tall": 2.40},
+	"loopling": {"h": 1.50, "face": 1.20},
+	"maximus": {"h": 2.35, "face": 1.86, "tall": 2.30},
+	"metric": {"h": 2.50, "face": 1.98, "tall": 2.35},
+	"orphan": {"h": 1.28, "face": 0.86},
+	"rogue": {"h": 1.98, "face": 1.66},
+	"rubberstamp": {"h": 1.98, "face": 1.62, "tall": 2.10},
+	"shadow_fable": {"h": 2.12, "face": 1.69, "tall": 2.30, "whole": "res://episode/bosses/fable_rigged_Image_0.jpg"},
+	"squash": {"h": 2.30, "face": 1.42, "tall": 2.25},
+	"stamp": {"h": 1.50, "face": 0.42},
+	"tick": {"h": 1.02, "face": 0.42},
+	"vanity": {"h": 1.78, "face": 1.30},
+	"wyrm": {"h": 2.70, "face": 2.20, "tall": 2.35},
+}

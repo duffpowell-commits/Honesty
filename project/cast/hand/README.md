@@ -1,0 +1,31 @@
+# Hand-built foxes
+
+Torque, Vig, Blitzo and Claude, modelled in code (Blender's Python module) to match the approved designs.
+No mesh or paint is copied from the approved rigs; the one picture reused is the studio logo on Vig's medal.
+
+- **Skeleton:** the approved 25 bones, same names, positions and rotations. No face bones yet.
+- **Default face:** mouth shut, calm. Nothing in the game moves the face, and no clip does.
+- **For the animator:** every head is cut along the lip line, with teeth, a tongue and the inside of the mouth
+  behind it. Shape keys, all at 0: `jaw_open`, `bare`, `smile`, `frown`, `snarl`, `brow_up`, `brow_down`,
+  `brow_sad`, `blink`, `tongue_out`. Use them or replace them with face bones.
+- **Earrings:** gold hoops on Torque, Vig and Blitzo; on Claude a steel hoop with a brass nut and a small brass hoop. Each
+  wire goes in the front of the ear, over its edge and hangs. They are part of the head mesh and move with it.
+- **Clips:** `idle`, `chat` (one gesture each), `walk` (in place, 0.907 m/s), `talk_kinemiq` (the approved
+  rig's own talking clip, unchanged).
+- **Paws:** relaxed, fingers curled (no finger bones). Four more shape keys, driven by `episode/acting.gd`: `open_l`,
+  `open_r` (a flat, open paw), `point_l`, `point_r` (one finger out).
+- **Cuffs:** Torque's, Vig's and Claude's turned-back cuffs sit just below the elbow and follow the forearm.
+- **After rebuilding a model**, from `project/`, once each and in this order:
+  `python3 tools/rig/relax_hands.py cast/hand/<fox>.glb <size>` (1.03 Vig, 1.05 the other three), then
+  `python3 tools/rig/ride_cuffs.py cast/hand/<fox>.glb <metres>` (0.085 Torque, 0.07 Vig and Claude; not the others).
+- **Arms in play:** `episode/acting.gd` poses the whole arm over `idle` and `walk`. `chat` and `talk_kinemiq` aren't used:
+  they hold the arms out. The poses are in `episode/arm_poses.gd`, which `tools/rig/solve_arm.py` writes: each one is solved
+  for each fox, because Torque's forearm is 0.165 m and Vig's 0.288. `tests/fox_arms_tests.gd` checks them, and doesn't
+  replace looking at every pose close up.
+- **Textures:** colour 2048 JPEG, normals 1024 PNG.
+
+The campaign (`campaign/arena.gd` `RIG`) and the prologue (`episode/stage.gd`) both use these. The approved rigs
+stay in the repo, out of the export.
+
+Vig has an eleventh shape key, `third_blink`: his third eye alone, cut from `blink`. The prologue plays the approved
+third-eye blink on it. After rebuilding vig.glb, run `python3 tools/rig/vig_third_blink.py cast/hand/vig.glb`.
