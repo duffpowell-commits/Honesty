@@ -87,8 +87,10 @@ func _ready() -> void:
 	_apply_prefs()
 	_main.call_deferred()
 
+## What is read here is what a switch goes on from: in a browser it is written with a newer number than either copy had, and
+## not at all if another tab has saved since, which could have changed the other switch.
 func _load_prefs() -> void:
-	var cfg := SaveFile.read(prefs_path, Opening.holds_run, false)
+	var cfg := SaveFile.read(prefs_path, Opening.holds_run)
 	if cfg == null:
 		# As the opening does: with no save to read, "reduce motion" from the earlier build counts.
 		var old := ConfigFile.new()

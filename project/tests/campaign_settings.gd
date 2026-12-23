@@ -340,13 +340,14 @@ func _says(c: Node, words: String) -> bool:
 ## The browser's own storage, for a test.
 class Browser extends RefCounted:
 	var items := {}
+	var told := 0
 	func take(key: String) -> String:
 		return items.get(key, "")
 	func put(key: String, text: String) -> bool:
 		items[key] = text
 		return true
 	func moved() -> void:
-		pass
+		told += 1
 
 ## In a browser the file reaches the disk late, and web_save.gd's copy can be a step ahead of it. The switches come from the
 ## newer of the two, and writing them must not put the older one's run back.
@@ -367,6 +368,50 @@ func _newer_copy_in_a_browser() -> void:
 	check(await _to_settings(c) and await _tap(c, "Reduce motion: off") and c.arena.reduced, "reduce motion switched on there")
 	var got := _as_the_opening_reads_it()
 	check(got.carry == 5 and got.turns == 12 and got.prefs.reduce and not got.prefs.sound, "the opening goes on from the newer copy, with both choices (%d, %d, %s)" % [got.carry, got.turns, got.prefs])
+	await _close(c)
+
+	# The other way round: the browser didn't take the last two saves' copies, so the file is ahead. The switch has to be
+	# newer than the file, or the next visit goes on without it.
+	_remove(PREFS)
+	web.stand_in = Browser.new()
+	web.seen = {}
+	_opening_save(false, true, 9, 2)
+	var held: Dictionary = web.stand_in.items.duplicate()
+	_opening_save(false, true, 11, 4)
+	_opening_save(false, true, 12, 5)
+	web.stand_in.items = held
+	web.seen = {}
+	late = _raw()
+	c = await _open()
+	check(await _to_settings(c) and await _tap(c, "Reduce motion: off"), "with the file two saves ahead, reduce motion switched on")
+	f = FileAccess.open(PREFS, FileAccess.WRITE)          # closed before the browser has the file: only the copy got there
+	f.store_buffer(late)
+	f.close()
+	web.seen = {}
+	got = _as_the_opening_reads_it()
+	check(got.carry == 5 and got.turns == 12 and got.prefs.reduce, "and the next visit has it, with the file's run (%d, %d, %s)" % [got.carry, got.turns, got.prefs])
+	await _close(c)
+
+	# Two tabs: this one opened with the sound on, and the other has turned it off since.
+	_remove(PREFS)
+	web.stand_in = Browser.new()
+	web.seen = {}
+	_opening_save(false, true)
+	web.seen = {}
+	c = await _open()
+	var mine: Dictionary = web.seen.duplicate()
+	_opening_save(false, false, 10, 3)                    # the other tab
+	web.seen = mine
+	var there: String = web.stand_in.items["save:" + PREFS]
+	late = _raw()
+	check(await _to_settings(c) and await _tap(c, "Reduce motion: off"), "another tab turned the sound off, and this one switches reduce motion on")
+	await _frames(20)
+	check(web.stand_in.items["save:" + PREFS] == there and _raw() == late and web.stand_in.told > 0, "nothing is written over the other tab's save, and the player is told")
+	check(_says(c, "couldn't be saved"), "the screen says so too")
+	web.seen = {}
+	web.behind = false
+	got = _as_the_opening_reads_it()
+	check(got.carry == 3 and got.turns == 10 and not got.prefs.sound, "the other tab's choice and run stay (%d, %d, %s)" % [got.carry, got.turns, got.prefs])
 	await _close(c)
 	web.stand_in = null
 	web.seen = {}
