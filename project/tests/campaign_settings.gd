@@ -87,13 +87,13 @@ func _to_settings(c: Node) -> bool:
 # ---------------------------------------------------------------- files
 
 ## The opening's own save, written by the opening: the second incident under way, two turns in.
-func _opening_save(reduce: bool, sound: bool) -> Dictionary:
+func _opening_save(reduce: bool, sound: bool, turns := 9, carry := 2) -> Dictionary:
 	var ep := Episode.new()
 	ep.chapter = "green"
-	ep.carry = 2
+	ep.carry = carry
 	ep.rules.start("green")
 	ep.rules.turns = 2
-	ep.stats.turns = 9
+	ep.stats.turns = turns
 	ep.stats.done = ["patty"]
 	ep.prefs = {"reduce": reduce, "large": true, "sound": sound}
 	ep._save()
@@ -202,6 +202,7 @@ func _run() -> void:
 	else:
 		await _settings_hold()
 		await _progress_is_safe()
+		await _newer_copy_in_a_browser()
 		# On its own, because going past the size limit would end this run.
 		var out := []
 		var line := "trap '' XFSZ; exec '%s' --headless --path '%s' --script res://tests/campaign_settings.gd -- disk" % [OS.get_executable_path(), ProjectSettings.globalize_path("res://")]
@@ -335,6 +336,43 @@ func _full_disk() -> void:
 
 func _says(c: Node, words: String) -> bool:
 	return c.screen.find_children("*", "Label", true, false).any(func(l): return not l.is_queued_for_deletion() and words in l.text)
+
+## The browser's own storage, for a test.
+class Browser extends RefCounted:
+	var items := {}
+	func take(key: String) -> String:
+		return items.get(key, "")
+	func put(key: String, text: String) -> bool:
+		items[key] = text
+		return true
+	func moved() -> void:
+		pass
+
+## In a browser the file reaches the disk late, and web_save.gd's copy can be a step ahead of it. The switches come from the
+## newer of the two, and writing them must not put the older one's run back.
+func _newer_copy_in_a_browser() -> void:
+	var web := preload("res://web_save.gd")
+	_remove(PREFS)
+	web.stand_in = Browser.new()
+	web.seen = {}
+	_opening_save(false, true)
+	var late := _raw()
+	_opening_save(false, false, 12, 5)
+	var f := FileAccess.open(PREFS, FileAccess.WRITE)
+	f.store_buffer(late)
+	f.close()
+	web.seen = {}
+	var c := await _open()
+	check(not c.prefs.sound, "in a browser, a choice only the newer copy has holds in the campaign")
+	check(await _to_settings(c) and await _tap(c, "Reduce motion: off") and c.arena.reduced, "reduce motion switched on there")
+	var got := _as_the_opening_reads_it()
+	check(got.carry == 5 and got.turns == 12 and got.prefs.reduce and not got.prefs.sound, "the opening goes on from the newer copy, with both choices (%d, %d, %s)" % [got.carry, got.turns, got.prefs])
+	await _close(c)
+	web.stand_in = null
+	web.seen = {}
+	web.behind = false
+	web.thin = false
+	_remove(PREFS)
 
 func _nothing_stirs() -> void:
 	_opening_save(false, true)

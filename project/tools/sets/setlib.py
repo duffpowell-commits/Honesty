@@ -43,12 +43,31 @@ def mat(col, kind="flat", glow=0.0, grain=1.0):
         lo, hi = 1-(1-lo)*grain, 1+(hi-1)*grain
         r = N("ShaderNodeValToRGB"); r.color_ramp.elements[0].position = .3; r.color_ramp.elements[1].position = .7
         r.color_ramp.elements[0].color = tuple(min(1, c*lo) for c in base[:3])+(1,); r.color_ramp.elements[1].color = tuple(min(1, c*hi) for c in base[:3])+(1,); L(n.outputs[0], r.inputs[0]); colr = r.outputs[0]
+    if WEAR and glow <= 0: colr = worn(nt, colr, kind)
     if glow > 0:
         e = N("ShaderNodeEmission"); e.inputs[1].default_value = glow; L(colr, e.inputs[0]); L(e.outputs[0], out.inputs[0]); m.cycles.emission_sampling = 'AUTO' if glow >= 4.5 else 'NONE'
     else:
         b = N("ShaderNodeBsdfPrincipled"); L(colr, b.inputs["Base Color"]); b.inputs["Roughness"].default_value = .45 if kind == "metal" else .8
         b.inputs["Metallic"].default_value = 0.0; b.inputs["Specular IOR Level"].default_value = 0.0; L(b.outputs[0], out.inputs[0])
     return m
+WEAR = float(os.environ.get("WEAR", 1)); EDGE = .013      # how far a rub of light runs in from an edge, metres
+def worn(nt, colr, kind):
+    """The brush work the foxes have and a flat colour doesn't: strokes, a light rubbed edge, dark in the corners."""
+    N = nt.nodes.new; L = nt.links.new
+    def ramp(a, b, lo, hi, src): r = N("ShaderNodeMapRange"); r.inputs[1].default_value = a; r.inputs[2].default_value = b; r.inputs[3].default_value = lo; r.inputs[4].default_value = hi; L(src, r.inputs[0]); return r.outputs[0]
+    def math_(op, a, b): m = N("ShaderNodeMath"); m.operation = op; [L(v, m.inputs[k]) if hasattr(v, "links") else setattr(m.inputs[k], "default_value", v) for k, v in ((0, a), (1, b))]; return m.outputs[0]
+    def mul(c, f): m = N("ShaderNodeVectorMath"); m.operation = 'SCALE'; L(c, m.inputs[0]); L(f, m.inputs["Scale"]); return m.outputs[0]
+    def blend(f, a, b): m = N("ShaderNodeMix"); m.data_type = 'RGBA'; L(f, m.inputs[0]); L(a, m.inputs[6]); [L(b, m.inputs[7]) if hasattr(b, "links") else setattr(m.inputs[7], "default_value", b)]; return m.outputs[2]
+    tc = N("ShaderNodeTexCoord"); ao = N("ShaderNodeAmbientOcclusion"); ao.samples = 12; ao.inputs["Distance"].default_value = .11; dark = ramp(.25, .95, .5, 1.0, ao.outputs["AO"])
+    if kind == "img": return mul(colr, ramp(.2, .9, .72, 1.0, ao.outputs["AO"]))
+    def noise(scale, vec=(1, 1, 1), detail=4, rot=(0, 0, 0)): mp = N("ShaderNodeMapping"); mp.inputs["Scale"].default_value = vec; mp.inputs["Rotation"].default_value = rot; L(tc.outputs["Object"], mp.inputs[0]); n = N("ShaderNodeTexNoise"); n.inputs["Scale"].default_value = scale; n.inputs["Detail"].default_value = detail; L(mp.outputs[0], n.inputs[0]); return n.outputs[0]
+    strokes = ramp(.36, .64, 1-.13*WEAR, 1+.13*WEAR, noise(9, (1, 5.5, 5.5), 3, (.5, .3, .8))); wash = ramp(.35, .65, 1-.14*WEAR, 1+.12*WEAR, noise(1.7, detail=2)); c = mul(mul(colr, strokes), wash)
+    cool = N("ShaderNodeVectorMath"); cool.operation = 'MULTIPLY'; L(c, cool.inputs[0]); cool.inputs[1].default_value = (.86, .93, 1.12); c = blend(ramp(.45, .7, 0, .55*WEAR, noise(2.6, detail=2, rot=(1, .4, 0))), c, cool.outputs[0])
+    bv = N("ShaderNodeBevel"); bv.samples = 8; bv.inputs["Radius"].default_value = EDGE; ge = N("ShaderNodeNewGeometry"); dt = N("ShaderNodeVectorMath"); dt.operation = 'DOT_PRODUCT'; L(bv.outputs[0], dt.inputs[0]); L(ge.outputs["Normal"], dt.inputs[1])
+    edge = math_("MULTIPLY", ramp(.985, .86, 0, 1, dt.outputs["Value"]), ramp(.3, .62, .25, 1, noise(22, detail=3))); out = math_("MULTIPLY", edge, ramp(.55, .95, 0, 1, ao.outputs["AO"]))      # only the edges that stick out
+    lift = N("ShaderNodeVectorMath"); lift.operation = 'MULTIPLY_ADD'; L(c, lift.inputs[0]); lift.inputs[1].default_value = (1.75, 1.68, 1.55); lift.inputs[2].default_value = (.045, .036, .024); c = blend(math_("MULTIPLY", out, min(1, 1.1*WEAR)), c, lift.outputs[0])
+    if kind in ("metal", "flat"): chips = ramp(.66, .70, 0, .5*WEAR, noise(34, detail=2)); c = blend(math_("MULTIPLY", chips, ramp(.99, .9, .12, 1, dt.outputs["Value"])), c, mul(c, ramp(0, 1, .55, .55, chips)))
+    return mul(c, dark)
 def img(n, glow=0.0): return mat(n, "img", glow)
 def emit(bm, m, local, smooth=False, uvs=None):
     me = bpy.data.meshes.new("p")

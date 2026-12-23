@@ -1,8 +1,10 @@
 extends Control
-## Slop Wars, episode one: "We Come in Peace (Probably)". One morning in the studio, five incidents,
-## each one caused by how the last was closed: the cabinet opens, the gray patties, the build board
-## that passes everything (False Green), the Drift Hydra with Claude's three-turn outage and his
-## return as Fable, the backlog that piled up meanwhile, the Scope Creep, and shipping. This script is the running order. The rules are in
+## Slop Wars, episode one: "We Come in Peace (Probably)". One morning in the studio. Duff asks for one burger
+## for Wash, Rinse, Regret, his restaurant game, which opens today; the printer Claude never checked makes two,
+## one raw (lunch(): three taps, nothing to lose). Then four incidents, each caused by how the last was closed:
+## the build board that passes everything (False Green, which teaches turns, Focus and mess), the Drift Hydra
+## with Claude's three-turn outage and his return as Fable, the backlog that piled up meanwhile, the Scope
+## Creep, and shipping the game with the burger in it. This script is the running order. The rules are in
 ## rules.gd, the room in stage.gd, the buttons in hud.gd; what it adds is who says what, when.
 ##
 ## Progress saves after every turn (user://episode_v1.cfg, its own file: the prototype's saves are
@@ -22,17 +24,15 @@ const C := Rules.CLAUDE
 ## Chapter names are what a save holds, so the three-incident build's names are all still here.
 const ORDER := ["opening", "patty", "greenlight", "green", "belch", "drift", "pileup", "backlog", "creep", "scope", "finish", "end"]
 const SCENES := ["greenlight", "belch", "pileup", "creep"]      # between two incidents, in the room the last one left
-const TITLES := {"patty": ["INCIDENT 1", "THE GRAY PATTIES"], "green": ["INCIDENT 2", "FALSE GREEN"],
-	"drift": ["INCIDENT 3", "DRIFT HYDRA"], "backlog": ["INCIDENT 4", "BACKLOG WAVE"], "scope": ["FINAL INCIDENT", "SCOPE CREEP"]}
-const OPENERS := {"patty": "Vig: Don’t guess. Torque can see inside them.",
-	"green": "Vig: Nine turns. Nobody stamps anything until Torque has read it.",
+const TITLES := {"green": ["INCIDENT 1", "FALSE GREEN"],
+	"drift": ["INCIDENT 2", "DRIFT HYDRA"], "backlog": ["INCIDENT 3", "BACKLOG WAVE"], "scope": ["FINAL INCIDENT", "SCOPE CREEP"]}
+const OPENERS := {"green": "Vig: Nine turns, then it goes out to Duff’s players like this. Torque, what did it really check?",
 	"drift": "Vig: Ten turns. Right fox, right head. Then Torque signs.",
 	"backlog": "Vig: Sixteen turns, three waves. Pick the right target first.",
 	"scope": "Vig: Fourteen turns. Musts first. Everything else gets parked."}
 const AS_FABLE := ["pileup", "backlog", "creep", "scope", "finish", "end"]    # chapters Claude is Fable in from the start
 ## What a job looks like: the pose, the word when it lands, the word when it was the wrong call.
-const MOVES := {"brief": ["write", "THE PLAN", ""], "glint": ["sticker", "SHINY = RAW", "WRONG PATTY"],
-	"sear": ["stamp_down", "LINES = COOKED", "WRONG PATTY"], "pin": ["present", "PINNED", "IT SPLIT"],
+const MOVES := {"pin": ["present", "PINNED", "IT SPLIT"],
 	"stamp": ["stamp_down", "STAMP!", "IT SPLIT"], "rewire": ["type", "REWIRED", "IT SPLIT"],
 	"park": ["stop", "PARKED", "WE NEEDED THAT"], "build": ["type", "BUILT", "NOBODY ASKED"],
 	"rootcause": ["point", "ONE STAPLE!", "NO BUG HERE"], "sweep": ["check_hands", "DIAGNOSED", ""]}
@@ -135,17 +135,19 @@ func _fit() -> void:
 	port.size = Vector2i(maxi(64, int(px.x)), maxi(64, int(px.y)))
 	stage.aspect = r.size.x / r.size.y
 	stage.lift = 0.42 if hud.wide else 0.0
+	if hud.mode == "choices":
+		hud.redraw.call_deferred()      # what is tapped in the picture has moved with it
 
 # ---------------------------------------------------------------- saving
 
 ## One run's record. "wrong" is the wrong calls each incident was closed with; with "shipped" (the
 ## false green was sent out) it is what the release at the end is made of.
 static func fresh_stats() -> Dictionary:
-	return {"turns": 0, "mistakes": 0, "done": [], "seen": [], "wrong": {}, "shipped": false, "play": 0.0, "total": 0.0}
+	return {"turns": 0, "mistakes": 0, "done": [], "seen": [], "wrong": {}, "shipped": false, "play": 0.0, "total": 0.0, "lunch": 0}
 
 func _load() -> void:
-	var cfg := ConfigFile.new()
-	var read := cfg.load(save_path) == OK
+	var cfg := SaveFile.read(save_path, holds_run)
+	var read := cfg != null
 	unreadable = not read and FileAccess.file_exists(save_path)
 	if carried != null:
 		cfg = carried
@@ -159,7 +161,7 @@ func _load() -> void:
 		var mess = cfg.get_value("run", "carry", 0)
 		carry = clampi(int(mess), 0, 99) if mess is int or mess is float else 0
 		var s = cfg.get_value("run", "stats", {})
-		if s is Dictionary and s.has("turns") and s.has("mistakes") and s.get("done") is Array:
+		if whole_stats(s):
 			stats = s
 			if not stats.get("seen") is Array:
 				stats["seen"] = []
@@ -173,6 +175,8 @@ func _load() -> void:
 			stats["wrong"] = kept
 			if not stats.get("shipped") is bool:
 				stats["shipped"] = false
+			var tapped = stats.get("lunch")
+			stats["lunch"] = clampi(int(tapped), 0, 2) if tapped is int or tapped is float else 0
 			for key in ["play", "total"]:
 				var t = stats.get(key)
 				stats[key] = clampf(float(t), 0.0, 360000.0) if t is int or t is float else 0.0
@@ -187,6 +191,23 @@ func _load() -> void:
 		var old := ConfigFile.new()
 		if old.load(old_prefs_path) == OK:
 			prefs.reduce = bool(old.get_value("accessibility", "reduce_motion", false))
+
+## A run's record that _load() can go on from.
+static func whole_stats(s) -> bool:
+	return s is Dictionary and (s.get("turns") is int or s.get("turns") is float) and (s.get("mistakes") is int or s.get("mistakes") is float) \
+		and s.get("done") is Array
+
+## How much of a run a save holds, for the browser's choice between two (web_save.gd): 2 is one that _load() takes up
+## whole, with the incident it was in; 1 is only the switches, set before the first New game; 0 is neither.
+static func holds_run(cfg: ConfigFile) -> int:
+	if not cfg.has_section("run"):
+		return int(cfg.has_section("prefs"))
+	var at = cfg.get_value("run", "chapter", 0)
+	var mess = cfg.get_value("run", "carry", "")
+	var r = cfg.get_value("run", "rules", 0)
+	if not at is String or not at in ORDER or not (mess is int or mess is float) or not whole_stats(cfg.get_value("run", "stats", 0)) or not r is Dictionary:
+		return 0
+	return 2 if r.is_empty() or (r.get("enc") is String and r.enc == at and Rules.new().from_dict(r)) else 0
 
 func _save(with_rules := true) -> void:
 	if dead:
@@ -215,6 +236,7 @@ func _tell() -> void:
 	if hud != null:
 		hud.unsaved = unsaved
 		hud.run_owed = owed != null
+		hud.slow_to_keep = SaveFile.WebSave.on() and SaveFile.WebSave.thin
 		if owed == null:
 			hud.leaving = ""
 
@@ -225,9 +247,11 @@ func _tell() -> void:
 func _save_prefs() -> bool:
 	var cfg := owed
 	if cfg == null:
-		cfg = ConfigFile.new()
-		if cfg.load(save_path) != OK and FileAccess.file_exists(save_path):
+		cfg = SaveFile.read(save_path, holds_run, false)
+		if cfg == null and FileAccess.file_exists(save_path):
 			return false
+		if cfg == null:
+			cfg = ConfigFile.new()
 	for key in prefs:
 		cfg.set_value("prefs", key, prefs[key])
 	return _keep(cfg) if owed != null else SaveFile.write(cfg, save_path)
@@ -511,6 +535,11 @@ func _story() -> void:
 			"end":
 				await ending()
 				return
+			"patty":
+				await lunch()
+				if not chapter in stats.done:
+					stats.done.append(chapter)
+				carry = 1
 			_:
 				var won: bool = await battle(chapter)
 				if not won:
@@ -528,11 +557,13 @@ func _story() -> void:
 ## so skipping a scene (or loading a save) lands in exactly the same place as watching it.
 func dress(at: String) -> void:
 	var calm: bool = at in ["opening", "end"]
-	var proved: bool = at == "greenlight"          # the patties are still on the table, both signed
 	stage.set_offline(false)
 	stage.formation("desk" if calm else "line", false)
 	stage.show_table(at in ["patty", "greenlight"])
-	stage.sync_patty(proved, [proved, proved], [proved, proved])
+	stage.lunch(false, false)
+	if at == "greenlight":         # as serving it left the table: turned round, and everyone can see which is which
+		stage.lunch(true, true, true)
+		stage.shuffle_table(0.0)
 	stage.hide_board()
 	if at == "green":
 		stage.sync_board(["green", "green", "green", "green"], false)
@@ -555,9 +586,6 @@ func dress(at: String) -> void:
 
 func show_rules() -> void:
 	match rules.enc:
-		"patty":
-			stage.show_table(true)
-			stage.sync_patty(rules.brief, rules.made, rules.verified, -1, rules.scanned)
 		"green":
 			stage.sync_board(rules.checks, rules.scanned, rules.stamped)
 		"drift":
@@ -600,7 +628,7 @@ func battle(enc: String) -> bool:
 		await outage()
 	elif resumed and enc == "drift" and rules.fable and not "fable" in stats.seen:
 		await fable_returns()
-	if resumed and enc == "patty" and why_key() != "":
+	if resumed and why_key() != "":
 		await why(false)
 		stage.shot("battle", 0.5)
 		hud.line(resume_line())
@@ -630,7 +658,7 @@ func battle(enc: String) -> bool:
 		hud.hint = "" if rules.over() else coach()
 		_save()
 		await play(events, pick[0])
-		if enc == "patty" and rules.outcome != "lost":
+		if enc == "green" and rules.outcome != "lost":
 			await why()
 			if not rules.over():
 				stage.shot("battle", 0.5)
@@ -641,37 +669,35 @@ func battle(enc: String) -> bool:
 	stage.show_tags(false)
 	return rules.outcome == "won"
 
-## The first incident is a scene as much as a puzzle (Duff, Dec 22: "not just ... what to do, but why
-## you're doing it"): before each step a fox says why it matters, once. The keys go in stats.seen, so a
-## reload doesn't say it again. What to tap, and the same reason in a few words, is the HUD's guide box.
+## The first incident teaches turns, Focus and mess, each the first time it matters, and a fox says why
+## (Duff, Dec 22: "not just ... what to do, but why you're doing it"). The keys go in stats.seen, so a reload
+## doesn't say it again. What to tap, and the same reason in a few words, is the HUD's guide box, until the
+## first light has been proven; the second one is the player's own.
 const WHY := {
-	"plan": ["Blitzo: Left, raw. Right, cooked. Easy! What if somebody turns the table?",
-		"Vig: Then we're guessing again. So we mark them, and we all use the same marks."],
-	"plan_late": ["Torque: Nice mark. Who else knows what it means?", "Vig: Nobody. So we write it down, and then everybody does."],
-	"raw": ["Blitzo: So which one do I do first?", "Vig: Raw. That's the one that hurts somebody."],
-	"raw_late": ["Vig: The raw one still looks like lunch. That's the one that hurts somebody."],
-	"cooked": ["Claude: And the safe one gets its own mark. Then Blitzo can find lunch without asking anybody."],
-	"coffee": ["Torque: My eyes are going. If I check it like this, I'll miss something."],
-	"coffee_early": ["Claude: I'm all out of focus. That's how the printer happened."],
-	"check": ["Claude: Both marked. Can Blitzo eat?", "Torque: You didn't check the printer either. Look at the cabinet.", "Claude: Fair."],
+	"read": ["Torque: Two of these never checked anything. They only say they did.", "Vig: So break one on purpose. Then the board has to admit it."],
+	"honest": ["Blitzo: It went red!", "Torque: Good. Red’s the truth. Now somebody can fix it."],
+	"rerun": ["Claude: Fixed! Can we ship it?", "Torque: You said that about the printer."],
+	"coffee": ["Torque: My eyes are going. If I check it like this, I’ll miss something."],
+	"mess": ["Vig: Wrong call. That leaves a mess, and every third mess costs us some focus."],
 }
 const FOCUS := "Vig: That took some of our focus. We all share four, and most jobs use one."
 
 ## Which reason comes next, for what the player has really done so far and what the guide box will ask for.
 ## "" when it has been said.
 func why_key() -> String:
-	if not rules.scanned or rules.over():
+	if rules.enc != "green" or not rules.scanned or rules.over():
 		return ""
-	var both: bool = rules.made[0] and rules.made[1]
-	var key := "check"
-	if rules.context == 0:
-		key = "coffee" if both and rules.brief else "coffee_early"
-	elif not rules.brief:
-		key = "plan" if rules.made == [false, false] else "plan_late"
-	elif not rules.made[0]:
-		key = "raw_late" if rules.made[1] else "raw"
-	elif not rules.made[1]:
-		key = "cooked"
+	var key := "read"
+	if rules.mistakes > 0 and not "why_mess" in stats.seen:
+		key = "mess"
+	elif rules.checks_in("proven") > 0:
+		return ""
+	elif rules.context == 0:
+		key = "coffee"
+	elif rules.checks_in("fixed") > 0:
+		key = "rerun"
+	elif rules.checks_in("red") > 0:
+		key = "honest"
 	return "" if "why_" + key in stats.seen or "why_skip" in stats.seen else key
 
 ## `fresh`: a turn has just been played, so its result comes first. Coming back to a save it is only the reason,
@@ -799,14 +825,6 @@ func nudge() -> String:
 			return lines[1 if rules.musts_built() == 3 and rules.tray.is_empty() else 2]
 
 func resume_line() -> String:
-	if rules.enc == "patty":
-		if not rules.scanned:
-			return "Vig: Two gray patties. One’s raw. Nobody’s looked yet."
-		var marked: int = rules.made.count(true)
-		var line := "Vig: The plan’s on the table. %d of 2 marked, %d checked." % [marked, rules.verified.count(true)]
-		if not rules.brief:
-			line = "Vig: We know which one’s raw. Nobody’s marked it yet." if marked == 0 else "Vig: %d of 2 marked, and nobody’s written down what the marks mean." % marked
-		return line + (" We’re out of focus, too." if rules.context == 0 else "")
 	return "Vig: Where were we. Right. " + (board_news() if rules.enc == "green" else rules.objective())
 
 ## False Green, come back to: what the lights say now. The incident opens on a board where everything passed; once a
@@ -831,12 +849,6 @@ func board_news() -> String:
 	return " ".join(said)
 
 func coach() -> String:
-	# The HUD follows the open fox menu during Patty. Between moves show the
-	# result immediately, while the actor is still playing it out.
-	if rules.enc == "patty":
-		if not rules.scanned:
-			return ""
-		return "%d of 2 marked · %d of 2 checked" % [rules.made.count(true), rules.quality()]
 	if rules.context == 0:
 		return "Coffee now: gain 2 Focus for 1 turn."
 	if rules.mistakes == 0:
@@ -887,8 +899,6 @@ func coach() -> String:
 
 func target_point(id: String, target: int) -> Vector3:
 	match rules.enc:
-		"patty":
-			return Stage.TABLE + Vector3(-0.31 + maxi(0, target) * 0.62, 1.95, 0.1)
 		"green":
 			return stage.light_at(target) if target >= 0 else stage.light_at(1) + Vector3(0, 0.3, 0)
 		"drift":
@@ -902,8 +912,6 @@ func play(events: Array, actor: int) -> void:
 	hud.set_mode("none")
 	hud.line(rules.message)
 	_speak(rules.message)
-	if rules.enc == "patty":
-		stage.shot("lunch", 0.5)         # Incident 1 shows every result up close
 	if actor < 4 and stage.acts[actor].frozen.is_empty():
 		stage.acts[actor].hop()
 		stage.step_out(actor)
@@ -922,8 +930,6 @@ func play(events: Array, actor: int) -> void:
 				stage.play(e.fox, [move[0], 0.5])
 				await pause(0.3)
 				show_rules()
-				if rules.enc == "patty" and not e.good:
-					stage.sync_patty(rules.brief, rules.made, rules.verified, e.target, rules.scanned)
 				if e.id == "sweep":
 					stage.sweep(Color(0.25, 0.9, 1.0, 0.4))
 					Wardrobe.holo(stage.fable_kit, true)
@@ -951,20 +957,12 @@ func play(events: Array, actor: int) -> void:
 				sfx("bad", 0.8)
 				stage.everyone("slump")
 				await pause(0.6)
-			"sync":
-				hud.toast("TEAM MEETING: -1 Focus", Hud.RED)
-				stage.everyone("slump")
-				await pause(0.6)
-			"lesson":
-				stage.gesture(T, "shrug")
-				sfx("bad")
-				await pause(0.5)
 			"verify":
 				stage.play(T, ["sign", 0.6])
 				await pause(0.35)
 				show_rules()
 				if e.count > 0:
-					pop({"patty": "CHECKED", "green": "PROVEN ×%d" % e.count}.get(rules.enc, "VERIFIED ×%d" % e.count), stage.head_point(T) + Vector3(0.5, 0.3, 0), Hud.GREEN)
+					pop({"green": "PROVEN ×%d" % e.count}.get(rules.enc, "VERIFIED ×%d" % e.count), stage.head_point(T) + Vector3(0.5, 0.3, 0), Hud.GREEN)
 					sfx("good", 1.2)
 				await pause(0.5)
 			"tape":
@@ -1119,38 +1117,27 @@ func opening() -> void:
 	# Round 1 (Gate 2): every fox line is said on a shot of the fox saying it (speaker_shot); the room,
 	# the cabinet and the plate get their own beats between the lines.
 	await scene([0.8,
-		"Vig: Quiet morning. Good. We finish the game today.",
+		"Vig: Quiet morning. Good. We finish Duff's game today.",
+		func():
+			stage.shot("office", 0.8)
+			sfx("tap", 0.7),
+		0.5,
+		"Duff: Morning! Wash, Rinse, Regret opens today, and the restaurant's got no food in it. Can you make me one burger?",
 		speaker_shot(B),
-		"Blitzo: Is it lunch yet? I've been thinking about lunch since breakfast.",
-		speaker_shot(C),
-		"Claude: Nearly. Oh, and I fixed the printer. You know how it kept spitting out blank pages? One tiny change.",
-		func():
-			stage.shot("cabinet", 0.9)
-			stage.rattle_cabinet(0.35)
-			sfx("print")
-			stage.watch(Stage.CAB + Vector3(0, 1.3, 0)),
-		0.9,
+		"Blitzo: Is it lunch?",
 		speaker_shot(V),
-		"Vig: Claude, tell me that noise came from the coffee machine.",
+		"Vig: It's for the game.",
 		speaker_shot(C),
-		"Claude: I would love to tell you that.",
+		"Claude: One burger, easy. The printer does props, and I fixed the printer this morning.",
 		speaker_shot(T),
-		"Torque: Did you check it, after you changed it?",
+		"Torque: Did you check it?",
 		speaker_shot(C),
+		0.3,
 		"Claude: I checked that it turned on.",
+		# Nobody says anything. Then it goes. (Blitzo's review: a beat of silence, and nothing between the answer and the bang.)
 		func(): stage.shot("cabinet", 0.5),
-		"Printer: WE COME IN PEACE. (PROBABLY.)",
-		speaker_shot(T),
-		"Torque: They put 'probably' in writing. I'd leave it alone.",
+		1.1,
 		func():
-			stage.shot("cabinet_low", 0.6)
-			stage.rattle_cabinet(1.0)
-			sfx("creak"),
-		0.7,
-		speaker_shot(V),
-		"Vig: Nobody open the cab—",
-		func():
-			hud.clear_line()          # cut off by the drawers: it is not said again over the next shot
 			for i in 3:
 				stage.open_drawer(i, 1.0)
 			burst(true)
@@ -1173,39 +1160,146 @@ func opening() -> void:
 		func(): stage.shot("plate", 0.8),
 		1.2,
 		speaker_shot(B),
-		"Blitzo: It made lunch!",
+		"Blitzo: It made two!",
 		func():
 			stage.shot("lunch", 0.4)
 			sfx("print"),
-		"Printer: LUNCH IS SERVED. ONE IS RAW. GUESS.",
+		0.4,
+		"Printer: TWO BURGERS. ONE IS RAW. GUESS.",
 		speaker_shot(V),
-		"Vig: Same size. Same gray. Eat the wrong one and you're sick all day, and we need you today.",
-		speaker_shot(B),
-		"Blitzo: I'm starving. You've got eight turns, then I'm eating whichever's closer.",
+		"Vig: If the raw one goes in, Duff's first customer gets sick. And in that game, unhappy customers hit back.",
 		speaker_shot(T),
-		"Torque: Then we don't guess. We find out.",
+		"Torque: Then we don't guess.",
 	])
 	carry = 1
 	dress("patty")
 	cinema(false)
+
+# ---------------------------------------------------------------- Duff's burger: look, mark, serve
+
+## The first thing the player does (Duff, Dec 22: "Lunch shouldn't be that hard ... it needs sense narratively"):
+## three taps, each with its reason said first and its result shown after. No turns, no gauges, nothing to lose.
+## stats.lunch is how many of the three are done, so leaving and coming back picks up at the next one.
+func lunch() -> void:
+	dress("patty")
+	hud.quiet = true
+	saved_rules = {}
+	var step := clampi(int(stats.get("lunch", 0)), 0, 2)
+	stage.lunch(step > 0, step > 1)
+	stage.shot("lunch", 0.6)
+	_save(false)
+	if step < 1:
+		await tap_one("Torque: They're the same from out here. I'll look inside.", [["look", "Torque", "Look inside both", T]])
+		_lunch_done(1)
+		stage.gesture(T, "scan")
+		stage.sweep()
+		sfx("scan")
+		await pause(0.5)
+		stage.lunch(true, false, true)       # for as long as he's looking, everyone can see what he sees
+		hud.cinema = true             # so Skip is there, as in any scene
+		await scene([1.2, "Torque: Left one's raw. Right one's cooked.", func(): stage.lunch(true, false), 0.5,
+			"Blitzo: They've gone gray again.", "Vig: So now we know, and nobody else will."])
+		skipping = false
+	if step < 2:
+		await tap_one("Claude: I'll put grill lines on the good one. Then anybody can tell.", [["mark", "Claude", "Grill lines on the cooked one", C]])
+		_lunch_done(2)
+		stage.play(C, ["stamp_down", 0.5])
+		await pause(0.3)
+		stage.lunch(true, true)
+		pop("LINES = COOKED", Stage.TABLE + Vector3(0.31, 1.95, 0.1), Hud.GREEN)
+		sfx("stamp")
+		hud.cinema = true
+		await scene([0.9, "Claude: Three lines. Three lines is fine."])
+		skipping = false
+	# The printer's last word: the signs go down and the plates change places. Only the mark still tells.
+	hud.cinema = true
+	await scene([1.1,                 # it looks settled; then it isn't
+		func():
+			stage.rattle_cabinet(0.5)
+			sfx("whoosh")
+			stage.shuffle_table(0.9),
+		1.3,
+		"Printer: NOW GUESS."])
+	skipping = false
+	stage.shuffle_table(0.0)
+	stage.cut("lunch")
+	var ask := "Vig: No need. Give Duff the one with the lines."
+	while true:
+		var got: String = await tap_one(ask, [["lines", "The one with the lines", "", V, true, [], burger_at.bind(1)],
+			["plain", "The plain one", "", V, true, [], burger_at.bind(0)]])
+		if got == "lines":
+			break
+		stage.play(T, ["stop", 0.9])
+		sfx("bad", 0.9)
+		ask = "Torque: Not that one. No lines, no lunch. Try the other one."
+	hud.cinema = true
+	sfx("good")
+	stage.lunch(true, true, true)
+	hud.quiet = false
+
+## Saved as the tap is taken, before anybody says a word about it: leaving then must not ask for the same tap again.
+func _lunch_done(n: int) -> void:
+	stats["lunch"] = n
+	_save(false)
+
+## Where a burger is in the picture: [middle, size], as fractions of it.
+func burger_at(p: int) -> Array:
+	var mid: Vector3 = stage.patties[p].node.global_position
+	var a: Vector2 = stage.cam.unproject_position(mid - Vector3(0.27, 0, 0))
+	var b: Vector2 = stage.cam.unproject_position(mid + Vector3(0.27, 0, 0))
+	var all := Vector2(port.size)
+	var w := absf(a.x - b.x) / all.x * 1.08
+	return [(a + b) / 2.0 / all, Vector2(w, w * 0.62 * all.x / all.y)]
+
+## Says why, then waits for the tap that does it. The words stay up with the button under them.
+func tap_one(why_words: String, choices: Array) -> String:
+	hud.cinema = false
+	hud.line(why_words)
+	_speak(why_words)
+	hud.ask(choices)
+	at_controls = true
+	var id: String = await choice(choices.map(func(c): return c[0]))
+	at_controls = false
+	hud.set_mode("none")
+	hud.clear_line()
+	return id
 
 # ---------------------------------------------------------------- everything passes, suspiciously
 
 func greenlight() -> void:
 	cinema(true)
 	stage.shot("lunch", 0.8)
-	await scene([
-		"Vig: One's marked raw, one's marked cooked, and Torque's checked both. That'll hold.",
-		func():
-			stage.rattle_cabinet(0.5)
-			sfx("whoosh")
-			stage.shuffle_table(0.9),
-		1.3,
-		"Printer: NOW GUESS.",
-		"Blitzo: Lines! That's lunch. I didn't even have to ask.",
-		"Torque: That's what the marks are for.",
+	await scene([0.4,
+		"Duff: Now that's a burger. It's going in the game.",
 		func(): stage.shot("party", 0.6),
-		"Claude: And I had the board check the rest of the game while we did that. Every light's green already.",
+		0.4,
+		# The evidence first, then the question, then the culprit (Blitzo's review).
+		func():
+			stage.eat_raw()
+			stage.shot("lunch", 0.5),
+		1.4,
+		speaker_shot(V),
+		"Vig: Where's the raw one?",
+		speaker_shot(B),
+		func():
+			stage.gesture(B, "think")      # a paw at his mouth, and chewing
+			stage.acts[B].mood("smug")
+			stage.acts[B].talk(1.6),
+		1.7,
+		"Blitzo: What raw one?",
+		0.9,
+		func():
+			stage.show_table(false)
+			stage.shot("cabinet", 0.7)
+			stage.rattle_cabinet(0.35)
+			sfx("print"),
+		0.7,
+		"Printer: WE COME IN PEACE. (PROBABLY.)",
+		speaker_shot(T),
+		"Torque: They put 'probably' in writing.",
+		func(): stage.shot("party", 0.6),
+		0.4,
+		"Claude: While we did that, I had the board check the rest of Duff's game. Every light's green already.",
 		func():
 			stage.show_table(false)
 			stage.sync_board(["green", "green", "green", "green"], false)
@@ -1216,10 +1310,15 @@ func greenlight() -> void:
 		func():
 			sfx("good", 1.6)
 			boom(0.15, Color(0.4, 1.0, 0.6)),
+		0.6,
+		speaker_shot(B),
 		"Blitzo: That was quick. I haven't even opened the ketchup.",
-		func(): stage.play(B, ["stamp_up", 1.6]),
+		speaker_shot(T),
 		"Torque: Quick enough to make me want a second look.",
+		speaker_shot(C),
 		"Claude: It says all four passed, though.",
+		func(): stage.shot("threat", 0.6),
+		0.5,
 	])
 	# The episode's question, put to the player before anyone has explained it.
 	cinema(false)
@@ -1243,7 +1342,7 @@ func greenlight() -> void:
 				stage.everyone("recoil", "worried"),
 			0.5,
 			"Blitzo: I swear that was green when I stamped it.",
-			"Claude: The patties had labels, too. All right, let's see what it actually checked.",
+			"Claude: The printer looked fine, too. All right, let's see what it actually checked.",
 		])
 	stage.everyone("")
 	dress("green")
@@ -1493,7 +1592,7 @@ func finish() -> void:
 			clean += 1
 	var spare := 1 + clean / 2
 	var count := ["no", "one", "two", "three", "four"]
-	await say("Torque: Clean closes this morning: %d of 5. That buys %s wrong call%s here. Not %s." % [clean, count[spare], "" if spare == 1 else "s", count[spare + 1]])
+	await say("Torque: Clean closes this morning: %d of 4. That buys %s wrong call%s here. Not %s." % [clean, count[spare], "" if spare == 1 else "s", count[spare + 1]])
 	# The morning's whole lesson, as one move: close it, find the cause, fix it, prove it.
 	# The buttons stand in party order, so the right order is not simply left to right.
 	# Each fox, once in, asks its own question: what its incident taught, one more time.
@@ -1589,6 +1688,16 @@ func finish() -> void:
 	await pause(2.6)
 	hud.cinema = true
 	await scene([
+		"Duff: It's live! Wash, Rinse, Regret is open, and your burger's on the menu.",
+		speaker_shot(B),
+		"Blitzo: So now is it lunch?",
+		speaker_shot(T),
+		"Torque: You ate a raw one this morning.",
+		speaker_shot(B),
+		0.4,
+		"Blitzo: That was breakfast.",
+		func(): stage.shot("office", 0.8),
+		0.5,
 		"Blitzo: Fable, do any of those fancy new tools help with the cleaning?",
 		"Fable: I could probably work something out if I had a little more time.",
 		func():
@@ -1608,7 +1717,7 @@ func finish() -> void:
 	cinema(false)
 	carry = 0
 	dress("end")
-	await card("SHIPPED", "Five incidents closed", "Turns taken, retries included: %d\nWrong calls: %d\nAt the controls: %s of %s\nHit points lost: none. There weren’t any." % [stats.turns,
+	await card("SHIPPED", "Four incidents closed", "Turns taken, retries included: %d\nWrong calls: %d\nAt the controls: %s of %s\nHit points lost: none. There weren’t any." % [stats.turns,
 		stats.mistakes, _mmss(stats.play), _mmss(stats.total)], [["on", "Continue"]], Hud.GREEN)
 
 # ---------------------------------------------------------------- beat 7: the label
