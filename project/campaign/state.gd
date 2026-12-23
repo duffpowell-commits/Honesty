@@ -319,6 +319,7 @@ func win_is_kept() -> bool:
 	for run in [mine, kept]:
 		for k in ["read", "scenes"]:                         # how far past the card may differ
 			run.won.erase(k)
+		run.stats.erase("play")                              # and the clock runs on while the card is up
 	return mine == kept
 
 ## The CLEAR card has been read, and so many of the bond scenes after it seen: closed now, none of them comes again.

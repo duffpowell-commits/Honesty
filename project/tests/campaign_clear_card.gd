@@ -382,6 +382,17 @@ func refused() -> void:
 	ok(came == "CLEAR" and "NOT SAVED" in words(), "won before, and now it can't save: back at %s, and it says so" % came)
 	ok("This win is kept" in words() and not "fight this one again" in words(), "but not that the fight is to be fought again")
 	ok(not State.load_run().get("won", {}).is_empty(), "which is so: the win is still in the file")
+	# A good while later, and it still can't.
+	var clock: float = game.state.data.stats.play
+	while game.state.data.stats.play < clock + 3.0 and not stuck():
+		await process_frame
+	await press("Try to save again")
+	await wait_words("XP each")
+	ok(game.state.data.stats.play > State.load_run().stats.play + 2.0, "a while later the clock has moved on from the file's (or this tests nothing)")
+	ok("This win is kept" in words() and not "fight this one again" in words(), "tried again then, and still refused: the win is still kept, and it says so")
+	game.redraw.call()
+	await process_frame
+	ok("This win is kept" in words(), "also when the card is drawn again")
 	DirAccess.remove_absolute(dir)
 	await press("Try to save again")
 	while "NOT SAVED" in words() and not stuck():
@@ -468,6 +479,8 @@ func bad() -> void:
 	ok(st.win_is_kept(), "the win in the file is this one")
 	st.mark_read(1)
 	ok(st.win_is_kept(), "also from past the card")
+	st.data.stats.play += 60.0
+	ok(st.win_is_kept(), "and a minute later")
 	for change in [func(d): d.lead = "torque", func(d): d.cash += 1, func(d): d.foxes.vig.xp += 1, func(d): d.stats.battles += 1, func(d): d.won.res.xp += 1, func(d): d.items.clear()]:
 		var other := State.new(st.data.duplicate(true))
 		change.call(other.data)
