@@ -21,8 +21,10 @@ No mesh or paint is copied from the approved rigs; the one picture reused is the
   `python3 tools/rig/relax_hands.py cast/hand/<fox>.glb <size>` (1.03 Vig, 1.0 Draper, 1.05 the other three), then
   `python3 tools/rig/ride_cuffs.py cast/hand/<fox>.glb <metres>` (0.085 Torque, 0.07 Vig and Claude; not the others).
   Vig only: `python3 tools/rig/vig_third_blink.py cast/hand/vig.glb` (below).
-  Last, `python3 tools/rig/split_shapes.py cast/hand/<fox>.glb`: the shape keys go on a face mesh and a paws mesh, so the
+  Then `python3 tools/rig/split_shapes.py cast/hand/<fox>.glb`: the shape keys go on a face mesh and a paws mesh, so the
   other 90% of the points aren't stored again for each of them. `tests/fox_parts_tests.gd` fails if it's forgotten.
+  Last, all but Vig: `python3 tools/rig/soft_ears.py cast/hand/<fox>.glb`, which lays the fur in the ears down. Standing up
+  it looked like teeth from the side. The same test fails if it's forgotten.
 - **Arms in play:** `episode/acting.gd` poses the whole arm over `idle` and `walk`. `chat` and `talk_kinemiq` aren't used:
   they hold the arms out. The poses are in `episode/arm_poses.gd`, which `tools/rig/solve_arm.py` writes: each one is solved
   for each fox, because Torque's forearm is 0.165 m and Vig's 0.288. `tests/fox_arms_tests.gd` checks them, and doesn't

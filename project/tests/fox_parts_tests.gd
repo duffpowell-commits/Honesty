@@ -4,6 +4,7 @@ extends SceneTree
 ## the pictures are stored lossy. Where the parts meet, every simplified copy that could be on screen keeps the same edge,
 ## so no crack opens on a fox further off. Before that each fox took 21 to 24 MB; now it's about 5.
 ##   godot --headless --path project --script res://tests/fox_parts_tests.gd
+## Also: the fur in the ears runs up the ear. It used to be a row of white points across it, which read as teeth.
 ## Last line: FOX PARTS PASS or FOX PARTS FAIL.
 
 const FACE := ["blink", "bare", "brow_down", "brow_sad", "brow_up", "frown", "jaw_open", "smile", "snarl", "tongue_out"]
@@ -54,6 +55,46 @@ func _cuts(id: String, fox: Node) -> void:
 				gone += cut.keys().filter(func(k): return not there.has(k)).size()
 	check(gone == 0 and copies > 0, "%s's parts still meet in all %d simplified copies%s" % [id, copies, "" if gone == 0 else ", but %d points of the cut are missing" % gone])
 
+## A lock of ear fur is a loose piece of 26 triangles on an ear bone; nothing else on an ear is that size.
+func _ears(id: String, fox: Node) -> void:
+	var m: MeshInstance3D = fox.find_children(id, "MeshInstance3D", true, false)[0]
+	var a: Array = m.mesh.surface_get_arrays(0)
+	var at: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	var ix: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+	var wide: int = a[Mesh.ARRAY_BONES].size() / at.size()
+	var up := {}               # corner -> another corner of the same piece
+	var top := func(k):
+		while up[k] != k:
+			up[k] = up[up[k]]
+			k = up[k]
+		return k
+	var tris: Array = []
+	for t in range(0, ix.size(), 3):
+		var on := 0.0
+		for w in wide:
+			if str(m.skin.get_bind_name(a[Mesh.ARRAY_BONES][ix[t] * wide + w])).begins_with("ear_"):
+				on += a[Mesh.ARRAY_WEIGHTS][ix[t] * wide + w]
+		if on < 0.5:
+			continue
+		var keys := [_key(at[ix[t]]), _key(at[ix[t + 1]]), _key(at[ix[t + 2]])]
+		for k in keys:
+			if not up.has(k):
+				up[k] = k
+		up[top.call(keys[1])] = top.call(keys[0])
+		up[top.call(keys[2])] = top.call(keys[0])
+		tris.append(keys)
+	var count := {}
+	var box := {}
+	for keys in tris:
+		var one = top.call(keys[0])
+		count[one] = count.get(one, 0) + 1
+		for k in keys:
+			var p := Vector3(k)
+			box[one] = box[one].expand(p) if box.has(one) else AABB(p, Vector3.ZERO)
+	var locks := count.keys().filter(func(k): return count[k] == 26)
+	var flat := locks.filter(func(k): return box[k].size.y < box[k].size.x * 0.95)
+	check(locks.size() >= 6 and flat.size() * 2 <= locks.size(), "%s's ear fur runs up his ears (%d of %d locks lie across)" % [id, flat.size(), locks.size()])
+
 func _initialize() -> void:
 	for id in ["vig", "blitzo", "torque", "claude", "draper"]:
 		var fox: Node = load("res://cast/hand/%s.glb" % id).instantiate()
@@ -68,6 +109,7 @@ func _initialize() -> void:
 		check(lost.is_empty(), "%s has every face and paw shape%s" % [id, "" if lost.is_empty() else ", but not " + ", ".join(lost)])
 		check(copied < 5000, "%s's shapes are only on his face and paws (%d points at most)" % [id, copied])
 		_cuts(id, fox)
+		_ears(id, fox)
 		fox.free()
 		var size := 0
 		for f in ["%s.glb" % id, "%s_%s_rep_col.jpg" % [id, id], "%s_%s_rep_nrm.png" % [id, id]]:

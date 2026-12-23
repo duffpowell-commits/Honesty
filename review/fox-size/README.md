@@ -1,12 +1,13 @@
 # The smaller foxes: what was looked at
 
-The models here are the ones at `0b727af`. "Before" is #33 at `fb8e9c4`. Everything is drawn by Godot 4.8 on a computer without a screen, not on a phone.
+The models here are the ones at `0b727af`, except in `ears.jpg`: the ears were changed after the other pictures were taken. "Before" is #33 at `fb8e9c4`. Everything is drawn by Godot 4.8 on a computer without a screen, not on a phone.
 
 | File | What it shows |
 |---|---|
 | `faces.jpg`, `dialogue.jpg`, `fight.jpg` | Before and after, standing still |
 | `motion-walking.jpg` | The crew walking in to a fight on the game's own camera, before and after, same frames. In the second pair of rows Draper is near left and Vig near right |
 | `motion-talking.jpg` | The game's face shot, a shrug, the mouth opening and shutting and a blink, before and after. The script moves the mouth; nothing in the game does yet |
+| `ears.jpg` | The ear fur, before and after `tools/rig/soft_ears.py` |
 | `motion.txt` | How far each of those pictures is from the one before |
 | `levels.jpg` | Every simplified copy of every fox, forced on, 2.7 m from the camera, with its triangle count |
 | `levels.txt` | Each copy's triangles and `edge_length`, and the triangles Godot really draws from 1.6 to 34 m |
