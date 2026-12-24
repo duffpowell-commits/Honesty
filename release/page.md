@@ -1,4 +1,4 @@
-An early Android test build of The Slop Wars, a turn-based comedy from 3i'd Fox Studios. Four foxes have a game to finish, and the office printer has other plans.
+An early Android test build of Total Foxup, a turn-based comedy from 3i'd Fox Studios. Four foxes have a game to finish, and the office printer has other plans.
 
 **To play:** tap `{apk}` below, open it, and let your phone install it. You need Android 7 or newer on a 64-bit phone.
 

@@ -230,7 +230,7 @@ func _install() -> bool:
 		words.text = "The file isn’t whole, so I didn’t open it. Press Update now to download it again."
 		return false
 	go.text = "Install"
-	words.text = "Android will ask you to confirm. The first time, allow Slop Wars to install apps, then come back and press Install."
+	words.text = "Android will ask you to confirm. The first time, allow Total Foxup to install apps, then come back and press Install."
 	handed += 1
 	if OS.get_name() == "Android" and OS.shell_open(ProjectSettings.globalize_path(APK)) != OK:
 		words.text = "Android didn’t open the installer. Press Install to try again."

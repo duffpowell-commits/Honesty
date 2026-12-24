@@ -237,7 +237,7 @@ jobs:
       - name: Put it on the page, version.json last
         run: |
           set -euo pipefail
-          title="The Slop Wars: test build"
+          title="Total Foxup: test build"
           if gh release view play > /dev/null 2>&1; then
             gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/play" -f sha="$GITHUB_SHA" -F force=true > /dev/null
           else
