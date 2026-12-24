@@ -137,6 +137,19 @@ class Game {
 	async leave_behind(files) {
 		await this.tap(NEW, 5);                 // the first save makes the folder in there
 		if (!await this.until(async () => (await this.slow())[OPENING], 25)) throw new Error('no save ever got to IndexedDB');
+		// The page's own copies (web/shell.html, KEEP) go too: with one of those left the game would rather have it.
+		await this.page.evaluate(async () => {
+			if (!(await indexedDB.databases()).some(d => d.name === 'fox-crew-saves')) return;
+			await new Promise((ok, no) => {
+				const o = indexedDB.open('fox-crew-saves');
+				o.onerror = no;
+				o.onsuccess = () => {
+					const t = o.result.transaction('saves', 'readwrite');
+					t.objectStore('saves').clear();
+					t.oncomplete = () => { o.result.close(); ok(); };
+				};
+			});
+		});
 		await this.page.evaluate(files => new Promise((ok, no) => {
 			localStorage.clear();
 			const o = indexedDB.open('/userfs');
