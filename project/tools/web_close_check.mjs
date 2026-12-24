@@ -169,15 +169,16 @@ function unpaid(before, after) {
 		while (xp >= xp_to_next(lv) && lv < 99) xp -= xp_to_next(lv++);
 		if (g.lv !== lv || g.xp !== xp) no.push(`${id} level ${f.lv} with ${f.xp} XP, then ${g.lv} with ${g.xp}, for a win of ${res.xp}`);
 	}
-	const together = after.stats.batons + after.stats.duals > before.stats.batons + before.stats.duals, ups = {};
-	let grew = false, full = false;
+	const together = after.stats.batons + after.stats.duals - before.stats.batons - before.stats.duals, ups = {};
+	let grew = 0, full = false;
 	for (const [pair, n] of Object.entries(before.bonds)) {
 		const now = after.bonds[pair];
 		if (now !== n && now !== Math.min(20, n + 1)) no.push(`the bond ${pair} went from ${n} to ${now}`);
 		if (rank_for(now) > rank_for(n)) ups[pair] = rank_for(now);
-		grew ||= now > n; full ||= n === 20;
+		grew += now > n; full ||= n === 20;
 	}
-	if (grew && !together || together && !grew && !full) no.push(grew ? 'a bond grew with no baton or dual tech' : 'a baton or dual tech grew no bond');
+	// A baton or a dual tech brings one pair closer, and a pair only once a fight.
+	if (grew > together || together > 0 && !grew && !full) no.push(`${grew} bonds grew with ${together} batons and dual techs`);
 	const card = Object.fromEntries((res.rank_up || []).map(([a, b, rank]) => [[a, b].sort().join('|'), rank]));
 	for (const pair of new Set([...Object.keys(ups), ...Object.keys(card)])) if (ups[pair] !== card[pair]) no.push(`${pair} is at rank ${ups[pair] ?? 'no new one'}, and the card says ${card[pair] ?? 'nothing'}`);
 	return no;
@@ -258,6 +259,10 @@ const parts = {
 		const up = n => [[...a.split('|'), n]];
 		check(bonded(1, 2, up(1)) === 0 && bonded(4, 5, up(2)) === 0 && bonded(2, 3, []) === 0 && bonded(20, 20, []) === 0, 'pay: a bond that ranks up, one that only grows, and a full one that can\'t');
 		check(bonded(0, 1, up(1)) > 0 && bonded(1, 2, up(2)) > 0 && bonded(1, 2, []) > 0 && bonded(0, 2, up(1)) > 0, 'pay: a rank the points don\'t reach, the wrong rank, a rank the card leaves out, and two points for one fight all fail');
+		const all = copy(before), up10 = copy(good);
+		for (const p of Object.keys(all.bonds)) { all.bonds[p] = 2; up10.bonds[p] = 3; }
+		up10.won.res.rank_up = []; up10.stats.batons = all.stats.batons + 1;
+		check(Object.keys(all.bonds).length === 10 && unpaid(all, up10).length === 1, 'pay: one baton that grows all ten bonds fails');
 		const top = copy(before), more = copy(good);
 		Object.assign(top.foxes.vig, { lv: 99, xp: 19329 }); Object.assign(more.foxes.vig, { lv: 99, xp: 19354 });
 		check(unpaid(top, more).length === 0, 'pay: a fox at level 99 keeps the XP and the level');
