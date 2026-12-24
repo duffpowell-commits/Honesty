@@ -9,13 +9,15 @@
 // starting over always happens between the list and the copy, however fast or slow the machine is.
 //   campaign    A run on the map, Save and quit, NEW CAMPAIGN, Erase and start.
 //   opening     A run at the grill, Title screen, New game, Erase and start.
-//   unreadable  A new campaign over a save nobody can read: that one is moved aside,
-//               the only time a player's tap takes a save's file away.
+//   unreadable  A new campaign over a save nobody can read: that one is moved aside, which with
+//   aside       New game in the opening over one, is the only time a player's tap takes a save's file away.
 //   prologue    The campaign, its PROLOGUE button, the campaign and PROLOGUE again, in one tab, which has to live through it.
-// Each of the first three times: the copy ends without an error, and the browser's own copy, read straight from IndexedDB, holds
-// the new run and not the old one. (The quick copy in localStorage would bring the new run back anyway: web_save.gd.)
-// To see it fail, put State.erase() after the answer to START OVER? in campaign/campaign.gd: the campaign part then ends with
-// that same error. So nothing a player taps may call SaveFile.erase() in a browser as it is now; only autoplay and tests do.
+// The first four each say, in order: the old run is there and a copy that lists its file is waiting, before anything is
+// tapped that starts over; that same copy, let go, writes what it had listed and commits without an error; and a later one
+// leaves the browser with exactly the save the game has now, a newer one, of the new run.
+// To see it fail, put State.erase() after the answer to START OVER? in campaign/campaign.gd: the campaign part then says
+// that the waiting copy stopped with that same error, and the new run is there, so the taps did land. As it is now,
+// nothing a player taps may call SaveFile.erase() in a browser; only autoplay and tests do.
 // Last line: WEB RESTART PASS or WEB RESTART FAIL.
 import { createRequire } from 'module'; import http from 'http'; import fs from 'fs'; import os from 'os'; import path from 'path';
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_CORE || 'playwright-core');
@@ -45,8 +47,20 @@ class Game {
 			const raf = window.requestAnimationFrame.bind(window);
 			window.requestAnimationFrame = f => raf(t => { window.frames_run++; f(t); });
 			window.held = [];            // answers from IndexedDB that are being kept back
+			window.copies = [];          // each copy Godot has begun: what it wrote, whether that was committed, and what went wrong
+			const now = () => window.copies.at(-1), name = k => String(k).split('/').pop();
+			const put = IDBObjectStore.prototype.put, begin = IDBDatabase.prototype.transaction, error = console.error;
+			IDBObjectStore.prototype.put = function (v, k) { if (now() && v && v.contents) now().wrote[name(k)] = new TextDecoder().decode(v.contents); return put.call(this, v, k); };
+			IDBDatabase.prototype.transaction = function (stores, mode, ...a) {
+				const t = begin.call(this, stores, mode, ...a), c = now();
+				if (mode === 'readwrite' && c) for (const end of ['complete', 'abort']) t.addEventListener(end, () => { c.ended = end; });
+				return t;
+			};
+			console.error = (...a) => { if (now() && /IDB|sync/i.test(a.join(' '))) now().errors.push(a.join(' ').slice(0, 160)); error(...a); };
 			const real = IDBIndex.prototype.openKeyCursor;
 			IDBIndex.prototype.openKeyCursor = function (...a) {
+				window.copies.push({ wrote: {}, ended: '', errors: [] });
+				if (window.hold && !window.held.length) window.the_held = window.copies.length - 1;
 				const q = real.apply(this, a), out = {}, last = () => out.onsuccess({ target: { result: null } });
 				q.onsuccess = e => { if (e.target.result) out.onsuccess(e); else if (window.hold) window.held.push(last); else last(); };
 				q.onerror = e => out.onerror && out.onerror(e);
@@ -116,21 +130,34 @@ class Game {
 	// From here on the next copy lists its files and then waits.
 	hold() { return this.page.evaluate(() => { window.hold = true; }); }
 	waiting() { return this.page.evaluate(() => window.held.length); }
-	// Said before starting over, or the copy could as well have begun after it, and the part would test nothing.
-	async on_its_way(what) { check(await this.waiting() === 1, `${what}: before starting over, a copy has listed its files and not copied them yet`); }
+	quick(file) { return this.page.evaluate(k => localStorage.getItem(k) || '', 'save:user://' + file); }
+	// Before starting over: the old run is there, in `text`, and a copy set off by `by` waits. Without this the copy could as
+	// well have begun afterwards, and the part would test nothing.
+	async ready(what, by, old, text) {
+		check(old.test(text), `${what}: before starting over, the old run is there`);
+		check(await this.waiting() === 1, `${what}: and a copy has listed its files and not copied them yet`);
+		this.by = by;
+	}
 	async let_go(what) {
-		check(await this.waiting() === 1, `${what}: and it is still waiting after`);
+		check(await this.waiting() === 1, `${what}: started over, with that copy still waiting`);
 		await this.page.evaluate(() => window.let_go());
+		const it = () => this.page.evaluate(() => window.copies[window.the_held]);
+		await this.until(async () => { const c = await it(); return c.ended || c.errors.length; }, 25);
+		const c = await it();
+		check(c.ended === 'complete' && !c.errors.length && c.wrote[this.by], `${what}: that same copy wrote ${this.by} and was committed${c.errors.length ? ': ' + c.errors.join(' | ') : ''}`);
 	}
 	async leave() { await this.browser.close().catch(() => {}); fs.rmSync(this.profile, { recursive: true, force: true }); }
 }
 
-// The slow copy gets the new run, and nothing went wrong on the way.
+const rev = text => Number(/^rev=(\d+)/m.exec(text)?.[1] || 0);
+// The browser ends up with exactly the save the game has now: the new run, newer than `old`.
 async function settled(g, what, file, fresh, old) {
-	const there = await g.until(async () => fresh.test((await g.slow())[file] || ''), 25);
-	check(there, `${what}: the browser's own copy is the new run`);
-	check(!old.test((await g.slow())[file] || ''), `${what}: and nothing of the old one is left in it`);
-	check(g.errors.length === 0, `${what}: no copy stopped halfway${g.errors.length ? ': ' + g.errors.join(' | ') : ''}`);
+	const same = await g.until(async () => { const q = await g.quick(file); return fresh.test(q) && (await g.slow())[file] === q; }, 25);
+	const last = (await g.slow())[file] || '';
+	check(same, `${what}: the browser's own copy is the new run, letter for letter what the game saved`);
+	check(rev(last) > rev(old), `${what}: and a newer save than the old one (${rev(old)}, then ${rev(last)})`);
+	const wrong = await g.page.evaluate(() => window.copies.flatMap(c => c.errors));
+	check(wrong.length === 0 && g.errors.length === 0, `${what}: no copy stopped halfway${wrong.length ? ': ' + wrong.join(' | ') : ''}`);
 }
 
 const HERE = path.dirname(new URL(import.meta.url).pathname), ON_THE_MAP = fs.readFileSync(path.join(HERE, 'qa_saves', 'on_the_map.cfg'), 'utf8');
@@ -140,6 +167,9 @@ async function sound(g) {
 	await g.tap([565, 41], 2);
 	await g.tap([422, 198], 2, 'sound');
 	await g.tap([651, 41], 2);
+}
+async function kept_beside(g, what, file, old) {
+	check(await g.until(async () => (await g.slow())[file + '.unreadable'] === old, 15), `${what}: the one nobody could read is beside it, byte for byte`);
 }
 async function quit_to_title(g) {
 	await g.tap([70, 350], 3, 'menu');
@@ -152,14 +182,15 @@ const parts = {
 		await g.tap([422, 361], 9);                 // The campaign
 		await g.hold();
 		await g.tap([147, 345], 6, 'map');          // Continue: it saves as it comes to the map
-		await g.on_its_way('campaign');
 		await quit_to_title(g);
 		await g.tap([422, 345], 3, 'start_over');   // New campaign
+		const old = await g.quick(CAMPAIGN);
+		await g.ready('campaign', CAMPAIGN, /"lead": "torque"/, old);
 		await g.tap([572, 168], 3, 'erased');       // Erase and start
 		await g.let_go('campaign');
 		await g.tap([572, 141], 5, 'lead');         // Normal
 		await g.tap([100, 250], 3, 'new');          // Vig leads
-		await settled(g, 'campaign', CAMPAIGN, /"lead": "vig"/, /"lead": "torque"/);
+		await settled(g, 'campaign', CAMPAIGN, /"lead": "vig"/, old);
 	},
 	async opening(g) {
 		await g.open();
@@ -167,40 +198,59 @@ const parts = {
 		await g.tap([798, 88], 4);                  // Skip, to the grill
 		await g.hold();
 		await g.tap([420, 354], 5, 'looked');       // Look inside both: a step, saved
-		await g.on_its_way('opening');
 		await g.tap([798, 35], 2);                  // Menu
 		await g.tap([565, 41], 2, 'settings');
 		await g.tap([545, 246], 6, 'title');        // Title screen
 		await g.tap([328, 361], 3, 'start_over');   // New game
+		const old = await g.quick(OPENING);
+		await g.ready('opening', OPENING, /"lunch": 1/, old);
 		await g.tap([312, 234], 5, 'new');          // Erase and start
 		await g.let_go('opening');
-		await settled(g, 'opening', OPENING, /chapter="opening"/, /"lunch": 1/);
+		await settled(g, 'opening', OPENING, /chapter="opening"[^]*"lunch": 0/, old);
 	},
 	async unreadable(g) {
+		const old = ON_THE_MAP.slice(0, 900);
 		await g.open();
-		await g.leave_behind([[CAMPAIGN, ON_THE_MAP.slice(0, 900)]]);
+		await g.leave_behind([[CAMPAIGN, old]]);
 		await g.hold();
 		await sound(g);                             // a save, and the copy it starts is held
-		await g.on_its_way('unreadable');
 		await g.tap([422, 361], 9, 'title');        // The campaign, with no Continue
 		await g.tap([290, 345], 3);                 // New campaign
-		await g.tap([572, 141], 5);                 // Normal
-		await g.tap([100, 250], 3, 'new');          // Vig leads
+		await g.tap([572, 141], 5, 'lead');         // Normal
+		await g.ready('unreadable', OPENING, /"difficulty": "normal"/, (await g.slow())[CAMPAIGN]);
+		await g.tap([100, 250], 3, 'new');          // Vig leads: the old file is moved aside and the new one written
 		await g.let_go('unreadable');
-		await settled(g, 'unreadable', CAMPAIGN, /"lead": "vig"/, /"lead": "torque"/);
-		check(await g.until(async () => (await g.slow())[CAMPAIGN + '.unreadable'] === ON_THE_MAP.slice(0, 900), 15), 'unreadable: the one nobody could read is beside it, byte for byte');
+		await settled(g, 'unreadable', CAMPAIGN, /"lead": "vig"/, old);
+		await kept_beside(g, 'unreadable', CAMPAIGN, old);
+	},
+	async aside(g) {
+		const old = '[run]\n\nchapter="patty"\nstats={"turns": 4, "mis';
+		await g.open();
+		await g.leave_behind([[CAMPAIGN, ON_THE_MAP], [OPENING, old]]);
+		await g.tap([422, 361], 9);                 // The campaign: the prologue's title can't save beside a file it can't read
+		await g.hold();
+		await g.tap([147, 345], 6);
+		await quit_to_title(g);
+		await g.tap([697, 345], 9, 'title');        // Prologue, with no Continue
+		await g.ready('aside', CAMPAIGN, /chapter="patty"/, (await g.slow())[OPENING]);
+		await g.tap(NEW, 5, 'new');                 // New game: the old file is moved aside and the new one written
+		await g.let_go('aside');
+		await settled(g, 'aside', OPENING, /chapter="opening"/, old);
+		await kept_beside(g, 'aside', OPENING, old);
 	},
 	async prologue(g) {
 		await g.open();
 		for (const time of ['first', 'second']) {
 			await g.tap([422, 361], 9, 'campaign_' + time);
 			await g.tap([555, 345], 9, 'prologue_' + time);
-			const said = () => g.page.evaluate(k => /sound=(\w+)/.exec(localStorage.getItem(k) || '')?.[1] || '', 'save:user://' + OPENING), was = await said();
+			const said = async () => /sound=(\w+)/.exec(await g.quick(OPENING))?.[1] || '', was = await said();
 			await sound(g);                         // a save only the prologue's title makes
 			check(await said() !== was, `prologue: the ${time} time, the prologue's title is up and answers`);
 		}
 	},
 };
+const unknown = (only || []).filter(k => !parts[k]);
+if (unknown.length || only?.length === 0) { console.log(`WEB RESTART FAIL (no such part: ${unknown.join(', ')})`); process.exit(1); }
 for (const k of Object.keys(parts).filter(k => !only || only.includes(k))) {
 	const g = new Game(k);
 	await parts[k](g).catch(e => check(false, `${k}: ${e.message}`));
