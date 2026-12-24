@@ -27,6 +27,8 @@
 #   - tests/campaign_foes.gd: every enemy has its model, clips, budgets and feet on the floor
 #   - tests/four_fox_tests.gd and tests/fox_arms_tests.gd: the crew walks to its marks, stands with the arms down and
 #     the fingers curled, and gestures are short
+#   - tests/campaign_settings.gd at 390x844 and 844x390: Reduce motion and Sound by real taps, the opening's save survives
+#     them, and with motion reduced nothing but an attack moves
 #   - tests/campaign_shots.gd  at 390x844 and 844x390 (screenshots, not a test) when WIDE_SHOTS is set
 # A run passes only if it prints its PASS line and the log has no script error.
 # Last line: WIDE CHECKS PASS or WIDE CHECKS FAIL.
@@ -89,6 +91,10 @@ done
 for size in 390x844 844x390; do
 	win "$size" "$out/first-fight-$size.log" campaign_first_fight.gd
 	judge "first fight $size" "$out/first-fight-$size.log" "^CAMPAIGN FIRST FIGHT PASS"
+done
+for size in 390x844 844x390; do
+	win "$size" "$out/settings-$size.log" campaign_settings.gd
+	judge "settings and reduced motion $size" "$out/settings-$size.log" "^CAMPAIGN SETTINGS PASS"
 done
 win 390x844 "$out/turn-pick.log" campaign_turn_pick.gd
 judge "turning the phone while picking a target" "$out/turn-pick.log" "^CAMPAIGN TURN PICK PASS"
