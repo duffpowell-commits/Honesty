@@ -11,7 +11,7 @@
 //   opening     A run at the grill, Title screen, New game, Erase and start.
 //   unreadable  A new campaign over a save nobody can read: that one is moved aside, which with
 //   aside       New game in the opening over one, is the only time a player's tap takes a save's file away.
-//   prologue    The campaign, its PROLOGUE button, the campaign and PROLOGUE again, in one tab, which has to live through it.
+//   prologue    The campaign, a step onto the map, PROLOGUE, and all of that again, in one tab, which has to live through it.
 // The first four each say, in order: the old run is there and a copy that lists its file is waiting, before anything is
 // tapped that starts over; that same copy, let go, writes what it had listed and commits without an error; and a later one
 // leaves the browser with exactly the save the game has now, a newer one, of the new run.
@@ -34,8 +34,8 @@ const OPENING = 'episode_v1.cfg', CAMPAIGN = 'campaign_v1.cfg';
 const SIZE = 0.5;           // of 844x390, where the places tapped below are: without a graphics card, fewer pixels is most of the speed
 const NEW = [232, 361];
 const wait = s => new Promise(ok => setTimeout(ok, s * 1000));
-let fails = 0;
-const check = (ok, what) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + what); fails += ok ? 0 : 1; };
+let fails = 0, checks = 0;
+const check = (ok, what) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + what); checks++; fails += ok ? 0 : 1; };
 
 class Game {
 	constructor(name) { this.name = name; this.profile = fs.mkdtempSync(path.join(os.tmpdir(), 'web-restart-')); }
@@ -48,20 +48,31 @@ class Game {
 			window.requestAnimationFrame = f => raf(t => { window.frames_run++; f(t); });
 			window.held = [];            // answers from IndexedDB that are being kept back
 			window.copies = [];          // each copy Godot has begun: what it wrote, whether that was committed, and what went wrong
-			const now = () => window.copies.at(-1), name = k => String(k).split('/').pop();
-			const put = IDBObjectStore.prototype.put, begin = IDBDatabase.prototype.transaction, error = console.error;
-			IDBObjectStore.prototype.put = function (v, k) { if (now() && v && v.contents) now().wrote[name(k)] = new TextDecoder().decode(v.contents); return put.call(this, v, k); };
+			// Godot goes from the last answer straight into the copying, so what is begun while a copy's answer is being given is
+			// that copy's own: its transaction, and with it every write in there.
+			let running = null;
+			const owner = new WeakMap(), put = IDBObjectStore.prototype.put, begin = IDBDatabase.prototype.transaction, error = console.error;
 			IDBDatabase.prototype.transaction = function (stores, mode, ...a) {
-				const t = begin.call(this, stores, mode, ...a), c = now();
-				if (mode === 'readwrite' && c) for (const end of ['complete', 'abort']) t.addEventListener(end, () => { c.ended = end; });
+				const t = begin.call(this, stores, mode, ...a), c = running;
+				if (mode === 'readwrite' && c) {
+					owner.set(t, c);
+					for (const end of ['complete', 'abort']) t.addEventListener(end, () => { c.ended = end; });
+				}
 				return t;
 			};
-			console.error = (...a) => { if (now() && /IDB|sync/i.test(a.join(' '))) now().errors.push(a.join(' ').slice(0, 160)); error(...a); };
+			IDBObjectStore.prototype.put = function (v, k) {
+				const q = put.call(this, v, k), c = owner.get(this.transaction);
+				if (c && v && v.contents) { const text = new TextDecoder().decode(v.contents); q.addEventListener('success', () => { c.wrote[String(k).split('/').pop()] = text; }); }
+				return q;
+			};
+			console.error = (...a) => { const c = running || window.copies.at(-1); if (c && /IDB|sync/i.test(a.join(' '))) c.errors.push(a.join(' ').slice(0, 160)); error(...a); };
 			const real = IDBIndex.prototype.openKeyCursor;
 			IDBIndex.prototype.openKeyCursor = function (...a) {
-				window.copies.push({ wrote: {}, ended: '', errors: [] });
+				const copy = { wrote: {}, ended: '', errors: [] };
+				window.copies.push(copy);
 				if (window.hold && !window.held.length) window.the_held = window.copies.length - 1;
-				const q = real.apply(this, a), out = {}, last = () => out.onsuccess({ target: { result: null } });
+				const q = real.apply(this, a), out = {};
+				const last = () => { const was = running; running = copy; try { out.onsuccess({ target: { result: null } }); } finally { running = was; } };
 				q.onsuccess = e => { if (e.target.result) out.onsuccess(e); else if (window.hold) window.held.push(last); else last(); };
 				q.onerror = e => out.onerror && out.onerror(e);
 				return out;
@@ -101,6 +112,22 @@ class Game {
 				};
 			};
 		}));
+	}
+	// One save as both of them hold it, read in the same moment.
+	both(file) {
+		return this.page.evaluate(file => new Promise((ok, no) => {
+			const o = indexedDB.open('/userfs');
+			o.onerror = no;
+			o.onsuccess = () => {
+				let slow = '';
+				o.result.transaction('FILE_DATA').objectStore('FILE_DATA').openCursor().onsuccess = e => {
+					const c = e.target.result;
+					if (!c) { o.result.close(); return ok({ slow, quick: localStorage.getItem('save:user://' + file) || '' }); }
+					if (c.value.contents && c.key.split('/').pop() === file) slow = new TextDecoder().decode(c.value.contents);
+					c.continue();
+				};
+			};
+		}), file);
 	}
 	async until(test, secs) {
 		for (const began = Date.now(); Date.now() - began < secs * 1000; await wait(0.2)) if (await test()) return true;
@@ -152,10 +179,11 @@ class Game {
 const rev = text => Number(/^rev=(\d+)/m.exec(text)?.[1] || 0);
 // The browser ends up with exactly the save the game has now: the new run, newer than `old`.
 async function settled(g, what, file, fresh, old) {
-	const same = await g.until(async () => { const q = await g.quick(file); return fresh.test(q) && (await g.slow())[file] === q; }, 25);
-	const last = (await g.slow())[file] || '';
-	check(same, `${what}: the browser's own copy is the new run, letter for letter what the game saved`);
-	check(rev(last) > rev(old), `${what}: and a newer save than the old one (${rev(old)}, then ${rev(last)})`);
+	let now = { slow: '', quick: '' };
+	const same = () => fresh.test(now.quick) && now.slow === now.quick, newer = () => rev(now.slow) > rev(old);
+	await g.until(async () => { now = await g.both(file); return same() && newer(); }, 25);
+	check(same(), `${what}: the browser's own copy is the new run, letter for letter what the game saved`);
+	check(newer(), `${what}: and, in that same look, a newer save than the old one (${rev(old)}, then ${rev(now.slow)})`);
 	const wrong = await g.page.evaluate(() => window.copies.flatMap(c => c.errors));
 	check(wrong.length === 0 && g.errors.length === 0, `${what}: no copy stopped halfway${wrong.length ? ': ' + wrong.join(' | ') : ''}`);
 }
@@ -240,22 +268,31 @@ const parts = {
 	},
 	async prologue(g) {
 		await g.open();
+		await g.leave_behind([[CAMPAIGN, ON_THE_MAP]]);
 		for (const time of ['first', 'second']) {
+			const before = rev(await g.quick(CAMPAIGN));
 			await g.tap([422, 361], 9, 'campaign_' + time);
-			await g.tap([555, 345], 9, 'prologue_' + time);
+			await g.tap([147, 345], 6);             // Continue: a save only the campaign makes
+			const after = await g.quick(CAMPAIGN);
+			check(/"lead": "torque"/.test(after) && rev(after) > before, `prologue: the ${time} time, the campaign is up and saves (${before}, then ${rev(after)})`);
+			await quit_to_title(g);
+			await g.tap([697, 345], 9, 'prologue_' + time);
 			const said = async () => /sound=(\w+)/.exec(await g.quick(OPENING))?.[1] || '', was = await said();
 			await sound(g);                         // a save only the prologue's title makes
 			check(await said() !== was, `prologue: the ${time} time, the prologue's title is up and answers`);
+			check(g.errors.length === 0, `prologue: the ${time} time, no errors on the way${g.errors.length ? ': ' + g.errors.join(' | ') : ''}`);
 		}
 	},
 };
-const unknown = (only || []).filter(k => !parts[k]);
+const unknown = (only || []).filter(k => !Object.hasOwn(parts, k));
 if (unknown.length || only?.length === 0) { console.log(`WEB RESTART FAIL (no such part: ${unknown.join(', ')})`); process.exit(1); }
 for (const k of Object.keys(parts).filter(k => !only || only.includes(k))) {
 	const g = new Game(k);
+	const before = checks;
 	await parts[k](g).catch(e => check(false, `${k}: ${e.message}`));
+	if (checks === before) check(false, `${k}: it checked nothing`);
 	await g.leave();
 }
 server.close();
-console.log(fails ? `WEB RESTART FAIL (${fails})` : 'WEB RESTART PASS');
-process.exit(fails ? 1 : 0);
+console.log(fails || !checks ? `WEB RESTART FAIL (${fails} of ${checks})` : 'WEB RESTART PASS');
+process.exit(fails || !checks ? 1 : 0);
