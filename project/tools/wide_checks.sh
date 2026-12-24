@@ -24,6 +24,7 @@
 #   - tests/browser_save.gd: a browser closed right after a step keeps it (tools/web_close_check.mjs tries it in a real one)
 #   - tests/campaign_save.gd: a full disk never costs the campaign's save, and leaving unsaved asks first
 #   - tests/campaign_clear_card.gd: a won fight closed on its CLEAR card comes back to that card, and is paid once
+#   - tests/campaign_to_prologue.gd: PROLOGUE, from the campaign's title, opens it with no error behind it
 #   - tests/campaign_foes.gd: every enemy has its model, clips, budgets and feet on the floor
 #   - tests/four_fox_tests.gd and tests/fox_arms_tests.gd: the crew walks to its marks, stands with the arms down and
 #     the fingers curled, and gestures are short
@@ -110,7 +111,7 @@ for size in 390x844 844x390 1386x780; do
 	win "$size" "$out/episode-board-$size.log" episode_board.gd ${WIDE_SHOTS:+"$WIDE_SHOTS/board"}
 	judge "the build board $size" "$out/episode-board-$size.log" "^EPISODE BOARD PASS"
 done
-for t in campaign_save campaign_clear_card campaign_places campaign_fight_route campaign_foes campaign_first_fight; do      # where fights, stories and maps happen; no window needed
+for t in campaign_save campaign_to_prologue campaign_clear_card campaign_places campaign_fight_route campaign_foes campaign_first_fight; do      # where fights, stories and maps happen; no window needed
 	timeout 400 godot --headless --path . --script "res://tests/$t.gd" > "$out/$t.log" 2>&1
 	judge "$t" "$out/$t.log" "^CAMPAIGN .* PASS"
 	grep -E "^route|^PASS  " "$out/$t.log" | sed 's/^/      /'

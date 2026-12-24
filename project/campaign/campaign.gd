@@ -22,6 +22,7 @@ const MUSIC := {"theme": "res://episode/audio/theme.mp3", "field": "res://episod
 	"battle": "res://campaign/audio/battle_loop.ogg", "boss": "res://campaign/audio/boss_loop.ogg"}
 
 signal tapped(id: String)
+signal never                    # nothing emits this: a scene that has been replaced waits on it for good
 signal shape_changed            # the phone was turned (or the window resized): screens redraw for it
 
 ## Sideways screens (wider than 1.15x their height, the episode HUD's rule) lay out on a short wide
@@ -433,7 +434,7 @@ func _title(loaded: Dictionary) -> void:
 			state = State.new(loaded)
 		"prologue":
 			get_tree().change_scene_to_file("res://episode/episode.tscn")
-			await get_tree().create_timer(10.0).timeout
+			await never          # this scene has left the tree: nothing here may run on (a web build crashes on it)
 		"new":
 			if not loaded.is_empty():
 				if await card("START OVER?", "This erases the campaign save.", [["yes", "Erase and start"], ["no", "Keep it"]], "", UI.RED) != "yes":
