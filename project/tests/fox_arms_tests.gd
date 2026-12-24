@@ -9,7 +9,7 @@ extends SceneTree
 
 const Acting = preload("res://episode/acting.gd")
 const RigMover = preload("res://fox_walk/rig_mover.gd")
-const FOXES := ["vig", "blitzo", "torque", "claude"]      # in Acting's order
+const FOXES := ["vig", "blitzo", "torque", "claude", "draper"]      # in Acting's order
 const DT := 1.0 / 30.0
 
 var failed := 0

@@ -1,8 +1,10 @@
 # Hand-built foxes
 
-Torque, Vig, Blitzo and Claude, modelled in code (Blender's Python module) to match the approved designs.
+Torque, Vig, Blitzo, Claude and Draper, modelled in code (Blender's Python module) to match the approved designs.
 No mesh or paint is copied from the approved rigs; the one picture reused is the studio logo on Vig's medal.
 
+- **Draper:** no approved rig exists. His design comes from the title painting (`title/wide_16x9.png`, far right), on Vig's
+  skeleton. The scarf is Duff's pick (Dec 22). He is in the campaign only.
 - **Skeleton:** the approved 25 bones, same names, positions and rotations. No face bones yet.
 - **Default face:** mouth shut, calm. Nothing in the game moves the face, and no clip does.
 - **For the animator:** every head is cut along the lip line, with teeth, a tongue and the inside of the mouth
@@ -16,7 +18,7 @@ No mesh or paint is copied from the approved rigs; the one picture reused is the
   `open_r` (a flat, open paw), `point_l`, `point_r` (one finger out).
 - **Cuffs:** Torque's, Vig's and Claude's turned-back cuffs sit just below the elbow and follow the forearm.
 - **After rebuilding a model**, from `project/`, once each and in this order:
-  `python3 tools/rig/relax_hands.py cast/hand/<fox>.glb <size>` (1.03 Vig, 1.05 the other three), then
+  `python3 tools/rig/relax_hands.py cast/hand/<fox>.glb <size>` (1.03 Vig, 1.0 Draper, 1.05 the other three), then
   `python3 tools/rig/ride_cuffs.py cast/hand/<fox>.glb <metres>` (0.085 Torque, 0.07 Vig and Claude; not the others).
 - **Arms in play:** `episode/acting.gd` poses the whole arm over `idle` and `walk`. `chat` and `talk_kinemiq` aren't used:
   they hold the arms out. The poses are in `episode/arm_poses.gd`, which `tools/rig/solve_arm.py` writes: each one is solved
