@@ -1,5 +1,5 @@
 === About
-The Slop Wars is made by 3i'd Fox Studios. It is built with the Godot Engine and uses the fonts listed here. Each one is used under its own license, printed in full.
+Total Foxup is made by 3i'd Fox Studios. It is built with the Godot Engine and uses the fonts listed here. Each one is used under its own license, printed in full.
 
 GNU FreeFont's source is in this game's public repository, github.com/duffpowell-commits/Honesty, in the folder notices/freefont-source.
 

@@ -36,7 +36,7 @@ func _process(_delta: float) -> bool:
 	if ep == null or not "hud" in ep or ep.hud == null:
 		return false
 	if start < 0:
-		if ep.hud.card.get("title", "") == "SLOP WARS" and not ep.hud._held():
+		if ep.hud.card.get("title", "") == "TOTAL FOXUP" and not ep.hud._held():
 			for b in ep.hud.buttons():
 				if b.key == "card:new" and not b.disabled:
 					_tap(b.rect.get_center())
