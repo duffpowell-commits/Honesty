@@ -1,5 +1,5 @@
 extends RefCounted
-## Slop Wars campaign: every table the campaign runs on. Nothing here has state; state.gd holds the
+## Total Foxup campaign: every table the campaign runs on. Nothing here has state; state.gd holds the
 ## run, battle_core.gd the rules of a fight. Numbers that tune difficulty sit at the top so a
 ## balance pass changes one place (tests/campaign_sim.gd plays the whole campaign on them).
 
