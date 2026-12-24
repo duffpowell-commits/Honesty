@@ -1,5 +1,5 @@
 extends Control
-## Slop Wars, episode one: "We Come in Peace (Probably)". One morning in the studio. Duff asks for one burger
+## Total Foxup, episode one: "We Come in Peace (Probably)". One morning in the studio. Duff asks for one burger
 ## for Wash, Rinse, Regret, his restaurant game, which opens today; the printer Claude never checked makes two,
 ## one raw (lunch(): three taps, nothing to lose). Then four incidents, each caused by how the last was closed:
 ## the build board that passes everything (False Green, which teaches turns, Focus and mess), the Drift Hydra
@@ -496,7 +496,7 @@ func _begin() -> void:
 			buttons = [["continue", "Continue"], ["new", "New game"]]
 		# The campaign follows this morning; it can be started from here at any time.
 		buttons.append(["campaign", "The campaign"])
-		var id: String = await card("SLOP WARS", "Episode 1 · We Come in Peace (Probably)",
+		var id: String = await card("TOTAL FOXUP", "Episode 1 · We Come in Peace (Probably)",
 			"A turn-based morning at 3i’d Fox Studios.\nFour foxes with a game to finish, and one printer with other plans.", buttons, Hud.GOLD, true, true)
 		if id == "campaign":
 			dead = true
@@ -1755,7 +1755,7 @@ func ending() -> void:
 	stage.open_drawer(0, 0.45)
 	cinema(false)
 	_save(false)
-	var id: String = await card("EPISODE COMPLETE", "Slop Wars · We Come in Peace (Probably)",
+	var id: String = await card("EPISODE COMPLETE", "Total Foxup · We Come in Peace (Probably)",
 		"A 3i’d Fox Studios game.\nBuilt by a small studio with AI collaborators; the game page says who did what.\nThe cabinet will return. Tomorrow, in fact.",
 		[["campaign", "Begin the campaign"], ["again", "Play again"], ["to_title", "Title screen"]], Hud.GOLD, true)
 	chapter = "opening"

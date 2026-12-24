@@ -1,4 +1,4 @@
-# Slop Wars: the campaign
+# Total Foxup: the campaign
 
 The full game after the prologue episode (`episode/`, PR #16's round-1 build, kept as the intro). The
 prologue's title card has a "The campaign" button, and its end card has "Begin the campaign". The

@@ -2,13 +2,18 @@
 
 When the screen is sideways (wider than 1.15x its height) the title's whole backdrop is one of these
 paintings, approved by Duff on Dec 19, 2026 (GPT's "Option 4" widescreen title, Drive folder "Slop Wars —
-GPT Title Screen Approval (Dec 19, 2026)"). They are used exactly as delivered: never redrawn, warped,
-stretched or animated.
+GPT Title Screen Approval (Dec 19, 2026)"). They are never warped, stretched or
+animated.
+
+Dec 22, 2026: the game is Total Foxup now (Duff). He kept the picture and picked the gold logo with the fox
+tail, so only the lettering and the wall right behind it changed; nothing below row 309 is touched. The Drive files
+in the table are the originals with the old name. `icon/` holds the app icon from the same logo. Lettering base:
+Almendra Bold Italic, SIL Open Font License 1.1, as a picture only (no font file ships).
 
 | File | Size | SHA-256 | Drive file |
 | --- | --- | --- | --- |
-| `wide_16x9.png` | 2736x1539 | 6630f453c5d5e6105d992d9e42d0e7cc31a98f2e2a95d0bba84b88e0a8aa8a3b | 11WRQNUNzrOhqI_gC1Ssdj3psF1JB9bae |
-| `wide_ultra.png` | 3328x1536 | d7012f5f46440535adf50caddf4cab6f7ec24bcec8ca21f26f8cef655a44ad75 | 1_lt3iDaeyqEQBZCNRt4k3zerwDiKp0bV |
+| `wide_16x9.png` | 2736x1539 | 0dbc23d181d0f25023fb5913a66913d59d110b0a6d8ed9202e3ba148a7182f77 | 11WRQNUNzrOhqI_gC1Ssdj3psF1JB9bae |
+| `wide_ultra.png` | 3328x1536 | b72b4e0a202c61f8ef3d1071d5d88aa970e25e5940388d95c084cde500c81d9b | 1_lt3iDaeyqEQBZCNRt4k3zerwDiKp0bV |
 
 How they are shown (`episode/hud.gd` `_wide_title`, `backdrop_rect`):
 

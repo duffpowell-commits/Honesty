@@ -284,12 +284,14 @@ const FINALE := [
 	"Vig: Don't touch it.",
 ]
 const CREDITS := [
-	"SLOP WARS",
+	"TOTAL FOXUP",
 	"A 3i'd Fox Studios game.",
 	"Design and direction: Duff Powell",
 	"Orchestration and QA: Torque",
 	"Build: Claude, Codex",
-	"Rigs and art: Vig, Blitzo, the studio crew (placeholders until the art pass)",
+	"Rigs and art: Vig, the studio crew",
+	"Images: Gemini",
+	"Playtesting and writing help: Blitzo",
 	"Music: Vig (\"Fox Office After Hours\"), placeholder battle loop",
 	"Some 3D models made with Meshy (CC BY 4.0). Fonts and engine: Settings, Licenses.",
 	"Built with AI collaborators. The game page says who did what.",

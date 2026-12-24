@@ -1,4 +1,4 @@
-# Slop Wars: We Come in Peace (Probably)
+# Total Foxup: We Come in Peace (Probably)
 
 The Honest AI Jam episode. A turn-based morning at 3i’d Fox Studios: four foxes, one filing
 cabinet, one burger, four incidents, no hit points. This folder is the whole episode; the earlier prototype
@@ -205,9 +205,8 @@ What is known to be short of the brief here:
   has not been looked at in the two new incidents.
 - A run saved by the three-incident build during its "belch" or "creep" scene resumes into this
   build's version of that scene, which now refers to an incident that save never played.
-- `project.godot` still carries the prototype's name ("The Slop Wars - Proof Kitchen", which is
-  also the web page title) and its portrait orientation lock. Both were left alone: the name is
-  what the save folder is derived from.
+- The game is Total Foxup since Dec 22, 2026. Its saves stay in the folder the old name made: `project.godot` pins it,
+  and `tests/save_folder_tests.gd` checks the pin.
 - Not checked on a real phone, and the sound has not been judged by ear.
 - Whether the cast models may be distributed publicly was still an open question in the earlier
   disclosure (`/prior-build-disclosure.md`); this episode does not change that.

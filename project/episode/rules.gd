@@ -1,5 +1,5 @@
 extends RefCounted
-## Encounter rules for the Slop Wars episode. Pure state: no nodes, no clock, no dice.
+## Encounter rules for the Total Foxup episode. Pure state: no nodes, no clock, no dice.
 ## Four encounters (green, drift, backlog, scope) share one team resource (Context, which the screen calls
 ## Focus), a turn deadline and the studio's running chaos count: four Context, a job costs one, coffee gives
 ## two back for a turn, every third point of chaos costs one. There is no hit-point bar anywhere: you lose to

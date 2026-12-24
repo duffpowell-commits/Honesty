@@ -164,7 +164,7 @@ var burger: Array = []      # what was tapped in Duff's burger, in order
 func _newcomer() -> void:
 	if ep.chapter in ["patty", "greenlight"] and ep.stage.patties[0].node.position.x > ep.stage.patties[1].node.position.x + 0.3:
 		swapped = true
-	if ep.chapter not in ["opening", "patty"] or ep.hud.phone or ep.hud.card.get("title", "") == "SLOP WARS":
+	if ep.chapter not in ["opening", "patty"] or ep.hud.phone or ep.hud.card.get("title", "") == "TOTAL FOXUP":
 		return
 	for c in ep.hud.box.get_children():
 		if c is Label and not c.is_queued_for_deletion():
@@ -227,7 +227,7 @@ func _process(delta: float) -> bool:
 		return false
 	if not marks.has(ep.chapter):
 		marks[ep.chapter] = sim
-	if title_at < 0.0 and ep.hud.card.get("title", "") == "SLOP WARS":
+	if title_at < 0.0 and ep.hud.card.get("title", "") == "TOTAL FOXUP":
 		title_at = sim
 	if title_at < 0.0 and not splash_seen:
 		var sheet: Control = ep.get_node_or_null("Splash")
@@ -288,7 +288,7 @@ func _process(delta: float) -> bool:
 		var title: String = hud.card.title
 		if seen_cards.is_empty() or seen_cards[-1] != title:
 			seen_cards.append(title)
-			if title == "SLOP WARS" and title_at < 0.0:
+			if title == "TOTAL FOXUP" and title_at < 0.0:
 				title_at = sim
 			print("card: %s  (%.0f s)" % [title, sim])
 		snap("card_" + title.to_lower().replace(" ", "_"))
@@ -391,7 +391,7 @@ func _process(delta: float) -> bool:
 				else:
 					check(ep.stage.fable_body.visible and not Episode.Wardrobe.mesh_of(ep.stage.mover(Rules.CLAUDE).fox).visible,
 						"Claude came back from the save without the Fable body")
-				check(not ({"drift": "INCIDENT 2"}.get(leave_enc, "INCIDENT 3") in seen_cards.slice(seen_cards.rfind("SLOP WARS"))), "the incident restarted instead of resuming")
+				check(not ({"drift": "INCIDENT 2"}.get(leave_enc, "INCIDENT 3") in seen_cards.slice(seen_cards.rfind("TOTAL FOXUP"))), "the incident restarted instead of resuming")
 			if not ep.hud.guide.is_empty():      # a new player does what the box says
 				plan = []
 				tap(find(list, ep.hud.guide.key))
@@ -556,9 +556,9 @@ func _menu_run() -> bool:
 	var title: String = hud.card.get("title", "")
 	match phase:
 		0, 4:
-			if title == "SLOP WARS" or title == "START OVER?":
+			if title == "TOTAL FOXUP" or title == "START OVER?":
 				tap(find(list, "card:new"))
-				if title == "SLOP WARS" and phase == 4:
+				if title == "TOTAL FOXUP" and phase == 4:
 					print("back at the title after leaving mid-pause")
 			elif ep.chapter == "opening" and hud.cinema and title == "":
 				_go(1 if phase == 0 else 5)
@@ -628,7 +628,7 @@ func _stepped(r: Rules, step: Array) -> void:
 func _card(title: String, list: Array) -> bool:
 	var want := ""
 	match title:
-		"SLOP WARS":
+		"TOTAL FOXUP":
 			if mode in ["resume", "odd"] and phase == 1:
 				want = "card:continue"
 				check(not find(list, want).is_empty(), "no Continue on the title after leaving mid-game")
@@ -716,7 +716,7 @@ func _wrap_up() -> void:
 			"It says all four passed, though.", "Can you make me one burger?", "ONE IS RAW. GUESS.", "NOW GUESS.",
 			"It's going in the game.", "What raw one?", "Wash, Rinse, Regret is open", "That was breakfast."]:
 		check(need in said or mode != "win", "never said: " + need)
-	var cards := ["SLOP WARS", "ALL CHECKS PASSED", "INCIDENT 1", "INCIDENT 2", "INCIDENT 3", "FINAL INCIDENT", "SHIPPED", "EPISODE COMPLETE"]
+	var cards := ["TOTAL FOXUP", "ALL CHECKS PASSED", "INCIDENT 1", "INCIDENT 2", "INCIDENT 3", "FINAL INCIDENT", "SHIPPED", "EPISODE COMPLETE"]
 	for need in cards:
 		check(need in seen_cards, "never showed the card: " + need)
 	var shown := seen_cards.filter(func(c): return c in cards)

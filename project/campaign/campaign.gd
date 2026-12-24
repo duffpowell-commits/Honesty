@@ -1,5 +1,5 @@
 extends Node
-## Slop Wars: the campaign. One long run after the prologue episode: pick a lead, give the crew
+## Total Foxup: the campaign. One long run after the prologue episode: pick a lead, give the crew
 ## their roles, and take the fight to five pairs of the Full Automation, one arc each, with three
 ## studio days between arcs. This script is the running order and the screens; the rules live in
 ## state.gd and battle_core.gd, the words in story.gd, the 3D in arena.gd, the fights in battle_view.gd.
@@ -446,9 +446,9 @@ func _title(loaded: Dictionary) -> void:
 func _draw_title(has_save: bool) -> void:
 	UI.clear(screen)
 	if not wide():
-		UI.label(screen, "SLOP WARS", Vector2(0, 70), 72, UI.GOLD, UI.SLANT, W(), HORIZONTAL_ALIGNMENT_CENTER)
+		UI.label(screen, "TOTAL FOXUP", Vector2(0, 70), 72, UI.GOLD, UI.SLANT, W(), HORIZONTAL_ALIGNMENT_CENTER)
 		UI.label(screen, "THE FULL AUTOMATION", Vector2(0, 160), 30, UI.CREAM, UI.SLANT, W(), HORIZONTAL_ALIGNMENT_CENTER)
-		UI.label(screen, "A campaign in five arcs · placeholder art build", Vector2(0, 204), 18, UI.DIM, UI.BODY, W(), HORIZONTAL_ALIGNMENT_CENTER)
+		UI.label(screen, "A campaign in five arcs", Vector2(0, 204), 18, UI.DIM, UI.BODY, W(), HORIZONTAL_ALIGNMENT_CENTER)
 		var y := H() - 330
 		if has_save:
 			tap_button("CONTINUE", Rect2(60, y, W() - 120, 64), "continue", UI.GOLD, 30)
@@ -457,9 +457,9 @@ func _draw_title(has_save: bool) -> void:
 		tap_button("PROLOGUE: THE MORNING", Rect2(60, y + 78, W() - 120, 64), "prologue", UI.DIM, 24)
 		return
 	# Sideways: the name across the top, the crew in the middle, the buttons in a row along the bottom.
-	UI.label(screen, "SLOP WARS", Vector2(0, 18), 64, UI.GOLD, UI.SLANT, W(), HORIZONTAL_ALIGNMENT_CENTER)
+	UI.label(screen, "TOTAL FOXUP", Vector2(0, 18), 64, UI.GOLD, UI.SLANT, W(), HORIZONTAL_ALIGNMENT_CENTER)
 	UI.label(screen, "THE FULL AUTOMATION", Vector2(0, 96), 28, UI.CREAM, UI.SLANT, W(), HORIZONTAL_ALIGNMENT_CENTER)
-	UI.label(screen, "A campaign in five arcs · placeholder art build", Vector2(0, 136), 17, UI.DIM, UI.BODY, W(), HORIZONTAL_ALIGNMENT_CENTER)
+	UI.label(screen, "A campaign in five arcs", Vector2(0, 136), 17, UI.DIM, UI.BODY, W(), HORIZONTAL_ALIGNMENT_CENTER)
 	var row := [["new", "NEW CAMPAIGN", UI.CREAM if has_save else UI.GOLD, 28], ["prologue", "PROLOGUE: THE MORNING", UI.DIM, 20]]
 	if has_save:
 		row.push_front(["continue", "CONTINUE", UI.GOLD, 28])
