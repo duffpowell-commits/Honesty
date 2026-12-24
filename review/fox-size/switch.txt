@@ -1,0 +1,370 @@
+Each frame at 844x390, 30 a second, drawn twice: with the simplified copies, and with every fox held at full detail.
+frame, shot, triangles with copies, triangles at full detail, pixels off by more than 32 of 255 (of 329,160)
+   0  walk in           228771  249775   17
+   1  walk in           228771  249775   12
+   2  walk in           228771  249775   25
+   3  walk in           228771  249775   21
+   4  walk in           228771  249775   13
+   5  walk in           228771  249775   16
+   6  walk in           228109  249775   15
+   7  walk in           228109  249775   21
+   8  walk in           228109  249775   24
+   9  walk in           228109  249775   23
+  10  walk in           228109  249775   23
+  11  walk in           228109  249775   23
+  12  walk in           228109  249775   20
+  13  walk in           228109  249775   22
+  14  walk in           228109  249775   17
+  15  walk in           228109  249775   20
+  16  walk in           228109  249775   22
+  17  walk in           228109  249775   16
+  18  walk in           228109  249775   21
+  19  walk in           228109  249775   27
+  20  walk in           228109  249775   26
+  21  walk in           228109  249775   15
+  22  walk in           228109  249775   18
+  23  walk in           228109  249775   25
+  24  walk in           228109  249775   18
+  25  walk in           228109  249775   21
+  26  walk in           228109  249775   20
+  27  walk in           228109  249775   18
+  28  walk in           228109  249775   12
+  29  walk in           228109  249775   14
+  30  walk in           228109  249775   22
+  31  walk in           228109  249775   19
+  32  walk in           228109  249775   24
+  33  walk in           228109  249775   13
+  34  walk in           228109  249775   15
+  35  walk in           228109  249775   20
+  36  turn vig          228109  249775   21
+  37  turn vig          228109  249775   11
+  38  turn vig          228109  249775   23
+  39  turn vig          228109  249775   13
+  40  turn vig          228109  249775   21
+  41  turn vig          228109  249775   18
+  42  turn vig          228109  249775   20
+  43  turn vig          228109  249775   19
+  44  turn vig          228109  249775   19
+  45  turn vig          228109  249775   18
+  46  turn vig          228109  249775   22
+  47  turn vig          228109  249775   15
+  48  turn vig          228109  249775   19
+  49  turn vig          228109  249775   21
+  50  turn vig          228109  249775   16
+  51  turn vig          228109  249775   17
+  52  turn vig          228109  249775   18
+  53  turn vig          228109  249775   24
+  54  turn blitzo       228109  249775   15
+  55  turn blitzo       228109  249775   18
+  56  turn blitzo       228109  249775   24
+  57  turn blitzo       228109  249775   25
+  58  turn blitzo       228109  249775   23
+  59  turn blitzo       228109  249775   20
+  60  turn blitzo       228109  249775   12
+  61  turn blitzo       228109  249775   14
+  62  turn blitzo       228109  249775   13
+  63  turn blitzo       228109  249775   13
+  64  turn blitzo       228109  249775   16
+  65  turn blitzo       228109  249775   15
+  66  turn blitzo       228109  249775   10
+  67  turn blitzo       228109  249775   14
+  68  turn blitzo       228109  249775   17
+  69  turn blitzo       228109  249775   17
+  70  turn blitzo       228109  249775   20
+  71  turn blitzo       228109  249775   17
+  72  turn torque       228109  249775   14
+  73  turn torque       228109  249775   16
+  74  turn torque       228109  249775   16
+  75  turn torque       228109  249775   15
+  76  turn torque       228109  249775   13
+  77  turn torque       228109  249775   21
+  78  turn torque       228109  249775   20
+  79  turn torque       228109  249775   17
+  80  turn torque       228109  249775   16
+  81  turn torque       228109  249775   14
+  82  turn torque       228109  249775   13
+  83  turn torque       228109  249775    9
+  84  turn torque       228109  249775   20
+  85  turn torque       228109  249775   17
+  86  turn torque       228109  249775   16
+  87  turn torque       228109  249775   20
+  88  turn torque       228109  249775   14
+  89  turn torque       228109  249775   20
+  90  turn claude       228109  249775   19
+  91  turn claude       228109  249775   19
+  92  turn claude       228109  249775   14
+  93  turn claude       228109  249775   15
+  94  turn claude       228109  249775   14
+  95  turn claude       228109  249775   19
+  96  turn claude       228109  249775   14
+  97  turn claude       228109  249775   14
+  98  turn claude       228109  249775   14
+  99  turn claude       228109  249775   20
+ 100  turn claude       228109  249775   15
+ 101  turn claude       228109  249775   16
+ 102  turn claude       228109  249775   17
+ 103  turn claude       228109  249775   17
+ 104  turn claude       228109  249775   18
+ 105  turn claude       228109  249775   17
+ 106  turn claude       228109  249775   17
+ 107  turn claude       228109  249775   14
+ 108  in on blitzo      228109  249775   18
+ 109  in on blitzo      228109  249775   25
+ 110  in on blitzo      229553  249775   10
+ 111  in on blitzo      229553  249775   14
+ 112  in on blitzo      230229  249775   14
+ 113  in on blitzo      231173  249775   13
+ 114  in on blitzo      230933  249535   13
+ 115  in on blitzo      180851  195393   37
+ 116  in on blitzo      179936  186538   11
+ 117  in on blitzo      133716  137672    4
+ 118  in on blitzo      133716  137672    3
+ 119  in on blitzo       95754   98392    2
+ 120  in on blitzo       95634   98272    0
+ 121  in on blitzo       95634   98272    2
+ 122  in on blitzo       98272   98272    0
+ 123  in on blitzo       98272   98272    0
+ 124  in on blitzo       98272   98272    0
+ 125  in on blitzo       98272   98272    0
+ 126  back out           98272   98272    0
+ 127  back out           98272   98272    0
+ 128  back out           95634   98272    3
+ 129  back out           95634   98272    1
+ 130  back out           95754   98392    3
+ 131  back out           95754   98392    2
+ 132  back out          133716  137672    3
+ 133  back out          133716  137672    2
+ 134  back out          179936  186538    4
+ 135  back out          180614  193832   12
+ 136  back out          227694  242236   15
+ 137  back out          230933  249535   16
+ 138  back out          231173  249775   21
+ 139  back out          230229  249775   15
+ 140  back out          229553  249775   14
+ 141  back out          229553  249775   15
+ 142  back out          228771  249775   17
+ 143  back out          228109  249775   21
+ 144  back out          228109  249775   21
+ 145  back out          228109  249775   22
+ 146  in on torque      228109  249775   25
+ 147  in on torque      228109  249775   23
+ 148  in on torque      229553  249775   11
+ 149  in on torque      229553  249775   12
+ 150  in on torque      230229  249775   15
+ 151  in on torque      231053  249655   22
+ 152  in on torque      230933  249535   10
+ 153  in on torque      226474  241106   31
+ 154  in on torque      185176  192610    4
+ 155  in on torque      139379  143431    1
+ 156  in on torque       92536   96588    4
+ 157  in on torque       92536   96588    8
+ 158  in on torque       93766   96468    1
+ 159  in on torque       93766   96468    7
+ 160  in on torque       93766   96468    6
+ 161  in on torque       93766   96468    4
+ 162  in on torque       93766   96468    5
+ 163  in on torque       93766   96468   10
+ 164  back out           93766   96468    6
+ 165  back out           93766   96468    3
+ 166  back out           93766   96468    4
+ 167  back out           93766   96468    3
+ 168  back out           92536   96588   11
+ 169  back out           92536   96588    4
+ 170  back out           92536   96588    3
+ 171  back out          139379  143431    3
+ 172  back out          138703  143431    7
+ 173  back out          185172  194494   13
+ 174  back out          226474  241106   34
+ 175  back out          230933  249535   18
+ 176  back out          231053  249655   16
+ 177  back out          230229  249775   13
+ 178  back out          229553  249775   12
+ 179  back out          229553  249775   10
+ 180  back out          229553  249775    5
+ 181  back out          228109  249775   22
+ 182  back out          228109  249775   19
+ 183  back out          228109  249775   18
+ 184  walk in           207206  250174   54
+ 185  walk in           207206  250174   70
+ 186  walk in           207206  250174   58
+ 187  walk in           207206  250174   54
+ 188  walk in           207206  250174   58
+ 189  walk in           207206  250174   53
+ 190  walk in           207206  250174   57
+ 191  walk in           207206  250174   71
+ 192  walk in           206544  250174   63
+ 193  walk in           206544  250174   67
+ 194  walk in           206544  250174   55
+ 195  walk in           206544  250174   63
+ 196  walk in           206544  250174   58
+ 197  walk in           206544  250174   58
+ 198  walk in           206544  250174   78
+ 199  walk in           206544  250174   58
+ 200  walk in           206544  250174   60
+ 201  walk in           206544  250174   58
+ 202  walk in           206544  250174   65
+ 203  walk in           206544  250174   55
+ 204  walk in           206544  250174   64
+ 205  walk in           206544  250174   64
+ 206  walk in           206544  250174   64
+ 207  walk in           206544  250174   53
+ 208  walk in           206544  250174   64
+ 209  walk in           206544  250174   61
+ 210  walk in           206544  250174   65
+ 211  walk in           206544  250174   63
+ 212  walk in           206544  250174   69
+ 213  walk in           206544  250174   73
+ 214  walk in           206544  250174   52
+ 215  walk in           206544  250174   65
+ 216  walk in           206544  250174   69
+ 217  walk in           206544  250174   76
+ 218  walk in           206544  250174   53
+ 219  walk in           206544  250174   54
+ 220  turn blitzo       206544  250174   73
+ 221  turn blitzo       206544  250174   53
+ 222  turn blitzo       206544  250174   67
+ 223  turn blitzo       206544  250174   61
+ 224  turn blitzo       206544  250174   68
+ 225  turn blitzo       206544  250174   52
+ 226  turn blitzo       206544  250174   65
+ 227  turn blitzo       206544  250174   65
+ 228  turn blitzo       206544  250174   57
+ 229  turn blitzo       206544  250174   62
+ 230  turn blitzo       206544  250174   77
+ 231  turn blitzo       206544  250174   57
+ 232  turn blitzo       206544  250174   60
+ 233  turn blitzo       206544  250174   49
+ 234  turn blitzo       206544  250174   58
+ 235  turn blitzo       206544  250174   56
+ 236  turn blitzo       206544  250174   63
+ 237  turn blitzo       206544  250174   63
+ 238  turn draper       206544  250174   55
+ 239  turn draper       206544  250174   50
+ 240  turn draper       206544  250174   40
+ 241  turn draper       206544  250174   40
+ 242  turn draper       206544  250174   51
+ 243  turn draper       206544  250174   60
+ 244  turn draper       206544  250174   65
+ 245  turn draper       206544  250174   72
+ 246  turn draper       206544  250174   61
+ 247  turn draper       206544  250174   57
+ 248  turn draper       206544  250174   54
+ 249  turn draper       206544  250174   61
+ 250  turn draper       206544  250174   70
+ 251  turn draper       206544  250174   60
+ 252  turn draper       206544  250174   63
+ 253  turn draper       206544  250174   61
+ 254  turn draper       206544  250174   63
+ 255  turn draper       206544  250174   68
+ 256  turn claude       206544  250174   56
+ 257  turn claude       206544  250174   62
+ 258  turn claude       206544  250174   56
+ 259  turn claude       206544  250174   54
+ 260  turn claude       206544  250174   71
+ 261  turn claude       206544  250174   54
+ 262  turn claude       206544  250174   56
+ 263  turn claude       206544  250174   65
+ 264  turn claude       206544  250174   64
+ 265  turn claude       206544  250174   63
+ 266  turn claude       206544  250174   69
+ 267  turn claude       206544  250174   79
+ 268  turn claude       206544  250174   58
+ 269  turn claude       206544  250174   57
+ 270  turn claude       206544  250174   64
+ 271  turn claude       206544  250174   71
+ 272  turn claude       206544  250174   66
+ 273  turn claude       206544  250174   68
+ 274  turn vig          206544  250174   78
+ 275  turn vig          206544  250174   69
+ 276  turn vig          206544  250174   70
+ 277  turn vig          206544  250174   62
+ 278  turn vig          206544  250174   66
+ 279  turn vig          206544  250174   71
+ 280  turn vig          206544  250174   72
+ 281  turn vig          206544  250174   73
+ 282  turn vig          206544  250174   75
+ 283  turn vig          206544  250174   65
+ 284  turn vig          206544  250174   61
+ 285  turn vig          206544  250174   58
+ 286  turn vig          206544  250174   59
+ 287  turn vig          206544  250174   72
+ 288  turn vig          206544  250174   72
+ 289  turn vig          206544  250174   74
+ 290  turn vig          206544  250174   79
+ 291  turn vig          206544  250174   68
+ 292  in on draper      206544  250174   79
+ 293  in on draper      206544  250174   66
+ 294  in on draper      207988  250174   62
+ 295  in on draper      207988  250174   57
+ 296  in on draper      207988  250174   72
+ 297  in on draper      231040  250174   23
+ 298  in on draper      232202  249934   17
+ 299  in on draper      230637  243081   23
+ 300  in on draper      188797  196505    6
+ 301  in on draper      138256  142382    4
+ 302  in on draper      138256  142382    3
+ 303  in on draper       94609   98735    5
+ 304  in on draper       95865   98615    0
+ 305  in on draper       95865   98615    6
+ 306  in on draper       95865   98615    3
+ 307  in on draper       95865   98615    4
+ 308  in on draper       95865   98615    1
+ 309  in on draper       95865   98615    3
+ 310  back out           95865   98615    5
+ 311  back out           95865   98615    5
+ 312  back out           95865   98615    4
+ 313  back out           95865   98615    1
+ 314  back out           95985   98735    1
+ 315  back out           94609   98735    5
+ 316  back out          138256  142382    5
+ 317  back out          138256  142382    4
+ 318  back out          187854  194618    8
+ 319  back out          191357  203801   14
+ 320  back out          229319  243081   21
+ 321  back out          231488  249934   26
+ 322  back out          231040  250174   13
+ 323  back out          208930  250174   71
+ 324  back out          207988  250174   64
+ 325  back out          207988  250174   53
+ 326  back out          207206  250174   54
+ 327  back out          206544  250174   55
+ 328  back out          206544  250174   58
+ 329  back out          206544  250174   63
+ 330  in on claude      206544  250174   52
+ 331  in on claude      206544  250174   56
+ 332  in on claude      207988  250174   59
+ 333  in on claude      207988  250174   53
+ 334  in on claude      207988  250174   82
+ 335  in on claude      230920  250054   24
+ 336  in on claude      232202  249934   19
+ 337  in on claude      225864  239640   25
+ 338  in on claude      182188  188894    0
+ 339  in on claude      135202  139262    5
+ 340  in on claude       95922   99982    4
+ 341  in on claude       95922   99982    6
+ 342  in on claude       97156   99862    1
+ 343  in on claude       97156   99862    1
+ 344  in on claude       97156   99862    2
+ 345  in on claude       97156   99862    4
+ 346  in on claude       97156   99862    4
+ 347  in on claude       97156   99862    3
+ 348  back out           97156   99862    5
+ 349  back out           97156   99862    5
+ 350  back out           97156   99862    2
+ 351  back out           97156   99862    3
+ 352  back out           97276   99982    1
+ 353  back out           95922   99982    7
+ 354  back out           95922   99982    2
+ 355  back out          135202  139262    5
+ 356  back out          135202  139262    3
+ 357  back out          182671  190321    9
+ 358  back out          227425  241201   29
+ 359  back out          232202  249934   21
+ 360  back out          230920  250054   30
+ 361  back out          208930  250174   97
+ 362  back out          207988  250174   63
+ 363  back out          207988  250174   67
+ 364  back out          207988  250174   52
+ 365  back out          206544  250174   69
+ 366  back out          206544  250174   55
+ 367  back out          206544  250174   55

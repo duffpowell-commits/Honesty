@@ -171,6 +171,8 @@ func _run() -> void:
 
 	# Expression portraits fall back to the neutral painting until a mood's file exists.
 	var UI = load("res://campaign/ui.gd")
+	for id in D.FOXES:
+		check(UI.PORTRAITS.has(id), "%s has a painting for his lines, not a letter" % id)
 	for id in UI.PORTRAITS:
 		for mood in ["", "calm"] + UI.MOODS:
 			var tex: Texture2D = UI.portrait_texture(id, mood)

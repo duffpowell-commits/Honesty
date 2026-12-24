@@ -10,6 +10,8 @@ extends Node
 const D = preload("res://campaign/data.gd")
 const UI = preload("res://campaign/ui.gd")
 const State = preload("res://campaign/state.gd")
+const SaveFile = preload("res://save_file.gd")
+const Opening = preload("res://episode/episode.gd")
 const Story = preload("res://campaign/story.gd")
 const Arena = preload("res://campaign/arena.gd")
 const BattleView = preload("res://campaign/battle_view.gd")
@@ -39,6 +41,10 @@ static var start_at := ""                # autoplay starts here: "field" (arc 1)
 static var title_first := false          # autoplay goes through the title, difficulty and lead screens first
 static var check_screen: Callable        # tests/campaign_layout.gd: called once each screen is drawn and settled
 
+## The player's settings live in the opening's save file (episode/episode.gd), so a choice made there holds here.
+static var prefs_path := "user://episode_v1.cfg"
+static var old_prefs_path := "user://office_preferences.cfg"
+
 var state: State
 var arena: Arena
 var layer := CanvasLayer.new()
@@ -48,6 +54,7 @@ var music_key := ""
 var players: Array = []
 var streams := {}
 var prefs := {"sound": true, "reduce": false}
+var unsaved := false           # the last switch couldn't be written down
 var skipping := false
 var said := 0                  # lines said without a gesture of their own, so small ones take turns
 var clock := 0.0
@@ -76,7 +83,59 @@ func _ready() -> void:
 		arena.base_speed = auto_speed
 		Engine.time_scale = auto_speed
 		prefs.sound = false
+	else:
+		_load_prefs()
+	_apply_prefs()
 	_main.call_deferred()
+
+## What is read here is what a switch goes on from: in a browser it is written with a newer number than either copy had, and
+## not at all if another tab has saved since, which could have changed the other switch.
+func _load_prefs() -> void:
+	var cfg := SaveFile.read(prefs_path, Opening.holds_run)
+	if cfg == null:
+		# As the opening does: with no save to read, "reduce motion" from the earlier build counts.
+		var old := ConfigFile.new()
+		if old.load(old_prefs_path) == OK and old.get_value("accessibility", "reduce_motion", false) is bool:
+			prefs.reduce = old.get_value("accessibility", "reduce_motion", false)
+		return
+	for key in prefs:
+		var v = cfg.get_value("prefs", key, prefs[key])
+		if v is bool:          # a save is only a text file
+			prefs[key] = v
+
+func _apply_prefs() -> void:
+	arena.set_reduced(prefs.reduce)
+	UI.still = prefs.reduce
+	music.volume_db = -10.0 if prefs.sound else -80.0
+
+func _switch(key: String) -> void:
+	prefs[key] = not prefs[key]
+	_apply_prefs()
+	unsaved = not _save_prefs()
+
+## Puts both settings in the opening's save and leaves the rest of it as it is. That file is also the opening's
+## progress, so one that is there but can't be read is never written over, and in a browser the newer of its two
+## copies is the one that goes on. False if it wasn't saved.
+func _save_prefs() -> bool:
+	var cfg := SaveFile.read(prefs_path, Opening.holds_run, false)
+	if cfg == null and FileAccess.file_exists(prefs_path):
+		return false
+	if cfg == null:
+		cfg = ConfigFile.new()
+	for key in prefs:
+		cfg.set_value("prefs", key, prefs[key])
+	return SaveFile.write(cfg, prefs_path)
+
+func _settings_screen() -> void:
+	while true:
+		var words := "Reduce motion: the camera cuts instead of moving, the foxes hold still, and nothing bobs or shakes. Attacks still play."
+		if unsaved:
+			words += "\n\nThis couldn't be saved, so it lasts until you go back to the title."
+		var id := await card("SETTINGS", words,
+			[["reduce", "Reduce motion: %s" % ("on" if prefs.reduce else "off")], ["sound", "Sound: %s" % ("on" if prefs.sound else "off")], ["back", "Back"]], "back")
+		if id == "back":
+			return
+		_switch(id)
 
 func _process(delta: float) -> void:
 	clock += delta
@@ -598,9 +657,14 @@ func _say(who: String, words: String) -> void:
 				key = k
 	if key != "":
 		if arena.actors[key].kind == "fox":
-			arena.shot_face(key, 0.45)
+			# A line said with the paws is seen with the paws; a plain one stays close on the face.
+			var gesture := _gesture_for(words)
+			if gesture == "":
+				arena.shot_face(key, 0.45)
+			else:
+				arena.shot_speaker(key, func(): return UI.say_layout(words, W(), H(), wide()).box.position.y / H(), 0.45)
 			arena.talk(key, clampf(words.length() * 0.05, 0.8, 3.5))
-			arena.pose(key, _gesture_for(words), _mood_for(words))
+			arena.pose(key, gesture, _mood_for(words))
 		else:
 			arena.shot_enemy(key, 0.45)
 			arena.hop(key)
@@ -637,7 +701,7 @@ func _draw_say(who: String, words: String, animate: bool) -> void:
 	var text: Rect2 = lay.text
 	var l := UI.label(p, words, text.position - box.position, UI.SAY_SIZE, UI.CREAM if who != "" else UI.GOLD, UI.BODY, text.size.x)
 	say_label = l
-	if animate:
+	if animate and not prefs.reduce:
 		l.visible_ratio = 0.0
 		say_tween = l.create_tween()
 		say_tween.tween_property(l, "visible_ratio", 1.0, minf(1.4, words.length() * 0.018))
@@ -838,6 +902,8 @@ func results(res: Dictionary) -> void:
 
 ## What the CLEAR card adds when the win isn't safely down: a line, or none.
 func _kept() -> Array:
+	if State.unsaved and state.win_is_kept():
+		return ["NOT SAVED: the save file can’t be written. This win is kept, but what you do next may not be."]
 	if State.unsaved:
 		return ["NOT SAVED: the save file can’t be written. Close the game now and you fight this one again."]
 	if State.slow_to_keep():
@@ -996,12 +1062,14 @@ func map_screen() -> int:
 		var m := await card("MENU", "Field: %s\nLv %d crew · Budget %d%s" % [arc.field, state.data.foxes[state.data.lead].lv, state.data.cash,
 				"\nNOT SAVED: the save file can’t be written." if State.unsaved
 					else "\nThis browser is slow to keep a save. Wait a few seconds before you close the tab." if State.slow_to_keep() else ""],
-			[["back", "Back to the map"], ["roles", "Roles and lineup"], ["items", "Items"], ["title", "Save and quit to title"]])
+			[["back", "Back to the map"], ["roles", "Roles and lineup"], ["items", "Items"], ["settings", "Settings"], ["title", "Save and quit to title"]])
 		match m:
 			"roles":
 				await roles_screen("Change the lineup. Changes stick until you change them back.")
 			"items":
 				await _items_screen()
+			"settings":
+				await _settings_screen()
 			"title":
 				if await _leave():
 					return -1
@@ -1106,9 +1174,10 @@ func _draw_map() -> void:
 			var b := tap_button(icon, Rect2(p - Vector2(sz, sz) / 2, Vector2(sz, sz)), "n%d" % n.id, col, 30, true)
 			b.add_theme_stylebox_override("normal", UI.style(col, 0.0, UI.CREAM, int(sz / 2)))
 			UI.pop_in(b, 0.25)
-			var t := b.create_tween().set_loops()
-			t.tween_property(b, "scale", Vector2(1.08, 1.08), 0.5).set_trans(Tween.TRANS_SINE)
-			t.tween_property(b, "scale", Vector2.ONE, 0.5).set_trans(Tween.TRANS_SINE)
+			if not prefs.reduce:
+				var t := b.create_tween().set_loops()
+				t.tween_property(b, "scale", Vector2(1.08, 1.08), 0.5).set_trans(Tween.TRANS_SINE)
+				t.tween_property(b, "scale", Vector2.ONE, 0.5).set_trans(Tween.TRANS_SINE)
 			UI.label(screen, n.kind.capitalize() if n.kind != "mid" else "Mid-boss", p + Vector2(-60, sz / 2), 14, col, UI.BODY, 120, HORIZONTAL_ALIGNMENT_CENTER)
 		else:
 			var dot := UI.panel(screen, Rect2(p - Vector2(sz, sz) / 2.6, Vector2(sz, sz) / 1.3), Color(col, 0.55 if n.id in visited else 0.22), 0.0, UI.GOLD if here else Color(0, 0, 0, 0))
@@ -1305,6 +1374,9 @@ func _shop_screen() -> String:
 # ---------------------------------------------------------------- the end
 
 func credits() -> void:
+	if prefs.reduce:
+		await _still_credits()
+		return
 	UI.clear(screen)
 	var y := H()
 	var holder := Control.new()
@@ -1323,3 +1395,35 @@ func credits() -> void:
 	var wait := func(): await t.finished; tapped.emit("skip")
 	wait.call()
 	await wait_for(["skip"])
+
+## Reduced motion: the credits stand still, a page at a time, for as long as the reader likes.
+func _still_credits() -> void:
+	var from := 0
+	while from < Story.CREDITS.size():
+		var next := [from]
+		show_screen(func(): next[0] = _draw_credits(from))
+		if await wait_for(["more", "skip"]) == "skip":
+			return
+		from = next[0]
+
+## Draws as many credits as fit from line `from`; returns the first one that didn't.
+func _draw_credits(from: int) -> int:
+	UI.clear(screen)
+	backdrop(0.72)      # standing still, the words need something quieter behind them than the crew
+	var cw := W() - 60.0 if not wide() else minf(W() - 60.0, 760.0)
+	var y := 28.0
+	var k := from
+	while k < Story.CREDITS.size():
+		var font: Font = UI.SLANT if k == 0 else UI.BODY
+		var px := 30 if k == 0 else 22
+		var h := font.get_multiline_string_size(Story.CREDITS[k], HORIZONTAL_ALIGNMENT_CENTER, cw, px).y
+		if k > from and y + h > H() - 104.0:
+			break
+		UI.label(screen, Story.CREDITS[k], Vector2((W() - cw) / 2.0, y), px, UI.GOLD if k == 0 else UI.CREAM, font, cw, HORIZONTAL_ALIGNMENT_CENTER)
+		y += h + 18.0
+		k += 1
+	var last := k >= Story.CREDITS.size()
+	tap_button("DONE" if last else "NEXT", Rect2(W() / 2.0 - 110, H() - 84, 220, 64), "more", UI.GOLD, 26)
+	if not last:
+		tap_button("SKIP", Rect2(W() - 150, H() - 84, 136, 64), "skip", UI.DIM, 22)
+	return k

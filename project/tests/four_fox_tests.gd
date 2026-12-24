@@ -166,11 +166,13 @@ func _run() -> void:
 	# Claude switched off: gray, his own textures kept underneath; back on restores them.
 	stage.set_offline(true)
 	var c: Node3D = stage.mover(3)
-	var part: MeshInstance3D = c.fox.find_children("*", "MeshInstance3D", true, false)[0]
-	var gray: Material = part.get_surface_override_material(0)
-	check(gray is BaseMaterial3D and (gray as BaseMaterial3D).albedo_texture != null, "offline Claude is tinted gray over his own texture")
+	var parts: Array = c.fox.find_children("*", "MeshInstance3D", true, false)
+	var grayed := parts.filter(func(p):
+		var gray: Material = p.get_surface_override_material(0)
+		return gray is BaseMaterial3D and gray.albedo_texture == p.mesh.surface_get_material(0).albedo_texture and gray.albedo_color.get_luminance() < 0.6)
+	check(parts.size() > 1 and grayed.size() == parts.size(), "offline Claude is tinted gray over his own texture, all %d parts of him" % parts.size())
 	stage.set_offline(false)
-	check(part.get_surface_override_material(0) == null, "back online he wears his own material again")
+	check(parts.all(func(p): return p.get_surface_override_material(0) == null), "back online every part wears its own material again")
 	# Fable: shows on the hidden cast Claude standing where Claude stands, and wears Claude's acting.
 	stage.set_fable(true)
 	stage.gesture(3, "check_hands")
