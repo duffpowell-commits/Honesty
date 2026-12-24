@@ -1,12 +1,12 @@
 extends RefCounted
-## Encounter rules for the Slop Wars episode. Pure state: no nodes, no clock, no dice.
-## Five encounters (patty, green, drift, backlog, scope) share one team resource (Context, the prototype's Focus), a turn deadline and
-## the studio's running chaos count. The patty numbers are the tested prototype's (desk.gd): four
-## Context, a job costs one, coffee gives two back for a turn, the sync on turn two costs one, seven
-## turns. There is no hit-point bar anywhere: you lose to the deadline.
+## Encounter rules for the Total Foxup episode. Pure state: no nodes, no clock, no dice.
+## Four encounters (green, drift, backlog, scope) share one team resource (Context, which the screen calls
+## Focus), a turn deadline and the studio's running chaos count: four Context, a job costs one, coffee gives
+## two back for a turn, every third point of chaos costs one. There is no hit-point bar anywhere: you lose to
+## the deadline. (Duff's burger comes first and has no rules at all: episode.gd's lunch().)
 ##
 ##   var r := Rules.new()
-##   r.start("patty")
+##   r.start("green")
 ##   for a in r.actions(Rules.TORQUE): ...      # what a fox can do now, with its true cost
 ##   var events := r.act(Rules.TORQUE, "scan")  # what happened, for the stage to show
 ##   r.to_dict() / r.from_dict(d)               # save and resume, turn for turn
@@ -18,19 +18,18 @@ const CLAUDE := 3
 const COFFEE := 4
 const MAX_CONTEXT := 4
 const PAYDAY_CONTEXT := 2
-const DEADLINES := {"patty": 8, "green": 9, "drift": 10, "backlog": 16, "scope": 14}
+const DEADLINES := {"green": 9, "drift": 10, "backlog": 16, "scope": 14}
 const SYNC_EVERY := 3      # every third point of chaos the mess calls a meeting: one Context gone
 const OUTAGE_TURNS := 3
 const REGROW_AFTER := 2    # turns an unverified fix lasts
 const TAPE_TURNS := 3
 const TRAY := 3            # tickets the tray shows (and holds without spilling)
-const PATTIES := ["RAW", "COOKED"]
 ## False Green: four passes on the build board. `fake` ones tested nothing; `fox` is who can fix it.
 const CHECKS := [
-	{"name": "Patty labels", "fake": false, "fox": -1, "evidence": "12 checks ran", "detail": "12 checks ran, on both patties.", "bug": ""},
+	{"name": "Duff’s burger", "fake": false, "fox": -1, "evidence": "12 checks ran", "detail": "12 checks ran, on one burger.", "bug": ""},
 	{"name": "Save button", "fake": true, "fox": CLAUDE, "evidence": "0 checks ran", "detail": "0 checks ran. All of them passed.", "bug": "never wired up"},
 	{"name": "Studio logo", "fake": true, "fox": VIG, "evidence": "Matched itself", "detail": "Compared the logo to itself. A match.", "bug": "no real reference"},
-	{"name": "Lunch", "fake": false, "fox": -1, "evidence": "Blitzo ate one", "detail": "Blitzo ate one. Blitzo is fine.", "bug": ""},
+	{"name": "Lunch", "fake": false, "fox": -1, "evidence": "Blitzo ate one", "detail": "Blitzo ate the raw one. Blitzo is fine.", "bug": ""},
 ]
 ## Backlog Wave: what crawls out, wave by wave. Each kind is one of the morning's troubles again:
 ## Ticks pile up like the printer's tray, the Leech is a meeting that never ends, the Brute makes
@@ -60,7 +59,7 @@ const MUSTS := ["credits", "savequit", "labels"]
 const SCOPE_TRAY := ["stapler", "credits", "matchmaking"]
 const SCOPE_DECK := ["savequit", "biglogo", "battlepass", "labels", "darkmode", "onemore"]
 
-var enc := "patty"
+var enc := "green"
 var turns := 0
 var context := MAX_CONTEXT
 var chaos := 0
@@ -68,10 +67,6 @@ var scanned := false
 var outcome := ""          # "" while playing, then "won" or "lost"
 var message := ""
 var mistakes := 0
-# The gray patty incident
-var brief := false
-var made := [false, false]
-var verified := [false, false]
 # False Green
 var checks: Array = []     # one per CHECKS: green (claimed) | red (shown to fail) | fixed | proven
 var stamped := 0           # times Blitzo has stamped the board PASSED
@@ -100,9 +95,6 @@ func start(encounter: String, chaos_in := 0, fable_in := false) -> void:
 	scanned = false
 	outcome = ""
 	mistakes = 0
-	brief = false
-	made = [false, false]
-	verified = [false, false]
 	heads = []
 	for h in HEADS.size():
 		heads.append({"state": "drift", "timer": 0, "tape": 0, "splits": 0})
@@ -125,7 +117,6 @@ func start(encounter: String, chaos_in := 0, fable_in := false) -> void:
 	if enc == "backlog":
 		spawn()
 	match enc:
-		"patty": message = "Printer: LUNCH IS SERVED. ONE IS RAW. GUESS."
 		"green": message = "Build board: ALL CHECKS PASSED. 0.0 seconds."
 		"drift": message = "Torque: “It’s us.”"
 		"backlog": message = "Vig: “That’s every ‘after lunch’ since nine o’clock.”"
@@ -139,9 +130,6 @@ func turns_left() -> int:
 
 func over() -> bool:
 	return outcome != ""
-
-func quality() -> int:
-	return int(verified[0]) + int(verified[1])
 
 func claude_name() -> String:
 	return "Fable" if fable else "Claude"
@@ -202,7 +190,6 @@ func musts_built() -> int:
 ## One line under the title: what winning takes.
 func objective() -> String:
 	match enc:
-		"patty": return "One patty is raw, one is cooked, and they look the same. Mark them so nobody has to guess, before Blitzo eats one."
 		"green": return "The board says everything passed. Find the passes that tested nothing, fix them, and have Torque re-run them."
 		"backlog": return "Clear each wave, then have Torque sign it off. Ticks multiply, the Leech drinks Focus, the Brute makes a mess."
 		"drift": return "Fix each head with the right fox, then have Torque verify it before the fix wears off."
@@ -213,7 +200,6 @@ func cues() -> Array:
 	if not scanned and enc != "scope":
 		return []
 	match enc:
-		"patty": return ["RAW gets the shine: Blitzo", "COOKED gets grill lines: Claude", "Torque checks both against Vig’s plan"]
 		"green": return CHECKS.map(func(c): return c.name + ": " + c.detail)
 		"drift": return HEADS.map(func(h): return h.name + " needs " + h.needs)
 		"backlog": return ["Two or more Ticks file a duplicate every turn", "The Leech drinks 1 Focus every turn", "The Brute drops a mess every turn"]
@@ -246,10 +232,6 @@ func cue(fox: int, id: String, target: int) -> Array:
 						return ["Scan: yours", true] if fox == VIG else ["Scan: needs Vig", false]
 					"brute":
 						return ["Scan: one layer of %d" % mobs[target].size, null] if fox == CLAUDE else ["Scan: needs " + claude_name(), false]
-		"patty":
-			if scanned and id in ["glint", "sear"]:
-				var right: bool = target == (0 if id == "glint" else 1)
-				return ["Torque: this one" if right else "Torque: not this one", right]
 		"drift":
 			if scanned and id in ["pin", "stamp", "rewire"] and target >= 0:
 				var right: bool = HEADS[target].fox == fox
@@ -280,8 +262,6 @@ func _least_turns() -> int:
 	var jobs := 0
 	var wait := 0
 	match enc:
-		"patty":
-			jobs = int(not brief) + int(not made[0]) + int(not made[1]) + int(verified != [true, true])
 		"green":
 			for c in CHECKS.size():
 				if CHECKS[c].fake:
@@ -339,7 +319,6 @@ func actions(fox: int) -> Array:
 		out[0]["gain"] = mini(MAX_CONTEXT, context + 2) - context
 	else:
 		match enc:
-			"patty": _patty_actions(fox, out)
 			"green": _green_actions(fox, out)
 			"drift": _drift_actions(fox, out)
 			"backlog": _backlog_actions(fox, out)
@@ -348,9 +327,6 @@ func actions(fox: int) -> Array:
 		if over():
 			a.enabled = false
 			a.note = "Closed"
-		elif enc == "patty" and not scanned and a.id != "scan":
-			a.enabled = false
-			a.note = "Look first"
 		elif a.enabled and context < a.cost:
 			a.enabled = false
 			a.note = "Need %d Focus" % a.cost
@@ -358,36 +334,15 @@ func actions(fox: int) -> Array:
 
 const STATE_WORD := {"red": "Red: needs a fix", "fixed": "Fixed: needs a re-run", "proven": "Proven"}
 
-## What the HUD shows beside CHAOS about the next sync, from the real rules: the scheduled sync in the
-## Patty incident counts down in turns and says when it is done; the mess sync is set off by chaos (every
-## SYNC_EVERY points), not by turns, so it counts chaos.
+## What the HUD shows beside CHAOS about the next meeting: the mess calls one every SYNC_EVERY points, so it
+## counts chaos, not turns.
 func sync_label() -> String:
-	if enc == "patty" and turns < 2:
-		return "meeting in\n%d turn%s" % [2 - turns, "" if 2 - turns == 1 else "s"]
-	if enc == "patty" and turns == 2:
-		return "meeting\nover"
 	var left: int = SYNC_EVERY - chaos % SYNC_EVERY
 	return "%d more:\n-1 Focus" % left
 
 func _a(id: String, target: int, label: String, cost: int, turn: bool, enabled := true, note := "") -> Dictionary:
 	return {"id": id, "target": target, "label": label, "cost": cost, "turn": turn, "enabled": enabled,
 		"note": "" if enabled else note}
-
-func _patty_actions(fox: int, out: Array) -> void:
-	match fox:
-		VIG:
-			out.append(_a("brief", -1, "Write down the plan", 1, true, not brief, "Done"))
-		BLITZO:
-			for p in 2:
-				out.append(_a("glint", p, "Make the %s one shiny" % PATTIES[p], 1, true, not made[0], "Done"))
-		CLAUDE:
-			for p in 2:
-				out.append(_a("sear", p, "Grill lines on the %s one" % PATTIES[p], 1, true, not made[1], "Done"))
-		TORQUE:
-			out.append(_a("scan", -1, "Look inside both", 0, false, not scanned, "Looked"))
-			var free := not brief
-			out.append(_a("verify", -1, "Check them against the plan", 0 if free else 1, not free,
-				free or made != verified, "Nothing new to check"))
 
 func _green_actions(fox: int, out: Array) -> void:
 	var red: Array = []
@@ -509,8 +464,7 @@ func act(fox: int, id: String, target := -1) -> Array:
 		return events
 	if id == "coffee":
 		context = mini(MAX_CONTEXT, context + 2)
-		message = {"patty": "Coffee acquired. It tastes like a meeting that ended early.",
-			"green": "Coffee break. The board gives the coffee a green light. Nobody asked it.",
+		message = {"green": "Coffee break. The board gives the coffee a green light. Nobody asked it.",
 			"backlog": "Coffee break. A Tick files a ticket about the mug." if count("tick") > 0 else "Coffee break. For once the mug has no paperwork.",
 			"drift": "Coffee break. The Hydra tries the decaf. All five heads regret it.",
 			"scope": "Coffee break. The printer tries to expense the mug."}[enc]
@@ -519,7 +473,6 @@ func act(fox: int, id: String, target := -1) -> Array:
 		return events
 	context -= a.cost
 	match enc:
-		"patty": _patty_act(fox, id, target, events)
 		"green": _green_act(fox, id, target, events)
 		"drift": _drift_act(fox, id, target, events)
 		"backlog": _backlog_act(fox, id, target, events)
@@ -533,8 +486,6 @@ func _work(events: Array, fox: int, id: String, target: int, good: bool) -> void
 	if not good:
 		mistakes += 1
 		_mess(1, events)
-		if enc == "patty" and mistakes == 1:
-			message += "\nA wrong move leaves a mess. Every third mess costs the team 1 Focus."
 
 func _mess(n: int, events: Array) -> void:
 	for k in n:
@@ -543,44 +494,6 @@ func _mess(n: int, events: Array) -> void:
 		if chaos % SYNC_EVERY == 0:
 			context = maxi(0, context - 1)
 			events.append({"t": "mess_sync"})
-
-func _patty_act(fox: int, id: String, target: int, events: Array) -> void:
-	match id:
-		"scan":
-			scanned = true
-			message = "Torque: “Left one’s raw. Right one’s cooked. Good thing we looked.”"
-			events.append({"t": "scan"})
-		"brief":
-			brief = true
-			message = "Vig: “Shiny means raw. Grill lines mean cooked. That’s the plan. We call it a brief, because it is.”"
-			_work(events, fox, id, target, true)
-		"glint":
-			if target == 0:
-				made[0] = true
-				message = "Blitzo: “Shiny! And pink! Nobody’s eating that by accident. Not even me.”"
-			else:
-				message = "Blitzo: “I shined up the cooked one.” Now it looks raw. That’s the opposite of helping."
-			_work(events, fox, id, target, target == 0)
-		"sear":
-			if target == 1:
-				made[1] = true
-				message = "Claude: “I drew up a rotating grill.” He looks at the patty. “Three lines. Three lines is fine.”"
-			else:
-				message = "Claude: “I put grill lines on the raw one.” Now it looks safe to eat. It is not safe to eat."
-			_work(events, fox, id, target, target == 1)
-		"verify":
-			if not brief:
-				# The lesson is free (Duff, Dec 10: "Make it free"): no Context, no turn.
-				message = "Torque: “Checked against what? Nobody’s said what the marks mean yet. Vig, write it down.”"
-				events.append({"t": "lesson"})
-				return
-			var before := quality()
-			verified = made.duplicate()
-			message = ("Torque: “Raw is shiny. Cooked has lines. Same as the plan. Now it’s safe.”" if quality() == 2
-				else "Torque: “That one matches the plan. One more to go.”")
-			events.append({"t": "verify", "count": quality() - before})
-			if quality() == 2:
-				outcome = "won"
 
 func _green_act(fox: int, id: String, target: int, events: Array) -> void:
 	match id:
@@ -597,7 +510,7 @@ func _green_act(fox: int, id: String, target: int, events: Array) -> void:
 			var good: bool = CHECKS[target].fake
 			if good:
 				checks[target] = "red"
-			message = ["Blitzo swaps the patty labels to see if the test notices. It notices. Now the labels are swapped.",
+			message = ["Blitzo wipes the grill lines off the burger to see if the test notices. It notices. Now the burger has no lines.",
 				"Blitzo presses SAVE. The game quits. “Found the bug! The save test never ran!” The light goes red. An honest red.",
 				"Blitzo holds the logo up to the real one. “Found the bug! It only ever looked in a mirror!” An honest red.",
 				"Blitzo re-tests lunch. Thoroughly. The test was right the first time. Lunch is gone."][target]
@@ -849,11 +762,6 @@ func _build_line(t: String) -> String:
 func _end_turn(events: Array) -> void:
 	turns += 1
 	match enc:
-		"patty":
-			if turns == 2:
-				context = maxi(0, context - 1)
-				message += "\nThe calendar pings. Team meeting. It takes 1 Focus and decides nothing."
-				events.append({"t": "sync"})
 		"drift":
 			if outcome == "":
 				_drift_clock(events)
@@ -931,7 +839,6 @@ func _drift_clock(events: Array) -> void:
 
 func win_line() -> String:
 	match enc:
-		"patty": return "LUNCH IS SAFE   /   Two marks, one plan, both checked."
 		"green": return "FALSE GREEN CLOSED   /   Two honest reds, fixed and re-run. The other two were telling the truth."
 		"backlog": return "BACKLOG CLEARED   /   Three waves, signed off one at a time."
 		"drift": return "DRIFT CLOSED   /   Three wrong heads signed off against the real reference."
@@ -939,14 +846,13 @@ func win_line() -> String:
 
 func lose_line() -> String:
 	match enc:
-		"patty": return "Blitzo got hungry and picked one. He picked wrong."
 		"green": return "The board shipped green. %d of 2 fake passes went out with it." % fakes_left()
 		"backlog": return "The backlog shipped itself. %d thing%s still crawling on the release notes." % [mobs.size(), "" if mobs.size() == 1 else "s"]
 		"drift": return "The drift shipped. The store page now shows three foxes nobody approved."
 		_: return "The release slip is unsigned. The stapler has booked a retrospective."
 
-const FIELDS := ["enc", "turns", "context", "chaos", "scanned", "outcome", "message", "mistakes", "brief", "made",
-	"verified", "heads", "outage", "fable", "tray", "deck", "built", "parked", "known", "freeze"]
+const FIELDS := ["enc", "turns", "context", "chaos", "scanned", "outcome", "message", "mistakes",
+	"heads", "outage", "fable", "tray", "deck", "built", "parked", "known", "freeze"]
 ## Added with the five-incident build. A save from before it has none of these, and still loads.
 const NEW_FIELDS := ["checks", "stamped", "mobs", "wave", "mob_seq", "arrived"]
 

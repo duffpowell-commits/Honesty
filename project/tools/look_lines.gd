@@ -71,7 +71,7 @@ func _process(delta: float) -> bool:
 		return false
 	var hud: Control = ep.hud
 	if not hud.card.is_empty():
-		var key := "card:new" if hud.card.title == "SLOP WARS" else "card:go"
+		var key := "card:new" if hud.card.title == "TOTAL FOXUP" else "card:go"
 		var b := _find(key)
 		if b.is_empty():
 			for x in hud.buttons():

@@ -1,7 +1,9 @@
 extends Control
-## A fight on screen: the arena does the moving, this draws the commands, the bars, the weakness
-## chips and the cut-ins (ONE MORE, BATON PASS, SHIP IT, dual techs), and turns taps into actions
-## for battle_core. `run()` plays the fight to the end and returns true if the crew won.
+## A fight on screen: the arena does the moving, this draws the commands, the bars and the cut-ins
+## (ONE MORE, BATON PASS, SHIP IT, dual techs), and turns taps into actions for battle_core.
+## The screen only holds what this turn needs: who's up and what they have, how hurt everyone is, a weak
+## spot once it's known. The rest (the whole weakness chart, roles, SP, hooks, what the marks mean) is one
+## tap away, on INFO. `run()` plays the fight to the end and returns true if the crew won.
 ## With `auto` on, the autoplayer picks every action (the end-to-end check, and a demo mode).
 
 signal chosen(action: Dictionary)
@@ -23,20 +25,24 @@ var top := Control.new()       # enemy chips
 var cards := Control.new()     # party cards
 var menu := Control.new()      # commands
 var over := Control.new()      # target buttons, cut-ins, banners
-var intel: Label
-var hook_row: Label
+var intel: Label               # the warning about a big move, under the enemies' bars
 var menu_mode := "main"
 var pending := {}              # the action being built (skill picked, waiting for a target)
 var lead := ""                 # who leads the run (the cards show the job alone: "ORCH LEAD" ran into the next one)
-var legend := false            # says what the marks on the weakness chart mean (the first arc)
+var legend := false            # the first arc: INFO is gold, so a new player finds it
 var show_menus := false        # autoplay still draws the command menu for a moment (screenshots)
 var pick_no := 0               # which _pick_target call is the latest
 var picking := []              # [action, kind] while waiting for a target, so a turned phone redraws it
+var whole_cards := false       # every fox's numbers show (choosing who to heal), not only the one who's up
 
-## Sideways the crew cards stand in a column down the left, the enemies across the top of the rest,
-## and the commands on the right, so the middle of the screen is the fight.
+## Sideways the crew stand in a column down the left: a face and a health bar each, and the one whose turn
+## it is opens out to COL_W with their name and numbers. The enemies' bars are along the top, the commands
+## on the right, and the middle of the screen is the fight.
 const COL_W := 236.0
-const COL_TOP := 104.0
+const COL_TOP := 84.0
+const TILE_W := 84.0
+const STRIP_W := 290.0         # the widest one enemy's bar gets, sideways
+const STRIP_H := 50.0
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -57,13 +63,24 @@ func H() -> float:
 func wide() -> bool:
 	return W() > H() * 1.15
 
+## Does crew card `k` show its name and numbers, or only a face and a health bar?
+func open_card(k: int) -> bool:
+	return whole_cards or not wide() or (core.phase == "input" and core.front[k] == core.cur)
+
 ## Where crew card `k` sits: a row along the bottom upright, a column down the left sideways.
 func card_rect(k: int) -> Rect2:
 	if not wide():
 		var w := (W() - 16) / 4.0
 		return Rect2(8 + k * w, H() - 132, w, 124)
-	var h := (H() - COL_TOP - 8.0) / 4.0
-	return Rect2(8, COL_TOP + k * h, COL_W, h - 6)
+	var h := (H() - COL_TOP - 12.0) / 4.0
+	return Rect2(8, COL_TOP + k * h, COL_W if open_card(k) else TILE_W, h - 6)
+
+## Where the enemies' bars are, all of them together.
+func strip_rect(foes: int) -> Rect2:
+	if not wide():
+		return Rect2(8, 12, W() - 88, STRIP_H + 20)      # INFO is in the corner
+	var w := minf(W() - 2.0 * (TILE_W + 16.0), STRIP_W * foes)
+	return Rect2((W() - w) / 2.0, 8, w, STRIP_H)
 
 ## The phone turned: draw the bars, the cards and whatever is waiting for a tap again.
 func _on_shape() -> void:
@@ -132,6 +149,9 @@ func run() -> bool:
 					await _wait(0.9)
 					if game != null and game.has_method("screen_ready"):
 						await game.screen_ready("battle:main")
+						_show_menu("info")
+						await _wait(0.2)
+						await game.screen_ready("battle:info")
 						_show_menu("skill")
 						await _wait(0.5)
 						await game.screen_ready("battle:skill")
@@ -143,8 +163,11 @@ func run() -> bool:
 				_show_menu("main")
 				a = await chosen
 				picking = []
+				whole_cards = false
 				UI.clear(menu)
 				UI.clear(over)
+				_draw_top()      # back up for the hit
+				_draw_cards()
 				arena.select("", false)
 			core.act(a)
 		var ev: Array = core.events.slice(seen)
@@ -164,65 +187,59 @@ func _sfx(n: String, pitch := 1.0) -> void:
 
 func _draw_top() -> void:
 	UI.clear(top)
-	trim.fit(size, wide(), card_rect(0).merge(card_rect(3)))
+	top.show()
 	var foes := core.alive(1)
-	var w: float = (W() - 24) / maxf(1, foes.size())
-	var x0 := 12.0
-	if wide():
-		var avail := W() - COL_W - 28.0
-		w = minf(avail / maxf(1, foes.size()), 330.0)
-		x0 = COL_W + 20.0 + (avail - w * foes.size()) / 2.0
+	var all := strip_rect(maxi(1, foes.size()))
+	trim.fit(size, wide(), Rect2(8, H() - 132, W() - 16, 124) if not wide() else all)
+	var w := all.size.x / maxf(1, foes.size())
 	for k in foes.size():
 		var i: int = foes[k]
 		var u: Dictionary = core.units[i]
-		var x := x0 + k * w
-		UI.panel(top, Rect2(x + 4, 12, w - 8, 88), Color(0.07, 0.05, 0.09, 0.88), -0.12)
-		UI.label(top, u.name + ("  DOWN" if u.down else ""), Vector2(x + 16, 14), 20, UI.RED if u.down else UI.CREAM, UI.SLANT, w - 24)
-		UI.bar(top, Rect2(x + 16, 44, w - 36, 10), float(u.hp) / u.mhp, UI.RED)
-		if core.base.get("wall", 0) >= 1:
-			UI.label(top, "%d/%d" % [u.hp, u.mhp], Vector2(x + 16, 54), 14, UI.DIM, UI.MONO)
-		# The weakness chart for this enemy, as far as the crew knows it.
-		var cx := x + 14
-		for t in D.TYPES:
-			var known: bool = core.known.has(u.id) and core.known[u.id].has(t)
-			var aff: String = u.aff.get(t, "") if known else "?"
-			var tag: String = {"weak": "!", "resist": "-", "null": "x", "absorb": "<", "": "", "?": "?"}[aff]
-			var c: Color = D.TYPE_COLORS[t] if aff in ["weak", "?", ""] else Color(D.TYPE_COLORS[t], 0.4)
-			var chip := UI.label(top, D.TYPE_ICONS[t] + tag, Vector2(cx, 66), 17, c, UI.MONO)
-			if aff == "weak":
-				chip.add_theme_color_override("font_color", Color("#ff5a4a"))
-			cx += (w - 24) / 5.0
-	var hk := []
-	for h in core.hooks:
-		hk.append(D.HOOKS[h].name.trim_suffix(" Hook") + (" on" if core.hooks[h] else " CUT"))
-	var harness: String = "Harness: " + (core.units[core.bench].name if core.bench >= 0 else "nobody")
-	if not wide():
-		hook_row = UI.label(top, harness + "   " + "   ".join(hk), Vector2(14, 104), 16, UI.CYAN, UI.BODY, W() - 28)
-		intel = UI.label(top, _intel_text(), Vector2(14, 128), 18, UI.GOLD, UI.BODY, W() - 28)
-		if _warning() == "":
-			intel.add_theme_color_override("font_color", UI.CREAM)
-	else:
-		# Sideways the hooks sit over the crew column, the warning under the enemy bars.
-		hook_row = UI.label(top, harness + "\n" + "   ".join(hk), Vector2(12, 10), 15, UI.CYAN, UI.BODY, COL_W)
-		intel = UI.label(top, _intel_text(), Vector2(COL_W + 30, 106), 18, UI.GOLD, UI.BODY, W() - COL_W - 296)
-		if _warning() == "":
-			intel.add_theme_color_override("font_color", UI.CREAM)
+		var x := all.position.x + k * w
+		var y := all.position.y
+		var room := w - 28.0
+		UI.panel(top, Rect2(x + 3, y, w - 6, all.size.y), Color(0.07, 0.05, 0.09, 0.8), -0.12)
+		# One thing worth saying about it: that it's down, or else the weak spot, once somebody has found it.
+		var say := "DOWN" if u.down else _weak_words(u)
+		var ink: Color = UI.GOLD if u.down else Color("#ff8a78")
+		var say_w := 0.0
+		if say != "":
+			say_w = UI.BODY.get_string_size(say, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 2.0
+			if wide():
+				UI.label(top, say, Vector2(x + w - 16 - say_w, y + 8), 15, ink)
+			else:
+				UI.label(top, say, Vector2(x + 14, y + 46), 15, ink, UI.BODY, room)
+		var px := 18
+		var name_room := room - (say_w + 8.0 if wide() else 0.0)
+		while px > 13 and UI.SLANT.get_string_size(u.name, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > name_room:
+			px -= 1
+		UI.label(top, u.name, Vector2(x + 14, y + 5), px, UI.CREAM, UI.SLANT)
+		var bar_w := room
+		if core.base.get("wall", 0) >= 1:      # the Review Wall in the studio buys the number
+			var n := "%d" % u.hp
+			var nw := UI.MONO.get_string_size(n, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
+			UI.label(top, n, Vector2(x + w - 16 - nw, y + 28), 14, UI.CREAM, UI.MONO)
+			bar_w -= nw + 8.0
+		UI.bar(top, Rect2(x + 14, y + 33, bar_w, 9), float(u.hp) / u.mhp, UI.RED)
+	intel = UI.label(top, _warning(), Vector2(W() * 0.2 if wide() else 14.0, all.end.y + 14.0), 18, UI.GOLD, UI.BODY,
+		W() * 0.6 if wide() else W() - 28.0, HORIZONTAL_ALIGNMENT_CENTER)
 
-## The warning about a big move, or else what the marks on the chart mean: only the ones up there now.
-func _intel_text() -> String:
-	var w := _warning()
-	if w != "" or not legend:
-		return w
-	var marks := {}
-	for i in core.alive(1):
-		var u: Dictionary = core.units[i]
-		for t in D.TYPES:
-			marks[u.aff.get(t, "") if core.known.has(u.id) and core.known[u.id].has(t) else "?"] = true
+func _hide_top() -> void:
+	top.hide()
+	trim.fit(size, wide(), Rect2() if wide() else Rect2(8, H() - 132, W() - 16, 124))
+
+## "Weak: Break", for the weak spots the crew has found on this enemy; nothing until there is one.
+func _weak_words(u: Dictionary) -> String:
 	var out := []
-	for m in [["weak", "! = weak, goes down"], ["resist", "- = resists"], ["null", "x = blocks"], ["absorb", "< = drains"], ["?", "? = not seen yet"]]:
-		if marks.has(m[0]):
-			out.append(m[1])
-	return "    ".join(out)
+	for t in D.TYPES:
+		if _mark(u, t) == "weak":
+			out.append(D.TYPE_NAMES[t])
+	return "" if out.is_empty() else "Weak: " + ", ".join(out)
+
+## What the crew knows about hitting this enemy with a type: "weak", "resist", "null", "absorb", "" for
+## nothing special, "?" if nobody has tried it.
+func _mark(u: Dictionary, type: String) -> String:
+	return u.aff.get(type, "") if core.known.has(u.id) and core.known[u.id].has(type) else "?"
 
 func _warning() -> String:
 	for i in core.alive(1):
@@ -236,7 +253,8 @@ func _warning() -> String:
 func _draw_cards() -> void:
 	UI.clear(cards)
 	if wide():
-		_draw_cards_wide()
+		for k in core.front.size():
+			_draw_tile(k)
 		return
 	var y := H() - 132
 	var w := (W() - 16) / 4.0
@@ -258,43 +276,49 @@ func _draw_cards() -> void:
 		elif u.down:
 			UI.label(cards, "DOWN", Vector2(x + 10, y + 40), 28, UI.GOLD, UI.SLANT, w - 20, HORIZONTAL_ALIGNMENT_CENTER)
 
-func _draw_cards_wide() -> void:
-	for k in core.front.size():
-		var i: int = core.front[k]
-		var u: Dictionary = core.units[i]
-		var r := card_rect(k)
-		var on: bool = i == core.cur and core.phase == "input"
-		UI.panel(cards, r, Color(0.1, 0.08, 0.12, 0.94) if not on else Color(0.32, 0.22, 0.1, 0.96), 0.0, UI.GOLD if on else Color(0, 0, 0, 0))
-		var x := r.position.x
-		var y := r.position.y
-		var ph := minf(44.0, r.size.y - 50.0)
-		UI.portrait(cards, u.id, Rect2(x + 6, y + 6, ph, ph))
-		UI.label(cards, u.name, Vector2(x + ph + 14, y + 4), 18, UI.CREAM, UI.SLANT, r.size.x - ph - 20)
-		UI.label(cards, D.ROLE[u.role].short, Vector2(x + ph + 14, y + 26), 14, D.ROLE[u.role].color, UI.MONO)
-		var by := y + r.size.y - 40.0
-		UI.label(cards, "HP %d" % u.hp, Vector2(x + 8, by - 2), 14, UI.CREAM, UI.MONO)
-		UI.bar(cards, Rect2(x + 80, by + 5, r.size.x - 90, 8), float(u.hp) / u.mhp, UI.GREEN if u.hp > u.mhp * 0.3 else UI.RED)
-		UI.label(cards, "SP %d" % u.sp, Vector2(x + 8, by + 17), 14, UI.CREAM, UI.MONO)
-		UI.bar(cards, Rect2(x + 80, by + 24, r.size.x - 90, 6), float(u.sp) / maxf(1, u.msp), Color("#5fb3ff"))
-		if u.ko:
-			UI.label(cards, "OUT", Vector2(x + 110, y + 4), 30, UI.RED, UI.SLANT, r.size.x - 116, HORIZONTAL_ALIGNMENT_RIGHT)
-		elif u.down:
-			UI.label(cards, "DOWN", Vector2(x + 110, y + 6), 24, UI.GOLD, UI.SLANT, r.size.x - 116, HORIZONTAL_ALIGNMENT_RIGHT)
+## Sideways: a face and a health bar, and for whoever is up (or all four, when choosing who to heal) the
+## name, HP and SP beside it.
+func _draw_tile(k: int) -> void:
+	var u: Dictionary = core.units[core.front[k]]
+	var r := card_rect(k)
+	var on: bool = core.front[k] == core.cur and core.phase == "input"
+	var x := r.position.x
+	var y := r.position.y
+	UI.panel(cards, r, Color(0.32, 0.22, 0.1, 0.94) if on else Color(0.07, 0.05, 0.09, 0.72), 0.0, UI.GOLD if on else Color(0, 0, 0, 0))
+	var face := minf(TILE_W - 16.0, r.size.y - 26.0)
+	UI.portrait(cards, u.id, Rect2(x + (TILE_W - face) / 2.0, y + 7, face, face))
+	var frac: float = float(u.hp) / u.mhp
+	var ink: Color = UI.GREEN if frac > 0.3 else UI.RED
+	if not open_card(k):
+		UI.bar(cards, Rect2(x + 8, y + r.size.y - 15, TILE_W - 16, 9), frac, ink)
+	else:
+		var tx := x + TILE_W
+		var bw := r.size.x - TILE_W - 12.0
+		UI.label(cards, u.name, Vector2(tx, y + 4), 21, UI.CREAM, UI.SLANT, bw)
+		for row in [["HP", u.hp, frac, ink, 34.0], ["SP", u.sp, float(u.sp) / maxf(1, u.msp), Color("#5fb3ff"), 60.0]]:
+			UI.label(cards, "%s %d" % [row[0], row[1]], Vector2(tx, y + row[4]), 15, UI.CREAM, UI.MONO)
+			UI.bar(cards, Rect2(tx + 66, y + row[4] + 6, bw - 66, 8), row[2], row[3])
+	if u.ko or u.down:
+		var word := "OUT" if u.ko else "DOWN"
+		UI.label(cards, word, Vector2(x, y + face * 0.5 - 8), 24, UI.RED if u.ko else UI.GOLD, UI.SLANT, TILE_W, HORIZONTAL_ALIGNMENT_CENTER)
 
 # ---------------------------------------------------------------- commands
 
 func _show_menu(mode: String) -> void:
 	menu_mode = mode
+	whole_cards = false
 	UI.clear(menu)
 	UI.clear(over)
 	_draw_cards()
+	_draw_top()
+	if mode == "info":
+		_info()
+		return
 	var u: Dictionary = core.units[core.cur]
 	arena.select(keys[core.cur], true, D.FOX[u.id].color)
 	arena.shot_turn(keys[core.cur])
 	arena.hem_in(arena.actors[keys[core.cur]].home)
 	var acts := core.legal()
-	var x := W() - 250
-	var y := H() - 150
 	match mode:
 		"main":
 			var rows := []
@@ -304,39 +328,31 @@ func _show_menu(mode: String) -> void:
 				rows.append(["BATON PASS", UI.CYAN, func(): _show_menu("baton")])
 			rows.append(["ATTACK", UI.CREAM, func(): _pick_target({"kind": "attack"}, "one")])
 			rows.append(["SKILL", UI.GOLD, func(): _show_menu("skill")])
-			if _has(acts, "dual"):
-				rows.append(["DUAL TECH", Color("#ff9a3a"), func(): _show_menu("dual")])
-			if _has(acts, "scan"):
-				rows.append(["SCAN (free)", Color("#c58cff"), func(): _pick_target({"kind": "scan"}, "one")])
-			if _has(acts, "item"):
-				rows.append(["ITEM", UI.GREEN, func(): _show_menu("item")])
-			rows.append(["GUARD", UI.DIM, func(): chosen.emit({"kind": "guard"})])
-			_tip(rows.size())
-			if wide():
-				# Sideways: one stack on the right, or two stacks when there are more than five.
-				var cols := 1 if rows.size() <= 5 else 2
-				var per := ceili(rows.size() / float(cols))
-				var bw := 236.0 if cols == 1 else 214.0
-				var x0 := W() - 8.0 - cols * bw - (cols - 1) * 10.0
-				var y0 := H() - 8.0 - per * 70.0 + 6.0
-				UI.label(menu, u.name + ("  ·  ONE MORE" if core.extra else ""), Vector2(x0, y0 - 36), 24, UI.GOLD if core.extra else UI.CREAM, UI.SLANT, cols * bw)
-				for k in rows.size():
-					var r: Array = rows[k]
-					var c := k / per
-					var b := UI.button(menu, r[0], Rect2(x0 + c * (bw + 10.0), y0 + (k % per) * 70, bw, 64), r[1], 26)
-					b.pressed.connect(r[2])
-					UI.slide_in(b, Vector2(260, 0), 0.22, k * 0.035)
-				return
-			# More than four commands stand in two stacks: one tall stack hid the fox at the near right corner.
-			var stacks := 1 if rows.size() <= 4 else 2
-			var deep := ceili(rows.size() / float(stacks))
-			y -= deep * 70
-			UI.label(menu, u.name + ("  ·  ONE MORE" if core.extra else ""), Vector2(x - 40, y - 34) if stacks == 1 else Vector2(24, y - 34), 24, UI.GOLD if core.extra else UI.CREAM, UI.SLANT)
+			# The quieter ones, half the size, two to a row under the big ones. Always the same four in the same four
+			# places, switched off when there's no use for them: ATTACK and SKILL stand on these, and a row that came and
+			# went moved them under the thumb (Vig, Dec 23).
+			var side := [["DUAL", _has(acts, "dual"), func(): _show_menu("dual")],
+				["SCAN", _has(acts, "scan"), func(): _pick_target({"kind": "scan"}, "one")],
+				["ITEM", _has(acts, "item"), func(): _show_menu("item")],
+				["GUARD", true, func(): chosen.emit({"kind": "guard"})]]
+			var lines: int = rows.size() + 2
+			_info_button()
+			_tip()
+			const BW := 236.0
+			var x0 := W() - 8.0 - BW
+			var y0 := (H() - 8.0 if wide() else H() - 146.0) - lines * 70.0 + 6.0
+			if core.extra:
+				UI.label(menu, "ONE MORE", Vector2(x0, y0 - 36), 24, UI.GOLD, UI.SLANT, BW, HORIZONTAL_ALIGNMENT_CENTER)
 			for k in rows.size():
 				var r: Array = rows[k]
-				var b := UI.button(menu, r[0], Rect2(x - k * 9 if stacks == 1 else 14.0 + (k / deep) * 260.0, y + (k % deep) * 70, 236 if stacks == 1 else 250, 62), r[1], 28 if stacks == 1 else 26)
+				var b := UI.button(menu, r[0], Rect2(x0, y0 + k * 70, BW, 64), r[1], 26)
 				b.pressed.connect(r[2])
 				UI.slide_in(b, Vector2(260, 0), 0.22, k * 0.035)
+			for k in side.size():
+				var at := Vector2(x0 + (k % 2) * (BW + 8.0) / 2.0, y0 + (rows.size() + k / 2) * 70)
+				var b := UI.button(menu, side[k][0], Rect2(at, Vector2((BW - 8.0) / 2.0, 64)), QUIET, 20, -0.18, side[k][1])
+				b.pressed.connect(side[k][2])
+				UI.slide_in(b, Vector2(260, 0), 0.22, (rows.size() + k / 2) * 0.035)
 		"skill", "item", "dual", "baton":
 			var rows := []
 			match mode:
@@ -345,7 +361,7 @@ func _show_menu(mode: String) -> void:
 						var sk: Dictionary = D.SKILL[s]
 						var ok: bool = sk.sp <= u.sp
 						var c: Color = D.TYPE_COLORS.get(sk.get("type", "none"), UI.GREEN) if sk.kind == "attack" else UI.GREEN
-						var txt := "%s  %s  %dSP" % [D.TYPE_NAMES.get(sk.get("type", "none"), "Support") if sk.kind == "attack" else "Support", sk.name, sk.sp]
+						var txt := "%s  ·  %s  ·  %d SP" % [sk.name, D.TYPE_NAMES.get(sk.get("type", "none"), "Support") if sk.kind == "attack" else "Support", sk.sp]
 						rows.append([txt, c, ok, sk.get("text", ""), func(): _pick_target({"kind": "skill", "skill": s}, sk.target)])
 				"item":
 					for it in core.items:
@@ -380,6 +396,72 @@ func _show_menu(mode: String) -> void:
 			var back := UI.button(menu, "BACK", Rect2(W() - 180, H() - 150 - 4, 160, 60), UI.DIM, 24)
 			back.pressed.connect(func(): _show_menu("main"))
 
+const QUIET := Color(0.25, 0.2, 0.31, 0.95)      # the commands you need less often
+
+func _info_button() -> void:
+	var b := UI.button(menu, "INFO", Rect2(8, 12, 76, 64) if wide() else Rect2(W() - 76, 14, 68, 64), UI.GOLD if legend else QUIET, 18, 0.0)
+	b.pressed.connect(func(): _show_menu("info"))
+
+## Everything that isn't needed this second: what the crew knows about each enemy, how the four are doing,
+## and what the one on the Harness and the hooks do.
+func _info() -> void:
+	_hide_top()
+	UI.clear(cards)
+	var box := Rect2(40, 12, W() - 80, H() - 24) if wide() else Rect2(8, 12, W() - 16, H() - 24)
+	UI.panel(menu, box, Color(0.06, 0.05, 0.08, 0.94), 0.0, Color(UI.GOLD, 0.5))
+	var x := box.position.x + 18.0
+	var y := box.position.y + 12.0
+	var pw := box.size.x - 36.0
+	var foes := core.alive(1)
+	var first := pw * (0.26 if wide() else 0.3)
+	var cw := (pw - first) / D.TYPES.size()
+	UI.label(menu, "Them", Vector2(x, y), 22, UI.GOLD, UI.SLANT)
+	for k in D.TYPES.size():
+		UI.label(menu, D.TYPE_NAMES[D.TYPES[k]], Vector2(x + first + k * cw, y + 4), 17, D.TYPE_COLORS[D.TYPES[k]], UI.BODY, cw, HORIZONTAL_ALIGNMENT_CENTER)
+	y += 32.0
+	for i in foes:
+		var u: Dictionary = core.units[i]
+		UI.label(menu, u.name, Vector2(x, y), 17 if wide() else 15, UI.CREAM, UI.BODY)
+		for k in D.TYPES.size():
+			var m := _mark(u, D.TYPES[k])
+			UI.label(menu, {"weak": "weak", "resist": "resists", "null": "blocks", "absorb": "drains", "": "normal", "?": "?"}[m], Vector2(x + first + k * cw, y), 17 if wide() else 15,
+				Color("#ff8a78") if m == "weak" else UI.CREAM if m in ["resist", "null", "absorb"] else UI.DIM, UI.BODY, cw, HORIZONTAL_ALIGNMENT_CENTER)
+		y += 25.0
+	y += 4.0
+	y += _para("Hit a weak spot and it falls over, so you go again. ? = nobody has tried that on it yet.", Vector2(x, y), pw, UI.DIM)
+	y += 12.0
+	var half := pw * 0.5 if wide() else pw
+	UI.label(menu, "Us", Vector2(x, y), 22, UI.GOLD, UI.SLANT)
+	var yy := y + 32.0
+	for i in core.front:
+		var u: Dictionary = core.units[i]
+		UI.label(menu, u.name, Vector2(x, yy), 17, UI.CREAM)
+		UI.label(menu, D.ROLE[u.role].name, Vector2(x + 74, yy), 17, D.ROLE[u.role].color)
+		UI.label(menu, "HP %d/%d  SP %d" % [u.hp, u.mhp, u.sp], Vector2(x + 200, yy), 15, UI.CREAM, UI.MONO)
+		yy += 25.0
+	var hx := x + half + 14.0 if wide() else x
+	var hy := y if wide() else yy + 10.0
+	var hw := half - 14.0 if wide() else pw
+	UI.label(menu, "Behind the crew", Vector2(hx, hy), 22, UI.GOLD, UI.SLANT)
+	hy += 32.0
+	if core.bench >= 0:
+		hy += _para("%s, on the Harness. %s" % [core.units[core.bench].name, D.ROLE.harness.text] if core.harness_live() else core.units[core.bench].name + " is out.", Vector2(hx, hy), hw, UI.CREAM) + 6.0
+	var on := []
+	for h in core.hooks:
+		if core.hooks[h]:
+			on.append(h)
+			hy += _para("%s: %s" % [D.HOOKS[h].name, D.HOOKS[h].text], Vector2(hx, hy), hw, UI.CYAN) + 4.0
+	if on.is_empty():
+		_para("No hooks yet. The crew finds them on the way.", Vector2(hx, hy), hw, UI.DIM)
+	var back := UI.button(menu, "BACK", Rect2(box.end - Vector2(176, 76), Vector2(160, 64)), UI.CREAM, 24)
+	back.pressed.connect(func(): _show_menu("main"))
+
+## A wrapped line of words; returns how tall it is.
+func _para(words: String, at: Vector2, w: float, color: Color) -> float:
+	UI.label(menu, words, at, 16, color, UI.BODY, w)
+	var tall: float = UI.BODY.get_multiline_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, w, 16).y
+	return tall + 3.0 * roundf(tall / UI.BODY.get_height(16))
+
 ## The first fight explains each idea the first time it can be used, and why it works (Duff, Dec 22: players
 ## need "why you're doing it"): the weak spot, then handing over the extra go, then SHIP IT. One at a time,
 ## on the turn of a fox who can act on it, and gone for good once the crew has shipped one.
@@ -407,54 +489,55 @@ func _tip_words() -> String:
 	return "%s Tap SKILL, then %s. It falls over, so you go again." % [
 		WHY_WEAK.get(foe.id, "%s can't stand %s moves." % [foe.name, D.TYPE_NAMES[sk.type]]), sk.name]
 
-## `commands`: how many buttons share the screen with it.
-func _tip(commands: int) -> void:
+func _tip() -> void:
 	var words := _tip_words()
 	if words == "":
 		return
 	var px := 18
 	var r: Rect2
 	if wide():      # between the crew column and the commands, along the bottom
-		var room := W() - COL_W - 22.0 - (258.0 if commands <= 5 else 456.0)
+		var room := W() - COL_W - 22.0 - 258.0
 		r = Rect2(COL_W + 22.0, 0, room, 0)
-	elif commands <= 4:      # one stack of commands: beside it
+	else:           # beside the commands
 		px = 20
-		r = Rect2(12, 0, 226, 0)
-	else:           # two stacks: over them
-		r = Rect2(12, 0, W() - 24.0, 0)
+		r = Rect2(12, 0, W() - 280.0, 0)
 	var tall: float = UI.BODY.get_multiline_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 24, px).y
 	r.size.y = tall + 3.0 * roundf(tall / UI.BODY.get_height(px)) + 18.0      # a Label adds 3 px between lines
-	var foot := H() - 8.0 if wide() else (H() - 222.0 if commands <= 4 else H() - 150.0 - ceili(commands / 2.0) * 70.0 - 40.0)
+	var foot := H() - 8.0 if wide() else H() - 146.0
 	r.position.y = foot - r.size.y
 	var p := UI.panel(menu, r, Color(0.07, 0.05, 0.09, 0.93), 0.0, UI.GOLD)
 	p.set_meta("tip", true)
 	UI.label(p, words, Vector2(12, 8), px, UI.CREAM, UI.BODY, r.size.x - 24)
 	UI.pop_in(p, 0.2, 0.25)
 
-## Sideways: the skill (item, dual, baton) list fills the space right of the crew column, in as many
-## columns as it needs, with BACK in the bottom-right corner.
+## Sideways: the skill (item, dual, baton) list stands on the right where the commands were, only as big as it
+## needs, in two columns when one is too tall, with BACK under it.
+const LIST_W := 420.0
 func _list_wide(rows: Array) -> void:
-	var px := COL_W + 20.0
-	var pw := W() - px - 8.0
-	var top_y := 100.0
-	var per := maxi(1, int((H() - top_y - 8.0 - 76.0) / 74.0))
+	var foot := H() - 8.0 - 74.0                 # over BACK
+	var per := maxi(1, int((foot - 72.0) / 72.0))
 	var cols := maxi(1, ceili(rows.size() / float(per)))
 	var per_col := ceili(rows.size() / float(cols))
-	var cw := (pw - 24.0 - (cols - 1) * 12.0) / cols
-	UI.panel(menu, Rect2(px, top_y - 8, pw, H() - top_y), Color(0.06, 0.05, 0.08, 0.9))
+	var room := W() - (COL_W + 20.0) - 8.0 - 20.0 - (cols - 1) * 10.0
+	var cw := minf(LIST_W, room / cols)
+	var pw := cols * cw + (cols - 1) * 10.0 + 20.0
+	var px := W() - 8.0 - pw
+	var top_y := foot - per_col * 72.0
+	UI.panel(menu, Rect2(px, top_y - 8, pw, H() - top_y), Color(0.06, 0.05, 0.08, 0.82))
 	for k in rows.size():
 		var r: Array = rows[k]
-		var x := px + 12.0 + (k / per_col) * (cw + 12.0)
-		var y := top_y + (k % per_col) * 74.0
-		var b := _row(r, Rect2(x, y, cw, 64))
+		var b := _row(r, Rect2(px + 10.0 + (k / per_col) * (cw + 10.0), top_y + (k % per_col) * 72.0, cw, 64))
 		UI.slide_in(b, Vector2(0, 30), 0.2, k * 0.03)
-	var back := UI.button(menu, "BACK", Rect2(W() - 180, H() - 72, 160, 64), UI.DIM, 24)
+	var back := UI.button(menu, "BACK", Rect2(W() - 180, H() - 76, 160, 64), QUIET, 22)
 	back.pressed.connect(func(): _show_menu("main"))
 
 ## One choice in a list: its name, and what it does on a line of its own under the name, both on the button.
 ## (Under the button, the words ran into the next one.) `r` is [name, colour, usable, what it does, on tap].
 func _row(r: Array, rect: Rect2) -> Button:
-	var b := UI.button(menu, r[0], rect, r[1], 22, -0.1, r[2])
+	var big := 22
+	while big > 16 and UI.SLANT.get_string_size(r[0], HORIZONTAL_ALIGNMENT_LEFT, -1, big).x > rect.size.x - 32.0:
+		big -= 1
+	var b := UI.button(menu, r[0], rect, r[1], big, -0.1, r[2])
 	b.pressed.connect(r[4])
 	for state in ["normal", "hover", "pressed", "focus", "disabled"]:
 		var s: StyleBox = b.get_theme_stylebox(state).duplicate()
@@ -489,6 +572,10 @@ func _pick_target(a: Dictionary, kind: String) -> void:
 	UI.clear(menu)
 	UI.clear(over)
 	picking = [a, kind]
+	whole_cards = kind != "one"      # who needs it most is a question of numbers
+	_draw_cards()
+	if kind == "one":
+		_hide_top()      # each enemy's name and health are on its own button instead
 	var pool := []
 	match kind:
 		"one":
@@ -501,7 +588,7 @@ func _pick_target(a: Dictionary, kind: String) -> void:
 		UI.label(over, "Pick a target", Vector2(20, H() - 230), 26, UI.GOLD, UI.SLANT)
 	else:
 		UI.label(over, "Pick a target", Vector2(COL_W + 24, H() - 56), 26, UI.GOLD, UI.SLANT)
-	var back := UI.button(over, "BACK", Rect2(W() - 180, H() - 214, 160, 60) if not wide() else Rect2(W() - 180, H() - 72, 160, 64), UI.DIM, 24)
+	var back := UI.button(over, "BACK", Rect2(W() - 180, H() - 214, 160, 60) if not wide() else Rect2(W() - 180, H() - 76, 160, 64), QUIET, 22)
 	back.pressed.connect(func():
 		picking = []
 		_show_menu("main"))
@@ -531,12 +618,15 @@ func _pick_target(a: Dictionary, kind: String) -> void:
 			r = Rect2(spots[i] - Vector2(pad / 2.0, 50), Vector2(pad, 100))
 		else:
 			r = card_rect(core.front.find(i))
-		var hint := _hint(a, i)
+		var hint := _hint(a, i) if u.side == 1 else ""      # a fox's card already says who it is
 		# The whole name shows: "Orphan Commit" and "Rubberstamp" lost their ends at the full size.
 		var font_size := 22
 		while font_size > 14 and UI.SLANT.get_multiline_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > r.size.x - 30.0:
 			font_size -= 1
-		var b := UI.button(over, hint, r, Color(1, 1, 1, 0.18) if u.side == 1 else Color(0.56, 0.89, 0.7, 0.35), font_size, 0.0)
+		var b := UI.button(over, hint, r, Color(0.07, 0.05, 0.09, 0.42) if u.side == 1 else Color(0.56, 0.89, 0.7, 0.22), font_size, 0.0)
+		b.set_meta("label", u.name)
+		if u.side == 1:
+			UI.bar(b, Rect2(14, r.size.y - 18, r.size.x - 28, 8), float(u.hp) / u.mhp, UI.RED)
 		b.add_theme_color_override("font_color", UI.CREAM)
 		b.add_theme_color_override("font_outline_color", UI.INK)      # a pale enemy or a lamp can be right behind it
 		b.add_theme_constant_override("outline_size", 7)
@@ -545,7 +635,7 @@ func _pick_target(a: Dictionary, kind: String) -> void:
 			chosen.emit(a))
 		UI.pop_in(b, 0.2)
 
-## What the crew knows this move will do to target `i`: "WEAK!", "resists", "?".
+## What the crew knows this move will do to target `i`: "WEAK!", "resists", "untested".
 func _hint(a: Dictionary, i: int) -> String:
 	var u: Dictionary = core.units[i]
 	if u.side == 0:
@@ -565,12 +655,12 @@ func _hint(a: Dictionary, i: int) -> String:
 		if t == "" or t == "none":
 			continue
 		if not (core.known.has(u.id) and core.known[u.id].has(t)):
-			best = "?" if best == "" else best
+			best = "untested" if best == "" else best
 			continue
 		var aff: String = u.aff.get(t, "")
 		if aff == "weak":
 			return "WEAK!\n" + u.name
-		best = {"resist": "resists", "null": "blocks", "absorb": "DRAINS", "": "normal"}[aff] if best in ["", "?"] else best
+		best = {"resist": "resists", "null": "blocks", "absorb": "DRAINS", "": "normal"}[aff] if best in ["", "untested"] else best
 	return (best + "\n" if best != "" else "") + u.name
 
 # ---------------------------------------------------------------- showing what happened
@@ -789,13 +879,16 @@ func _banner(text: String, color: Color) -> void:
 	UI.slide_in(p, Vector2(-W(), 0), 0.22)
 	var t := p.create_tween()
 	t.tween_interval(0.9)
-	t.tween_property(p, "position:x", W() + 40, 0.2).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_IN)
+	if UI.still:
+		t.tween_property(p, "modulate:a", 0.0, 0.2)
+	else:
+		t.tween_property(p, "position:x", W() + 40, 0.2).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_IN)
 	t.tween_callback(p.queue_free)
 
 func _float_text(text: String, color: Color) -> void:
 	var l := UI.label(over, text, Vector2(20, H() * 0.3), 26, color, UI.SLANT, W() - 40, HORIZONTAL_ALIGNMENT_CENTER)
 	var t := l.create_tween()
-	t.tween_property(l, "position:y", H() * 0.27, 0.8)
+	t.tween_property(l, "position:y", H() * (0.3 if UI.still else 0.27), 0.8)
 	t.parallel().tween_property(l, "modulate:a", 0.0, 0.8).set_delay(0.3)
 	t.tween_callback(l.queue_free)
 

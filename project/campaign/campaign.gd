@@ -1,5 +1,5 @@
 extends Node
-## Slop Wars: the campaign. One long run after the prologue episode: pick a lead, give the crew
+## Total Foxup: the campaign. One long run after the prologue episode: pick a lead, give the crew
 ## their roles, and take the fight to five pairs of the Full Automation, one arc each, with three
 ## studio days between arcs. This script is the running order and the screens; the rules live in
 ## state.gd and battle_core.gd, the words in story.gd, the 3D in arena.gd, the fights in battle_view.gd.
@@ -10,6 +10,8 @@ extends Node
 const D = preload("res://campaign/data.gd")
 const UI = preload("res://campaign/ui.gd")
 const State = preload("res://campaign/state.gd")
+const SaveFile = preload("res://save_file.gd")
+const Opening = preload("res://episode/episode.gd")
 const Story = preload("res://campaign/story.gd")
 const Arena = preload("res://campaign/arena.gd")
 const BattleView = preload("res://campaign/battle_view.gd")
@@ -20,6 +22,7 @@ const MUSIC := {"theme": "res://episode/audio/theme.mp3", "field": "res://episod
 	"battle": "res://campaign/audio/battle_loop.ogg", "boss": "res://campaign/audio/boss_loop.ogg"}
 
 signal tapped(id: String)
+signal never                    # nothing emits this: a scene that has been replaced waits on it for good
 signal shape_changed            # the phone was turned (or the window resized): screens redraw for it
 
 ## Sideways screens (wider than 1.15x their height, the episode HUD's rule) lay out on a short wide
@@ -38,6 +41,10 @@ static var start_at := ""                # autoplay starts here: "field" (arc 1)
 static var title_first := false          # autoplay goes through the title, difficulty and lead screens first
 static var check_screen: Callable        # tests/campaign_layout.gd: called once each screen is drawn and settled
 
+## The player's settings live in the opening's save file (episode/episode.gd), so a choice made there holds here.
+static var prefs_path := "user://episode_v1.cfg"
+static var old_prefs_path := "user://office_preferences.cfg"
+
 var state: State
 var arena: Arena
 var layer := CanvasLayer.new()
@@ -47,6 +54,7 @@ var music_key := ""
 var players: Array = []
 var streams := {}
 var prefs := {"sound": true, "reduce": false}
+var unsaved := false           # the last switch couldn't be written down
 var skipping := false
 var said := 0                  # lines said without a gesture of their own, so small ones take turns
 var clock := 0.0
@@ -75,7 +83,59 @@ func _ready() -> void:
 		arena.base_speed = auto_speed
 		Engine.time_scale = auto_speed
 		prefs.sound = false
+	else:
+		_load_prefs()
+	_apply_prefs()
 	_main.call_deferred()
+
+## What is read here is what a switch goes on from: in a browser it is written with a newer number than either copy had, and
+## not at all if another tab has saved since, which could have changed the other switch.
+func _load_prefs() -> void:
+	var cfg := SaveFile.read(prefs_path, Opening.holds_run)
+	if cfg == null:
+		# As the opening does: with no save to read, "reduce motion" from the earlier build counts.
+		var old := ConfigFile.new()
+		if old.load(old_prefs_path) == OK and old.get_value("accessibility", "reduce_motion", false) is bool:
+			prefs.reduce = old.get_value("accessibility", "reduce_motion", false)
+		return
+	for key in prefs:
+		var v = cfg.get_value("prefs", key, prefs[key])
+		if v is bool:          # a save is only a text file
+			prefs[key] = v
+
+func _apply_prefs() -> void:
+	arena.set_reduced(prefs.reduce)
+	UI.still = prefs.reduce
+	music.volume_db = -10.0 if prefs.sound else -80.0
+
+func _switch(key: String) -> void:
+	prefs[key] = not prefs[key]
+	_apply_prefs()
+	unsaved = not _save_prefs()
+
+## Puts both settings in the opening's save and leaves the rest of it as it is. That file is also the opening's
+## progress, so one that is there but can't be read is never written over, and in a browser the newer of its two
+## copies is the one that goes on. False if it wasn't saved.
+func _save_prefs() -> bool:
+	var cfg := SaveFile.read(prefs_path, Opening.holds_run, false)
+	if cfg == null and FileAccess.file_exists(prefs_path):
+		return false
+	if cfg == null:
+		cfg = ConfigFile.new()
+	for key in prefs:
+		cfg.set_value("prefs", key, prefs[key])
+	return SaveFile.write(cfg, prefs_path)
+
+func _settings_screen() -> void:
+	while true:
+		var words := "Reduce motion: the camera cuts instead of moving, the foxes hold still, and nothing bobs or shakes. Attacks still play."
+		if unsaved:
+			words += "\n\nThis couldn't be saved, so it lasts until you go back to the title."
+		var id := await card("SETTINGS", words,
+			[["reduce", "Reduce motion: %s" % ("on" if prefs.reduce else "off")], ["sound", "Sound: %s" % ("on" if prefs.sound else "off")], ["back", "Back"]], "back")
+		if id == "back":
+			return
+		_switch(id)
 
 func _process(delta: float) -> void:
 	clock += delta
@@ -198,7 +258,8 @@ func _draw_card(title: String, body: String, buttons: Array, tone: Color, animat
 	if wide():
 		_draw_card_wide(title, body, buttons, tone, animate)
 		return
-	var h := 200.0 + buttons.size() * 78.0 + body.length() * 0.35
+	# Many short lines are taller than their letters say: the CLEAR card's last ones went under the buttons.
+	var h := maxf(200.0 + buttons.size() * 78.0 + body.length() * 0.35, 76.0 + _body_height(body, W() - 88) + 24.0 + buttons.size() * 78.0 + 14.0)
 	var p := UI.panel(screen, Rect2(24, (H() - h) / 2, W() - 48, h), Color(0.07, 0.06, 0.09, 0.96), 0.0, tone)
 	UI.label(p, title, Vector2(20, 18), 38, tone, UI.SLANT, W() - 88)
 	UI.label(p, body, Vector2(20, 76), 21, UI.CREAM, UI.BODY, W() - 88)
@@ -209,6 +270,13 @@ func _draw_card(title: String, body: String, buttons: Array, tone: Color, animat
 			UI.slide_in(btn, Vector2(0, 40), 0.22, k * 0.05)
 	if animate:
 		UI.pop_in(p, 0.22)
+
+## How tall a card's words come out: a Label puts 3 between its lines, which the font's own measure leaves out.
+func _body_height(body: String, width: float) -> float:
+	if body == "":
+		return 0.0
+	var tall := UI.BODY.get_multiline_string_size(body, HORIZONTAL_ALIGNMENT_LEFT, width, 21).y
+	return tall + 3.0 * maxf(0.0, roundf(tall / UI.BODY.get_height(21)) - 1.0)
 
 func _card_button(b: Array, rect: Rect2, color: Color) -> Button:
 	var two_lines: bool = "\n" in b[1] or b[1].length() > 30
@@ -247,7 +315,7 @@ func _draw_card_wide(title: String, body: String, buttons: Array, tone: Color, a
 	var pw := minf(W() - 48.0, 420.0 + cols * (bw + 12.0) + 52.0)
 	var tw := pw - cols * (bw + 12.0) - 52.0
 	var title_h := UI.SLANT.get_multiline_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, tw, 38).y
-	var body_h := UI.BODY.get_multiline_string_size(body, HORIZONTAL_ALIGNMENT_LEFT, tw, 21).y if body != "" else 0.0
+	var body_h := _body_height(body, tw)
 	var btn_h := rows * step - 10.0
 	var h := clampf(maxf(18.0 + title_h + 14.0 + body_h + 24.0, btn_h + 40.0), 150.0, H() - 20.0)
 	var r := Rect2((W() - pw) / 2.0, (H() - h) / 2.0, pw, h)
@@ -301,7 +369,8 @@ func _main() -> void:
 				await roles_screen("Each job has its own moves. The Harness stays back and keeps watch. Not sure? This line-up works.")
 				state.data.step = "tutorial"
 			"tutorial":
-				await story(Story.TUTORIAL_PRE)
+				if state.won_here().is_empty():
+					await story(Story.TUTORIAL_PRE)
 				state.data.field = {"hooks": {"lint": true, "guard": true, "budget": true}}
 				if not await fight([["tick", 1], ["flaky", 1]], 11, false, "battle", true):
 					return
@@ -372,7 +441,7 @@ func _title(loaded: Dictionary) -> void:
 			state = State.new(loaded)
 		"prologue":
 			get_tree().change_scene_to_file("res://episode/episode.tscn")
-			await get_tree().create_timer(10.0).timeout
+			await never          # this scene has left the tree: nothing here may run on (a web build crashes on it)
 		"new":
 			if not loaded.is_empty():
 				if await card("START OVER?", "This erases the campaign save.", [["yes", "Erase and start"], ["no", "Keep it"]], "", UI.RED) != "yes":
@@ -385,9 +454,9 @@ func _title(loaded: Dictionary) -> void:
 func _draw_title(has_save: bool) -> void:
 	UI.clear(screen)
 	if not wide():
-		UI.label(screen, "SLOP WARS", Vector2(0, 70), 72, UI.GOLD, UI.SLANT, W(), HORIZONTAL_ALIGNMENT_CENTER)
+		UI.label(screen, "TOTAL FOXUP", Vector2(0, 70), 72, UI.GOLD, UI.SLANT, W(), HORIZONTAL_ALIGNMENT_CENTER)
 		UI.label(screen, "THE FULL AUTOMATION", Vector2(0, 160), 30, UI.CREAM, UI.SLANT, W(), HORIZONTAL_ALIGNMENT_CENTER)
-		UI.label(screen, "A campaign in five arcs · placeholder art build", Vector2(0, 204), 18, UI.DIM, UI.BODY, W(), HORIZONTAL_ALIGNMENT_CENTER)
+		UI.label(screen, "A campaign in five arcs", Vector2(0, 204), 18, UI.DIM, UI.BODY, W(), HORIZONTAL_ALIGNMENT_CENTER)
 		var y := H() - 330
 		if has_save:
 			tap_button("CONTINUE", Rect2(60, y, W() - 120, 64), "continue", UI.GOLD, 30)
@@ -396,9 +465,9 @@ func _draw_title(has_save: bool) -> void:
 		tap_button("PROLOGUE: THE MORNING", Rect2(60, y + 78, W() - 120, 64), "prologue", UI.DIM, 24)
 		return
 	# Sideways: the name across the top, the crew in the middle, the buttons in a row along the bottom.
-	UI.label(screen, "SLOP WARS", Vector2(0, 18), 64, UI.GOLD, UI.SLANT, W(), HORIZONTAL_ALIGNMENT_CENTER)
+	UI.label(screen, "TOTAL FOXUP", Vector2(0, 18), 64, UI.GOLD, UI.SLANT, W(), HORIZONTAL_ALIGNMENT_CENTER)
 	UI.label(screen, "THE FULL AUTOMATION", Vector2(0, 96), 28, UI.CREAM, UI.SLANT, W(), HORIZONTAL_ALIGNMENT_CENTER)
-	UI.label(screen, "A campaign in five arcs · placeholder art build", Vector2(0, 136), 17, UI.DIM, UI.BODY, W(), HORIZONTAL_ALIGNMENT_CENTER)
+	UI.label(screen, "A campaign in five arcs", Vector2(0, 136), 17, UI.DIM, UI.BODY, W(), HORIZONTAL_ALIGNMENT_CENTER)
 	var row := [["new", "NEW CAMPAIGN", UI.CREAM if has_save else UI.GOLD, 28], ["prologue", "PROLOGUE: THE MORNING", UI.DIM, 20]]
 	if has_save:
 		row.push_front(["continue", "CONTINUE", UI.GOLD, 28])
@@ -595,9 +664,14 @@ func _say(who: String, words: String) -> void:
 				key = k
 	if key != "":
 		if arena.actors[key].kind == "fox":
-			arena.shot_face(key, 0.45)
+			# A line said with the paws is seen with the paws; a plain one stays close on the face.
+			var gesture := _gesture_for(words)
+			if gesture == "":
+				arena.shot_face(key, 0.45)
+			else:
+				arena.shot_speaker(key, func(): return UI.say_layout(words, W(), H(), wide()).box.position.y / H(), 0.45)
 			arena.talk(key, clampf(words.length() * 0.05, 0.8, 3.5))
-			arena.pose(key, _gesture_for(words), _mood_for(words))
+			arena.pose(key, gesture, _mood_for(words))
 		else:
 			arena.shot_enemy(key, 0.45)
 			arena.hop(key)
@@ -634,7 +708,7 @@ func _draw_say(who: String, words: String, animate: bool) -> void:
 	var text: Rect2 = lay.text
 	var l := UI.label(p, words, text.position - box.position, UI.SAY_SIZE, UI.CREAM if who != "" else UI.GOLD, UI.BODY, text.size.x)
 	say_label = l
-	if animate:
+	if animate and not prefs.reduce:
 		l.visible_ratio = 0.0
 		say_tween = l.create_tween()
 		say_tween.tween_property(l, "visible_ratio", 1.0, minf(1.4, words.length() * 0.018))
@@ -733,12 +807,21 @@ func _draw_pick(title: String, pool: Array, animate: bool) -> void:
 # ---------------------------------------------------------------- fights
 
 ## Plays a fight in the studio, wherever the crew was, and goes back there after. On a loss: retry, drop to Safe Mode, or change the lineup. Returns
-## false only if the player quits to the title.
+## false only if the player quits to the title. A fight that is already won here goes straight to its CLEAR card.
 func fight(foes: Array, seed: int, ambush: bool, kind: String, teach := false) -> bool:
 	var snap := state.snapshot()
 	var tries := 0
 	var from := arena.place_now
 	arena.go_studio(_arcs_won(), D.ARCS[state.data.arc].accent if from != "studio" else Color(0, 0, 0, 0))
+	var already := state.won_here()
+	if not already.is_empty():
+		UI.clear(screen)
+		arena.hide_foxes()
+		for k in 4:
+			arena.add_fox(state.data.roles[D.FRONT[k]], Arena.PARTY_SPOTS[k] + Vector3(0, 0, -2.0), 0.0)
+		arena.frame(Vector3(0, 2.2, 4.4), Vector3(0, 1.0, 0.2), 0.0, 52)
+		await _won(already, from)
+		return true
 	while true:
 		play_music("boss" if kind in ["mid", "boss"] else "battle")
 		UI.clear(screen)
@@ -756,11 +839,9 @@ func fight(foes: Array, seed: int, ambush: bool, kind: String, teach := false) -
 		view.queue_free()
 		if won:
 			var res := state.finish_battle(b)
-			await results(res)
-			arena.clear_enemies()
-			if from != "studio":
-				_dress_arc()
-			play_music("field")
+			state.mark_won(res)
+			state.save()
+			await _won(res, from)
 			return true
 		tries += 1
 		state.data = snap.duplicate(true)
@@ -793,6 +874,13 @@ func fight(foes: Array, seed: int, ambush: bool, kind: String, teach := false) -
 					return false
 	return false
 
+func _won(res: Dictionary, from: String) -> void:
+	await results(res)
+	arena.clear_enemies()
+	if from != "studio":
+		_dress_arc()
+	play_music("field")
+
 func results(res: Dictionary) -> void:
 	var lines := ["+%d XP each   ·   +%d budget" % [res.xp, res.cash]]
 	for id in res.news:
@@ -804,12 +892,30 @@ func results(res: Dictionary) -> void:
 				names.append(D.SKILL[s].name)
 			txt += " · learns " + ", ".join(names)
 		lines.append(txt)
+	var seen := state.read_here()       # more than -1 when the game was closed somewhere after the card
 	if autoplay:
 		await get_tree().process_frame
-	else:
-		await card("CLEAR", "\n".join(lines), [["ok", "Continue"]])
-	for r in res.get("rank_up", []):
-		await bond_scene(r[0], r[1], r[2])
+	elif seen < 0:
+		while await card("CLEAR", "\n".join(lines + _kept()), [["ok", "Continue"]] + ([["again", "Try to save again"]] if State.unsaved else [])) == "again":
+			state.save()
+	seen = maxi(seen, 0)
+	var ranked: Array = res.get("rank_up", [])
+	state.mark_read(seen)
+	state.save()
+	for k in range(seen, ranked.size()):
+		await bond_scene(ranked[k][0], ranked[k][1], ranked[k][2])
+		state.mark_read(k + 1)
+		state.save()
+
+## What the CLEAR card adds when the win isn't safely down: a line, or none.
+func _kept() -> Array:
+	if State.unsaved and state.win_is_kept():
+		return ["NOT SAVED: the save file can’t be written. This win is kept, but what you do next may not be."]
+	if State.unsaved:
+		return ["NOT SAVED: the save file can’t be written. Close the game now and you fight this one again."]
+	if State.slow_to_keep():
+		return ["This browser is slow to keep a save. Wait a few seconds before you close the tab."]
+	return []
 
 func bond_scene(a: String, b: String, rank: int) -> void:
 	var key := "%s|%s" % [a, b] if a < b else "%s|%s" % [b, a]
@@ -873,7 +979,8 @@ func resolve(n: Dictionary) -> bool:
 			return await fight(state.node_foes(n), n.seed + state.data.arc * 1000, n.seed % 3 == 0, "battle")
 		"hook":
 			var h := state.hook_at_floor()
-			await card(D.HOOKS[h].name.to_upper(), "The cut end of the %s. Something's guarding it.\n%s" % [D.HOOKS[h].name, D.HOOKS[h].text], [["go", "Fight for it"]])
+			if state.won_here().is_empty():
+				await card(D.HOOKS[h].name.to_upper(), "The cut end of the %s. Something's guarding it.\n%s" % [D.HOOKS[h].name, D.HOOKS[h].text], [["go", "Fight for it"]])
 			if not await fight(state.node_foes(n), n.seed + state.data.arc * 1000, false, "battle"):
 				return false
 			state.restore_hook(h)
@@ -881,15 +988,8 @@ func resolve(n: Dictionary) -> bool:
 			await story([Story.ARC[state.data.arc].hook])
 			await card("HOOK RESTORED", "%s is live again for the rest of this arc, while someone is on the Harness." % D.HOOKS[h].name, [["ok", "Good"]], "", UI.CYAN)
 		"mid", "boss":
-			var pre: Array = Story.ARC[state.data.arc]["mid_pre" if n.kind == "mid" else "boss_pre"]
-			await story([{"cast": ["lead", state.data.roles.orchestrator, state.data.roles.reviewer, state.data.roles.builder]}] + pre)
-			var bench := state.suggest_bench(state.node_foes(n))
-			var choice := await card("BEFORE THE FIGHT", "%s\nTorque's read: %s would be safest on the Harness for this one." % [_threat_note(state.node_foes(n)), D.FOX[bench].name],
-				[["go", "Go"], ["lineup", "Change the lineup"], ["suggest", "Bench %s and go" % D.FOX[bench].name]], "suggest")
-			if choice == "lineup":
-				await roles_screen("Line up for the fight.")
-			elif choice == "suggest" and bench != state.data.lead:
-				state.bench(bench)
+			if state.won_here().is_empty():
+				await _before_boss(n)
 			if not await fight(state.node_foes(n), n.seed + state.data.arc * 1000 + 7, false, n.kind):
 				return false
 			var post: Array = Story.ARC[state.data.arc]["mid_post" if n.kind == "mid" else "boss_post"]
@@ -916,6 +1016,18 @@ func resolve(n: Dictionary) -> bool:
 		"stairs", "start":
 			pass
 	return true
+
+## The words before a big fight, and the last chance to change the lineup for it.
+func _before_boss(n: Dictionary) -> void:
+	var pre: Array = Story.ARC[state.data.arc]["mid_pre" if n.kind == "mid" else "boss_pre"]
+	await story([{"cast": ["lead", state.data.roles.orchestrator, state.data.roles.reviewer, state.data.roles.builder]}] + pre)
+	var bench := state.suggest_bench(state.node_foes(n))
+	var choice := await card("BEFORE THE FIGHT", "%s\nTorque's read: %s would be safest on the Harness for this one." % [_threat_note(state.node_foes(n)), D.FOX[bench].name],
+		[["go", "Go"], ["lineup", "Change the lineup"], ["suggest", "Bench %s and go" % D.FOX[bench].name]], "suggest")
+	if choice == "lineup":
+		await roles_screen("Line up for the fight.")
+	elif choice == "suggest" and bench != state.data.lead:
+		state.bench(bench)
 
 func _threat_note(foes: Array) -> String:
 	var weak := {}
@@ -955,13 +1067,16 @@ func map_screen() -> int:
 	var id := await wait_for(ids, auto_pick)
 	if id == "menu":
 		var m := await card("MENU", "Field: %s\nLv %d crew · Budget %d%s" % [arc.field, state.data.foxes[state.data.lead].lv, state.data.cash,
-				"\nNOT SAVED: the save file can’t be written." if State.unsaved else ""],
-			[["back", "Back to the map"], ["roles", "Roles and lineup"], ["items", "Items"], ["title", "Save and quit to title"]])
+				"\nNOT SAVED: the save file can’t be written." if State.unsaved
+					else "\nThis browser is slow to keep a save. Wait a few seconds before you close the tab." if State.slow_to_keep() else ""],
+			[["back", "Back to the map"], ["roles", "Roles and lineup"], ["items", "Items"], ["settings", "Settings"], ["title", "Save and quit to title"]])
 		match m:
 			"roles":
 				await roles_screen("Change the lineup. Changes stick until you change them back.")
 			"items":
 				await _items_screen()
+			"settings":
+				await _settings_screen()
 			"title":
 				if await _leave():
 					return -1
@@ -1066,9 +1181,10 @@ func _draw_map() -> void:
 			var b := tap_button(icon, Rect2(p - Vector2(sz, sz) / 2, Vector2(sz, sz)), "n%d" % n.id, col, 30, true)
 			b.add_theme_stylebox_override("normal", UI.style(col, 0.0, UI.CREAM, int(sz / 2)))
 			UI.pop_in(b, 0.25)
-			var t := b.create_tween().set_loops()
-			t.tween_property(b, "scale", Vector2(1.08, 1.08), 0.5).set_trans(Tween.TRANS_SINE)
-			t.tween_property(b, "scale", Vector2.ONE, 0.5).set_trans(Tween.TRANS_SINE)
+			if not prefs.reduce:
+				var t := b.create_tween().set_loops()
+				t.tween_property(b, "scale", Vector2(1.08, 1.08), 0.5).set_trans(Tween.TRANS_SINE)
+				t.tween_property(b, "scale", Vector2.ONE, 0.5).set_trans(Tween.TRANS_SINE)
 			UI.label(screen, n.kind.capitalize() if n.kind != "mid" else "Mid-boss", p + Vector2(-60, sz / 2), 14, col, UI.BODY, 120, HORIZONTAL_ALIGNMENT_CENTER)
 		else:
 			var dot := UI.panel(screen, Rect2(p - Vector2(sz, sz) / 2.6, Vector2(sz, sz) / 1.3), Color(col, 0.55 if n.id in visited else 0.22), 0.0, UI.GOLD if here else Color(0, 0, 0, 0))
@@ -1120,6 +1236,8 @@ func _items_screen() -> void:
 func days() -> bool:
 	arena.go_studio(_arcs_won())
 	play_music("theme")
+	if not state.won_here().is_empty() and not await _spar():      # closed on a practice fight's CLEAR card
+		return false
 	await story(Story.DAYS_INTRO[mini(state.data.arc, Story.DAYS_INTRO.size() - 1)])
 	var k := 0
 	while not state.days_done():
@@ -1151,11 +1269,8 @@ func days() -> bool:
 				args = {"buy": buy}
 		var res := state.do_activity(act, args)
 		if res.spar:
-			if not await fight(state.spar_foes(), 900 + state.data.arc * 10 + state.data.day, false, "battle"):
+			if not await _spar():
 				return false
-			arena.go_studio(_arcs_won())
-			play_music("theme")
-			state.finish_spar()
 		elif not res.lines.is_empty():
 			sfx("good")
 			if act in ["lunch", "arcade", "review_session"]:
@@ -1164,6 +1279,16 @@ func days() -> bool:
 		for r in res.rank_up:
 			await bond_scene(r[0], r[1], r[2])
 		state.save()
+	return true
+
+## Tonight's practice fight. False only if the player quits to the title.
+func _spar() -> bool:
+	if not await fight(state.spar_foes(), 900 + state.data.arc * 10 + state.data.day, false, "battle"):
+		return false
+	arena.go_studio(_arcs_won())
+	play_music("theme")
+	state.finish_spar()
+	state.save()
 	return true
 
 func _day_menu() -> String:
@@ -1256,6 +1381,9 @@ func _shop_screen() -> String:
 # ---------------------------------------------------------------- the end
 
 func credits() -> void:
+	if prefs.reduce:
+		await _still_credits()
+		return
 	UI.clear(screen)
 	var y := H()
 	var holder := Control.new()
@@ -1274,3 +1402,35 @@ func credits() -> void:
 	var wait := func(): await t.finished; tapped.emit("skip")
 	wait.call()
 	await wait_for(["skip"])
+
+## Reduced motion: the credits stand still, a page at a time, for as long as the reader likes.
+func _still_credits() -> void:
+	var from := 0
+	while from < Story.CREDITS.size():
+		var next := [from]
+		show_screen(func(): next[0] = _draw_credits(from))
+		if await wait_for(["more", "skip"]) == "skip":
+			return
+		from = next[0]
+
+## Draws as many credits as fit from line `from`; returns the first one that didn't.
+func _draw_credits(from: int) -> int:
+	UI.clear(screen)
+	backdrop(0.72)      # standing still, the words need something quieter behind them than the crew
+	var cw := W() - 60.0 if not wide() else minf(W() - 60.0, 760.0)
+	var y := 28.0
+	var k := from
+	while k < Story.CREDITS.size():
+		var font: Font = UI.SLANT if k == 0 else UI.BODY
+		var px := 30 if k == 0 else 22
+		var h := font.get_multiline_string_size(Story.CREDITS[k], HORIZONTAL_ALIGNMENT_CENTER, cw, px).y
+		if k > from and y + h > H() - 104.0:
+			break
+		UI.label(screen, Story.CREDITS[k], Vector2((W() - cw) / 2.0, y), px, UI.GOLD if k == 0 else UI.CREAM, font, cw, HORIZONTAL_ALIGNMENT_CENTER)
+		y += h + 18.0
+		k += 1
+	var last := k >= Story.CREDITS.size()
+	tap_button("DONE" if last else "NEXT", Rect2(W() / 2.0 - 110, H() - 84, 220, 64), "more", UI.GOLD, 26)
+	if not last:
+		tap_button("SKIP", Rect2(W() - 150, H() - 84, 136, 64), "skip", UI.DIM, 22)
+	return k

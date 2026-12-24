@@ -46,17 +46,24 @@ func save() -> bool:
 	var cfg := ConfigFile.new()
 	cfg.set_value("run", "data", data)
 	# A save that can't be read may still be somebody's run: a new one goes beside it, never over it.
-	var clear := not FileAccess.file_exists(save_path) or not load_run().is_empty() or SaveFile.set_aside(save_path)
+	var old := ConfigFile.new()
+	var clear := not FileAccess.file_exists(save_path) or (old.load(save_path) == OK and not run_in(old).is_empty()) or SaveFile.set_aside(save_path)
 	unsaved = not clear or not SaveFile.write(cfg, save_path)
 	return not unsaved
 
+## A browser that won't take the quick copy of a save (web_save.gd).
+static func slow_to_keep() -> bool:
+	return SaveFile.WebSave.on() and SaveFile.WebSave.thin
+
 static func load_run() -> Dictionary:
-	var cfg := ConfigFile.new()
-	if cfg.load(save_path) != OK:
-		return {}
+	var cfg := SaveFile.read(save_path, func(c): return not run_in(c).is_empty())
+	return run_in(cfg) if cfg != null else {}
+
+## The run in a save, or nothing if it doesn't hold one.
+static func run_in(cfg: ConfigFile) -> Dictionary:
 	var d = cfg.get_value("run", "data", {})
 	# A save is only a text file: anything in it may be the wrong kind of thing.
-	if not d is Dictionary or d.get("version", 0) != 1 or not d.get("lead", "") in D.FOXES:
+	if not d is Dictionary or not d.get("version", 0) is int or d.get("version", 0) != 1 or not d.get("lead", "") in D.FOXES:
 		return {}
 	for k in ["foxes", "bonds", "roles", "items", "base", "field", "known", "stats", "ranks_seen"]:
 		if not d.get(k) is Dictionary:
@@ -66,8 +73,8 @@ static func load_run() -> Dictionary:
 			return {}
 	return d
 
-static func erase() -> void:
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
+static func erase() -> bool:
+	return SaveFile.erase(save_path)
 
 func snapshot() -> Dictionary:
 	return data.duplicate(true)
@@ -289,6 +296,65 @@ func finish_battle(b: Core) -> Dictionary:
 			if up > 0:
 				ranked.append([p[0], p[1], up])
 	return {"xp": r.xp, "cash": r.cash, "news": news, "rank_up": ranked}
+
+## Which fight this is, as long as the crew hasn't moved on from it.
+func _where() -> String:
+	return "%s %d %d %d %d %d" % [data.step, data.arc, data.field.get("floor", -1), data.field.get("at", -1), data.day, data.slot]
+
+## The fight here is won and its rewards are in. Saved like this, the game can be closed on the CLEAR card, or in the
+## scenes after it, and come back to that card instead of the fight (Vig, Dec 23).
+func mark_won(res: Dictionary) -> void:
+	data["won"] = {"at": _where(), "res": res, "read": false, "scenes": 0}
+
+## Whether the save already holds this very win, whatever became of the saves since: the same run, to the last point of
+## XP, with the same fight won. Another run's win in the same place is not this one (Vig, Dec 23).
+func win_is_kept() -> bool:
+	if won_here().is_empty():
+		return false
+	var cfg := SaveFile.read(save_path, func(c): return not run_in(c).is_empty(), false)
+	var kept := run_in(cfg) if cfg != null else {}
+	if not kept.get("won") is Dictionary:
+		return false
+	var mine: Dictionary = str_to_var(var_to_str(data))      # as a file would give it back
+	for run in [mine, kept]:
+		for k in ["read", "scenes"]:                         # how far past the card may differ
+			run.won.erase(k)
+		run.stats.erase("play")                              # and the clock runs on while the card is up
+	return mine == kept
+
+## The CLEAR card has been read, and so many of the bond scenes after it seen: closed now, none of them comes again.
+func mark_read(scenes: int) -> void:
+	if data.get("won") is Dictionary:
+		data.won["read"] = true
+		data.won["scenes"] = scenes
+
+## How far the player got after the fight that was won here: -1 is not past the CLEAR card, otherwise bond scenes seen.
+func read_here() -> int:
+	if won_here().is_empty() or not data.won.get("read") is bool or not data.won.read:
+		return -1
+	return maxi(0, data.won.scenes) if data.won.get("scenes") is int else 0
+
+## What the CLEAR card says, if the fight here is already won; otherwise nothing.
+func won_here() -> Dictionary:
+	var w = data.get("won")
+	if not w is Dictionary or not w.get("at") is String or w.at != _where():
+		return {}
+	# The save is only a text file: what isn't right in it is left off the card, and the fight stays won.
+	var r = w.get("res")
+	var out := {"xp": 0, "cash": 0, "news": {}, "rank_up": []}
+	if not r is Dictionary:
+		return out
+	for k in ["xp", "cash"]:
+		if r.get(k) is int:
+			out[k] = r[k]
+	if r.get("news") is Dictionary:
+		for id in D.FOXES:           # in the card's own order: the file has them by name
+			var n = r.news.get(id)
+			if n is Dictionary and n.get("levels") is int and n.get("learned") is Array:
+				out.news[id] = {"levels": n.levels, "learned": n.learned.filter(func(s): return s in D.SKILL)}
+	if r.get("rank_up") is Array:
+		out.rank_up = r.rank_up.filter(func(b): return b is Array and b.size() == 3 and b[0] in D.FOXES and b[1] in D.FOXES and b[2] is int)
+	return out
 
 # ---------------------------------------------------------------- the field
 

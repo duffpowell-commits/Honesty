@@ -76,6 +76,11 @@ jobs:
           timeout 600 godot --headless --path project --script res://tests/episode_resume_tests.gd 2>&1 | tee resume.log
           grep -q '^EPISODE RESUME PASS' resume.log
           ! grep -E 'SCRIPT ERROR|Parse Error' resume.log
+      - name: The new name keeps the old save folder
+        run: |
+          timeout 120 godot --headless --path project --script res://tests/save_folder_tests.gd 2>&1 | tee save_folder.log
+          grep -q '^SAVE FOLDER PASS' save_folder.log
+          ! grep -E 'SCRIPT ERROR|Parse Error' save_folder.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:

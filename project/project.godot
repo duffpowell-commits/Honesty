@@ -1,8 +1,12 @@
 config_version=5
 
 [application]
-config/name="The Slop Wars - Proof Kitchen"
+config/name="Total Foxup"
 run/main_scene="res://episode/episode.tscn"
+; Saves stay in the folder the old name made, so nobody loses a run (desktop and browser; Android goes by the package id).
+; Never change or drop these two lines. Checked by tests/save_folder_tests.gd.
+config/use_custom_user_dir=true
+config/custom_user_dir_name="godot/app_userdata/The Slop Wars - Proof Kitchen"
 config/features=PackedStringArray("4.8", "GL Compatibility")
 config/icon="res://episode/art/splash_logo.png"
 run/max_fps=30

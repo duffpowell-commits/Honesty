@@ -1,4 +1,4 @@
-# Slop Wars: the campaign
+# Total Foxup: the campaign
 
 The full game after the prologue episode (`episode/`, PR #16's round-1 build, kept as the intro). The
 prologue's title card has a "The campaign" button, and its end card has "Begin the campaign". The
@@ -41,6 +41,13 @@ stands where, and why it belongs to which fox: `sets/README.md`. `arena.gd` `go_
 - Dual techs: ten, one per pair, unlocked at bond rank 2, 40% stronger at rank 5.
 - Difficulty: Safe Mode, Normal, Crunch. After any loss: retry, change the lineup, or drop to Safe Mode.
   Before every boss the game names who would be safest on the bench.
+
+
+**On a turn the screen holds only what the turn needs** (Vig, Dec 22: "a crowded interface"; it had 41 bits of text
+up, now 12): the name, HP and SP of whoever is up, a face and a health bar for the rest, each enemy's name and health,
+and a weak spot once somebody has found it. ATTACK and SKILL are big; SCAN, ITEM, GUARD and DUAL are small. INFO holds
+everything else: the whole weakness chart, roles, SP, the Harness and the hooks. `tests/campaign_fight_screen.gd`
+counts.
 
 ## Checks
 

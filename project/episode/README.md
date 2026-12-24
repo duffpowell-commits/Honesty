@@ -1,7 +1,7 @@
-# Slop Wars: We Come in Peace (Probably)
+# Total Foxup: We Come in Peace (Probably)
 
 The Honest AI Jam episode. A turn-based morning at 3i’d Fox Studios: four foxes, one filing
-cabinet, five incidents, no hit points. This folder is the whole episode; the earlier prototype
+cabinet, one burger, four incidents, no hit points. This folder is the whole episode; the earlier prototype
 (`studio.gd`, `desk.gd` and friends) is left as it was and still passes its own tests.
 
 ## Running order
@@ -10,24 +10,24 @@ Each incident is caused by the way the one before it was closed.
 
 | Beat | What happens | Where |
 | --- | --- | --- |
-| 1 | Claude's one-line printer fix "passed". The printer prints "WE COME IN PEACE. (PROBABLY.)" and the cabinet blows open | `episode.gd` `opening()` |
-| 2 | **Incident 1, the gray patties**: look, plan, mark the raw one, mark the cooked one, check. Eight turns | `rules.gd` "patty" |
-| 3 | Claude re-runs the build board "to be safe". Everything passes in 0.0 seconds | `greenlight()` |
-| 4 | **Incident 2, False Green**: read the evidence, break the passes that tested nothing, fix them, and have Torque re-run them. Stamping a light PASSED is always wrong. Nine turns | `rules.gd` "green" |
+| 1 | Duff asks for the first burger for Wash, Rinse, Regret, his restaurant game, which opens today. Claude prints it on a printer he "fixed" and never checked, and the cabinet blows open | `episode.gd` `opening()` |
+| 2 | **Duff's burger**: two gray patties, one raw. Look (Torque), mark (Claude), serve. No turns, no gauges, nothing to lose | `episode.gd` `lunch()` |
+| 3 | Blitzo has eaten the raw one. Meanwhile the build board checked the rest of Duff's game. Everything passes in 0.0 seconds | `greenlight()` |
+| 4 | **Incident 1, False Green**: read the evidence, break the passes that tested nothing, fix them, and have Torque re-run them. Stamping a light PASSED is always wrong. Nine turns. Teaches turns, Focus and mess | `rules.gd` "green" |
 | 5 | The three fakes get filed in the rejected-assets drawer, which produces the Drift Hydra. "It's us." | `belch()` |
-| 6 | **Incident 3, Drift Hydra.** The studio budget runs out; Claude goes gray for three turns, until payday | `rules.gd` "drift", `outage()` |
+| 6 | **Incident 2, Drift Hydra.** The studio budget runs out; Claude goes gray for three turns, until payday | `rules.gd` "drift", `outage()` |
 | 7 | He comes back as Fable. "Apparently I have an upgrade." | `fable_returns()` |
 | 8 | Everything that was told "after lunch" during the outage crawls out of the drawer | `pileup()` |
-| 9 | **Incident 4, Backlog Wave**: three waves (two, three, four). Ticks duplicate, the Leech drinks Focus, the Brute makes a mess; Torque signs each wave off. Sixteen turns | `rules.gd` "backlog" |
+| 9 | **Incident 3, Backlog Wave**: three waves (two, three, four). Ticks duplicate, the Leech drinks Focus, the Brute makes a mess; Torque signs each wave off. Sixteen turns | `rules.gd` "backlog" |
 | 10 | The closed tickets went to the printer, which has read them and printed a roadmap | `creep_rises()` |
 | 11 | **Final incident, Scope Creep**: a new ticket every turn; then all four foxes ship it together | `rules.gd` "scope", `finish()` |
-| 12 | Cleanup, SHIPPED, the drawer, "Don't.", the QA label | `finish()`, `ending()` |
+| 12 | SHIPPED: Wash, Rinse, Regret is open with the burger on its menu. Cleanup, the drawer, "Don't.", the QA label | `finish()`, `ending()` |
 
 ## The rules, in one paragraph
 
 The team shares four **Focus**. A job costs what its button says, and most jobs end the turn.
 Every job is two taps (who, then what), Coffee included, so one stray tap never spends a turn.
-Each incident has a turn **deadline** (8, 9, 10, 16 and 14); missing it is the only way to lose, and you
+Each incident has a turn **deadline** (9, 10, 16 and 14); missing it is the only way to lose, and you
 retry that incident from its start. When no line of play can still make the deadline the game
 says so once and offers the retry there and then. Every wrong call adds a point of **chaos**, which stays on the
 floor for the rest of the episode; every third point calls a "mess sync" that costs one Focus.
@@ -44,22 +44,23 @@ him. Blitzo's tape costs a turn but no Focus. Claude's outage counts only action
 take a turn, so scanning, a Verify with nothing to verify against, the menu, and closing the game
 do not run it down.
 
-**Incident 1 is the tutorial, told as a scene** (Duff, Dec 22: players need "not just what to do, but why
-you're doing it", and nobody should need to know GitHub). The printer makes two gray patties, one raw, and
-Blitzo will eat one in eight turns. Both signs say "?" until Torque has looked. After every step the
-camera shows what changed on the plate and waits for a tap; then a fox says why the next step matters
-(`episode.gd` `WHY`), and the guide box above the buttons gives the tap with the same reason
-(`hud.gd` `_next_tap`). Skip there turns the reasons off for the rest of the incident. The readouts
-arrive one at a time: turns, then Focus and the meeting, then Chaos after a wrong move. At the end the
-printer knocks the signs over and swaps the patties, and Blitzo still picks the right one by its marks
-(`stage.gd` `shuffle_table()`). No rule, cost or turn count changed. What the player used to see as
-"Context" is "Focus" everywhere; the code and the saves still say `context`.
-`tools/look_tutorial.gd` takes a picture of every step.
+**Duff's burger is the tutorial** (Duff, Dec 22: "Lunch shouldn't be that hard", and it has to come out of what he
+asked for). Three taps, each with its reason said first and its result shown after. The patties go back to gray once
+Torque has looked, so the grill lines are the only thing that tells them apart when the printer turns the signs over
+and swaps them (`stage.gd` `lunch()`, `shuffle_table()`). The last tap is on the burger itself (`hud.gd` `_spots()`);
+the raw one costs nothing, Torque just stops you. `stats.lunch` says how many taps are done, so a save comes back to
+the next one. The timing is Blitzo's (Nexus, Dec 22): a second of silence before the cabinet blows, the lines left to
+settle before the spin, the empty place on the plate before "What raw one?"
 
-The **coach line** under the brief tells the player what to tap only in the patty tutorial. In the
-four later incidents it says how things stand and names no fox and no job. One wrong call in an
+**Incident 1 teaches the rest**, each thing the first time it matters: the turns on the first screen, Focus the first
+time a job costs some, the mess after a wrong call. Until the first light is proven, a guide box above the buttons
+says what to tap and why (`hud.gd` `_next_tap`), and a fox says the same reason out loud (`episode.gd` `WHY`). Skip
+there turns the reasons off. The second light is the player's own. What the player sees as "Focus" is `context` in the
+code and the saves. `tools/look_tutorial.gd` takes a picture of every step.
+
+The **coach line** at the top left says how things stand and names no fox and no job. One wrong call in an
 incident earns a pointer (where to look; still no fox, no job); only after a second wrong call
-there does it say what to do, as it used to from the start.
+there does it say what to do.
 
 The **release** at the end is eight calls: which fox goes next, in the one order that works
 (close, find, fix, prove), and then that fox's own question, which is the lesson of its incident
@@ -81,7 +82,7 @@ title). Both are kept in the save and shown on the SHIPPED card ("At the control
 
 ## Files
 
-- `rules.gd`: the five incidents as pure state (no nodes, no clock, no dice). Saves with `to_dict()`;
+- `rules.gd`: the four incidents as pure state (no nodes, no clock, no dice). Saves with `to_dict()`;
   a save made mid-incident by the three-incident build still loads.
 - `stage.gd`: the office, the cast on the `fox_walk` crew, cabinet, patties, build board, Hydra,
   the IN tray and the backlog mobs, Creep, cameras.
@@ -102,8 +103,8 @@ From `project/`:
 tools/episode_checks.sh
 ```
 
-It runs the rules tests headless, a malformed-save check, then fourteen touch runs (`win`, `odd`, `lose`, `lose_green`, `lose_drift`,
-`lose_backlog`, `lose_scope`, `resume`, `resume_backlog`, `menu` and `slip` at 844x390; `win`, `lose` and `slip` at
+It runs the rules tests headless, a malformed-save check, then thirteen touch runs (`win`, `odd`, `lose_green`, `lose_drift`,
+`lose_backlog`, `lose_scope`, `resume`, `resume_backlog`, `menu` and `slip` at 844x390; `win`, `odd` and `slip` at
 390x844), and ends with `EPISODE CHECKS PASS` or `EPISODE CHECKS FAIL`. A run
 counts only if it prints its own PASS line and the engine logged no script error on the way.
 Set `EPISODE_LOGS` to keep the logs, `EPISODE_RUNS` to choose runs, `EPISODE_JOBS=3` to run three
@@ -119,13 +120,14 @@ leaves for the title screen in the middle of a timed pause and restarts an incid
 run the clock out in one incident each and retry it; `lose_scope` takes the "retry now" offer
 instead. `resume_backlog` leaves in the second wave and comes back through Continue. Every turn,
 all runs check that the room shows this incident's trouble and no other (board, Hydra, mobs: as
-many on the floor as the rules say), and a run that reaches the end must have closed the five
+many on the floor as the rules say), and a run that reaches the end must have closed the four
 incidents in order and met three waves of two, three and four. Every turn after the tutorial, all
 runs check that the coach is on the right step for the wrong calls made in that incident (none:
 how things stand; one: a pointer; two: the answer), and the first two steps are checked for words
 that would name a fox or a job. Every run also checks that no studio word (sync, proof, glint, verify...)
-shows in the opening or Incident 1 and that the signs keep the secret until Torque looks; `win` checks that every
-reason is heard and the patties are swapped. `slip` starts from a save at the release after a morning with a
+shows in the opening or while Duff's burger is made, and that the signs keep the secret until Torque looks. `win` does
+what the guide box says for as long as there is one, and checks that every reason is heard and the patties are
+swapped. `odd` leaves after the second tap, comes back, and taps the raw one first. `slip` starts from a save at the release after a morning with a
 wrong call in every incident and the false green shipped: two calls out of turn must slip the
 release, the retry must come back to it, one more wrong call there must not slip it again, and no
 right answer may be marked. `win` gives one wrong answer in the release, must find every right
@@ -139,11 +141,9 @@ all runs check that button titles fit their buttons and that no text is taller t
 | Vig, Blitzo, Torque, Claude | The studio's approved cast models in `cast/` (as in the prototype) |
 | Fable | Claude's own model, recoloured and dressed in code (`wardrobe.gd`). The separate Fable master on the studio drive was not used: it was too large to fetch into this build |
 | Drift Hydra, Scope Creep, False Green | The campaign's own enemies (`foes/README.md`), built in code: `stage.gd` stands them here and bends the Hydra's front three necks to the rules. The Hydra's hanging emblem (`art/drift_emblem.png`) is a deliberately wrong logo drawn for this episode, and appears nowhere else. The earlier delivered models stay in `episode/bosses/`, out of the export |
-| Scope Creep's printer, arms and cards | The office printer model from `models/` plus paper arms and ticket cards built in code |
-| Build board | Built in code: a board on legs, four lamps, lettering in the fonts below |
+| Cabinet, printer, table, patties, signs, build board, IN tray, the Creep's cards, the mess | `sets/play.glb`, built and painted from code (`tools/sets/play.py`) |
 | Ticket Tick, Focus Leech, Backlog Brute | The campaign's own enemies (`foes/README.md`), built in code. The earlier delivered models stay in `episode/mobs/`, out of the export |
-| IN tray | Built in code |
-| Office, desks, cabinet | The office kit models in `models/` (as in the prototype) |
+| Office and desks | `sets/prologue.glb`, built and painted from code (`tools/sets/prologue.py`) |
 | Studio logo | `art/splash_logo.png`, the studio's splash art, unaltered |
 | Fonts | DejaVu, Lato, GNU FreeFont (notices in `/notices`) |
 | Sound and music | Synthesised from arithmetic by `tools/make_episode_audio.py`. No samples, no recordings, no voices |
@@ -205,9 +205,8 @@ What is known to be short of the brief here:
   has not been looked at in the two new incidents.
 - A run saved by the three-incident build during its "belch" or "creep" scene resumes into this
   build's version of that scene, which now refers to an incident that save never played.
-- `project.godot` still carries the prototype's name ("The Slop Wars - Proof Kitchen", which is
-  also the web page title) and its portrait orientation lock. Both were left alone: the name is
-  what the save folder is derived from.
+- The game is Total Foxup since Dec 22, 2026. Its saves stay in the folder the old name made: `project.godot` pins it,
+  and `tests/save_folder_tests.gd` checks the pin.
 - Not checked on a real phone, and the sound has not been judged by ear.
 - Whether the cast models may be distributed publicly was still an open question in the earlier
   disclosure (`/prior-build-disclosure.md`); this episode does not change that.

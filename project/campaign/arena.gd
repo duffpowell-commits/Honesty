@@ -1,6 +1,6 @@
 extends Node3D
-## The 3D stage the campaign is played on: the crew on their approved rigs (Vig, Blitzo, Torque,
-## Claude; Draper on the cast rig in a scarf), the enemies (foes/, each built in code
+## The 3D stage the campaign is played on: the crew on their hand-built models (Vig, Blitzo, Torque,
+## Claude, Draper), the enemies (foes/, each built in code
 ## out of the studio's own things), the camera, and every move's animation.
 ## Battles, story scenes, the field and the studio days all stand on this one floor.
 ##
@@ -19,10 +19,8 @@ const Foe = preload("res://campaign/foe.gd")
 ## The hand-built foxes: the approved designs on the approved 25-bone skeletons (cast/hand/README.md). The
 ## prologue uses them too.
 const RIG := {"vig": "res://cast/hand/vig.glb", "blitzo": "res://cast/hand/blitzo.glb",
-	"torque": "res://cast/hand/torque.glb", "claude": "res://cast/hand/claude.glb"}
-const DRAPER_BODY := "res://cast/claude.glb"
-const DRAPER_GAIT := "res://cast/gait/claude.res"
-const ACT_INDEX := {"vig": 0, "blitzo": 1, "torque": 2, "claude": 3, "draper": 2}
+	"torque": "res://cast/hand/torque.glb", "claude": "res://cast/hand/claude.glb", "draper": "res://cast/hand/draper.glb"}
+const ACT_INDEX := {"vig": 0, "blitzo": 1, "torque": 2, "claude": 3, "draper": 4}
 ## Where the two sides stand: the crew in a shallow arc facing the enemy line.
 ## (the field map, and the crew's line-up after a win).
 const PARTY_SPOTS := [Vector3(-1.9, 0, 2.3), Vector3(-0.65, 0, 2.75), Vector3(0.65, 0, 2.75), Vector3(1.9, 0, 2.3)]
@@ -189,19 +187,13 @@ func add_fox(id: String, at: Vector3, yaw := PI) -> Dictionary:
 	var root := Node3D.new()
 	root.name = id
 	add_child(root)
-	var m: Node3D
-	if RIG.has(id):
-		m = RigMover.new()
-		root.add_child(m)
-		m.setup(load(RIG[id]).instantiate())
-	else:
-		m = FoxMover.new()
-		root.add_child(m)
-		m.setup(load(DRAPER_BODY).instantiate(), load(DRAPER_GAIT))
-		_dress_draper(m.fox)
+	var m := RigMover.new()
+	root.add_child(m)
+	m.setup(load(RIG[id]).instantiate())
 	m.set_process(false)
 	m.snap_to(Vector3.ZERO, 0.0)
 	var act := Acting.new(m, ACT_INDEX[id])
+	act.still = reduced
 	var shadow := Kit.disc(root, 0.42, 0.002, Vector3(0, 0.04, 0), Color(0.05, 0.03, 0.08, 0.34), 20)
 	shadow.material_override = Kit.mat(Color(0.05, 0.03, 0.08, 0.34), 0.0, true)
 	var a := _actor(id, root, 1.85, "fox")
@@ -209,24 +201,6 @@ func add_fox(id: String, at: Vector3, yaw := PI) -> Dictionary:
 	a.act = act
 	place(id, at, yaw)
 	return a
-
-func _dress_draper(fox: Node3D) -> void:
-	# Draper is the cast rig in his own colours and the scarf he's known for, until his model lands.
-	var paint := StandardMaterial3D.new()
-	paint.vertex_color_use_as_albedo = true
-	paint.albedo_color = Color("#e8c79a")
-	paint.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
-	paint.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-	for part in fox.find_children("*", "MeshInstance3D", true, false):
-		part.set_surface_override_material(0, paint)
-	var neck := Wardrobe.attach(fox, "chest")
-	var scarf := Node3D.new()
-	neck.add_child(scarf)
-	for k in 7:
-		var a := TAU * k / 7.0
-		Kit.box(scarf, Vector3(0.16, 0.12, 0.1), Vector3(cos(a) * 0.2, 0.34, sin(a) * 0.17), Color("#b8323a") if k % 2 == 0 else Color("#e7b04a"))
-	var tail := Kit.box(scarf, Vector3(0.14, 0.5, 0.06), Vector3(0.12, 0.12, 0.2), Color("#b8323a"))
-	tail.rotation_degrees = Vector3(12, 0, -14)
 
 ## Adds an enemy; `key` is unique per battle unit (an id can appear twice).
 func add_enemy(key: String, id: String, at: Vector3, yaw := 0.0, room := Vector2(1.5, 3.0)) -> Dictionary:
@@ -375,10 +349,11 @@ func _process(delta: float) -> void:
 		if not is_instance_valid(a.root) or not a.root.visible:
 			continue
 		if a.mover != null:
-			a.mover.step(delta)
+			# Reduced motion: a fox who is standing holds that pose; the idle's breathing doesn't run.
+			a.mover.step(0.0 if reduced and a.mover.state() == "idle" else delta)
 			a.act.apply(delta)
 		if a.stars != null:
-			a.stars.rotation.y += delta * 4.0
+			a.stars.rotation.y += 0.0 if reduced else delta * 4.0
 	if arrow != null:
 		arrow.visible = marked != "" and actors.has(marked) and actors[marked].root.visible
 		if arrow.visible:
@@ -528,6 +503,56 @@ func shot_face(key: String, time := 0.5) -> void:
 	frame(h + fwd * (1.6 + a.height * 0.25) + side * 0.45 + Vector3(0, 0.05, 0) + drop, h - Vector3(0, 0.12, 0) + drop, time, 42 if tall() else WIDE_FACE_FOV)
 	last_shot = func(): if actors.has(key): shot_face(key, 0.25)
 
+## Sideways, a line said with the paws: far enough back to hold the fox from the ears to under the lowest paw a
+## gesture has, all of it above the dialogue box (Codex on PR 33: the box hid the paws). `above` gives the share of
+## the screen over the box, asked again if the phone turns. Upright, the face shot already has the paws in it.
+const SPEAKER_TOP := 1.97      # metres: the ear tips, and a little air
+const SPEAKER_LOW := 0.80      # under the lowest paw that is doing something (an arm just hanging can go lower)
+const SPEAKER_BACK := 3.4      # how far off the camera stands: nearer, whoever is beside him looms
+func shot_speaker(key: String, above: Callable, time := 0.5) -> void:
+	if tall():
+		shot_face(key, time)
+		# Turned sideways during the line, it has to come back here, not to the close-up (Codex on PR 36).
+		last_shot = func(): if actors.has(key): shot_speaker(key, above, 0.25)
+		return
+	var a: Dictionary = actors[key]
+	var fwd := Vector3(sin(a.yaw), 0, cos(a.yaw))
+	var at := head(key)
+	var high := (SPEAKER_TOP - SPEAKER_LOW) / (float(above.call()) - 0.02)      # metres the whole picture is high
+	var mid := SPEAKER_TOP + 0.02 * high - high / 2.0
+	var s := get_viewport().get_visible_rect().size
+	at.y = a.root.position.y + mid
+	var half := atan(high / 2.0 / SPEAKER_BACK * s.x / s.y)
+	frame(at + _clear_side(key, fwd, half) * SPEAKER_BACK, at, time,
+		rad_to_deg(2.0 * atan(high / 2.0 / SPEAKER_BACK * minf(s.x / s.y, REF_ASPECT))))
+	last_shot = func(): if actors.has(key): shot_speaker(key, above, 0.25)
+
+## Which way from `key` to stand to look at him: near his front, a little to one side, and round further if that
+## keeps someone else from standing in front of him or coming out bigger than he does. `half`: half the picture's width, as an angle.
+func _clear_side(key: String, fwd: Vector3, half: float) -> Vector3:
+	var home: Vector3 = actors[key].root.position
+	var best := fwd
+	var least := INF
+	for turn in [-10.0, 10.0, -20.0, 20.0, -30.0, 30.0, -40.0, 40.0]:
+		var way := fwd.rotated(Vector3.UP, deg_to_rad(turn))
+		var cost := absf(turn) / 60.0
+		for k in actors:
+			if k == key or not actors[k].root.visible:
+				continue
+			var there: Vector3 = actors[k].root.position - (home + way * SPEAKER_BACK)
+			var off := absf(angle_difference(atan2(-way.x, -way.z), atan2(there.x, there.z)))
+			var far := Vector2(there.x, there.z).length()
+			var wide_ := atan(0.4 / maxf(far, 0.1))
+			if off - wide_ > half or off > PI / 2.0:
+				continue                    # out of the picture, or behind the camera
+			cost += maxf(0.0, SPEAKER_BACK / maxf(far, 0.3) - 1.0) * 3.0
+			if far < SPEAKER_BACK and off < wide_ + atan(0.42 / SPEAKER_BACK):
+				cost += 3.0                 # across him, or across a paw held out
+		if cost < least:
+			least = cost
+			best = way
+	return best
+
 ## A low shot of an enemy, from the crew's side.
 func shot_enemy(key: String, time := 0.5) -> void:
 	var a: Dictionary = actors[key]
@@ -586,7 +611,7 @@ func face_yaw(key: String, yaw: float, time := 0.18, keep := false) -> void:
 	if a.turning != null and a.turning.is_valid():
 		a.turning.kill()
 	var to: float = a.root.rotation.y + wrapf(yaw - a.root.rotation.y, -PI, PI)
-	if time <= 0.0:
+	if time <= 0.0 or reduced:
 		a.root.rotation.y = to
 		return
 	a.turning = create_tween()
@@ -666,8 +691,11 @@ func cast(key: String, color: Color) -> float:
 		a.rig.act("cast")
 	pose(key, "point_up" if Kit.noise(int(clock * 10)) < 0.5 else "arms_up", "angry")
 	var t := create_tween()
-	t.tween_property(a.root, "position", a.home + Vector3(0, 0.35, 0), 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	t.tween_property(a.root, "position", a.home, 0.2).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+	if reduced:
+		t.tween_interval(0.38)
+	else:
+		t.tween_property(a.root, "position", a.home + Vector3(0, 0.35, 0), 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		t.tween_property(a.root, "position", a.home, 0.2).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
 	t.tween_interval(0.25)
 	t.tween_callback(func(): pose(key, ""))
 	ring_burst(a.root.position + Vector3(0, 0.05, 0), color, 1.4)
@@ -696,8 +724,7 @@ func knock_down(key: String) -> void:
 	a.down = true
 	if a.kind == "fox":
 		pose(key, "slump", "worried")
-		var t := create_tween()
-		t.tween_property(a.root, "rotation:x", -0.32, 0.25).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+		_tip(a, -0.32, 0.25, Tween.TRANS_BOUNCE)
 	else:
 		a.rig.act("down")
 	_stars(a, true)
@@ -706,13 +733,18 @@ func stand_up(key: String) -> void:
 	var a: Dictionary = actors[key]
 	a.down = false
 	_stars(a, false)
-	var t := create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	if a.kind == "fox":
-		t.tween_property(a.root, "rotation:x", 0.0, 0.35)
+		_tip(a, 0.0, 0.35)
 		pose(key, "")
 	else:
 		a.rig.rise()
-		t.tween_interval(0.01)
+
+## Leans a fox back (down, out) or up again. Reduced motion: he is simply that way.
+func _tip(a: Dictionary, to: float, time: float, how := Tween.TRANS_BACK) -> void:
+	if reduced:
+		a.root.rotation.x = to
+		return
+	create_tween().tween_property(a.root, "rotation:x", to, time).set_trans(how).set_ease(Tween.EASE_OUT)
 
 func _stars(a: Dictionary, on: bool) -> void:
 	if a.stars != null:
@@ -734,8 +766,7 @@ func knock_out(key: String) -> void:
 	_stars(a, false)
 	if a.kind == "fox":
 		pose(key, "slump", "worried")
-		var t := create_tween()
-		t.tween_property(a.root, "rotation:x", -0.55, 0.4).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+		_tip(a, -0.55, 0.4, Tween.TRANS_BOUNCE)
 	else:
 		# It goes down its own way, then what is left of it folds into the floor.
 		a.rig.act("ko")
@@ -751,12 +782,13 @@ func revive(key: String) -> void:
 	a.ko = false
 	a.down = false
 	a.root.visible = true
-	var t := create_tween()
-	t.tween_property(a.root, "rotation:x", 0.0, 0.4).set_trans(Tween.TRANS_BACK)
+	_tip(a, 0.0, 0.4)
 	pose(key, "hero", "happy")
 	ring_burst(a.root.position, Color("#8fe3b4"), 1.5)
 
 func heal_fx(key: String) -> void:
+	if reduced:      # the number says it
+		return
 	var a: Dictionary = actors[key]
 	for k in 10:
 		var b := Kit.ball(fx, 0.05, a.root.position + Vector3(Kit.noise(k, 1) - 0.5, 0.2, Kit.noise(k, 2) - 0.5), Color("#8fe3b4"), 2.0)
@@ -766,6 +798,8 @@ func heal_fx(key: String) -> void:
 		t.tween_callback(b.queue_free)
 
 func hop(key: String) -> void:
+	if reduced:
+		return
 	var a: Dictionary = actors[key]
 	var t := create_tween()
 	t.tween_property(a.root, "position", a.home + Vector3(0, 0.4, 0), 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
@@ -821,10 +855,14 @@ func go_round(key: String, to: Vector3, yaw: float, time := 0.6, lane := 0.0) ->
 		var r := lerpf(r0, r1, k) + sin(k * PI) * BOW * minf(absf(turn), 1.0)
 		return FIGHT + Vector3(sin(ang) * r, 0, cos(ang) * r)
 	a.home = to
+	if reduced:
+		a.root.position = to
+		face_yaw(key, yaw, 0.0, true)
+		return
 	var t := create_tween()
 	t.tween_method(func(k: float):
 		var ahead: Vector3 = (on.call(minf(k + 0.01, 1.0)) - on.call(maxf(k - 0.01, 0.0))).normalized()
-		a.root.position = on.call(k) + ahead.cross(Vector3.UP) * lane * sin(k * PI) + Vector3(0, 0.0 if reduced else absf(sin(k * PI * 5.0)) * 0.08, 0),
+		a.root.position = on.call(k) + ahead.cross(Vector3.UP) * lane * sin(k * PI) + Vector3(0, absf(sin(k * PI * 5.0)) * 0.08, 0),
 		0.0, 1.0, time).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	face_yaw(key, yaw, time, true)
 
@@ -879,18 +917,26 @@ func ring_burst(at: Vector3, color: Color, size := 1.5) -> void:
 	r.position = at + Vector3(0, 0.06, 0)
 	fx.add_child(r)
 	var t := r.create_tween().set_parallel(true)
-	t.tween_property(r, "scale", Vector3(size, 1, size) * 2.0, 0.45).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	if reduced:
+		r.scale = Vector3(size, 1, size) * 2.0
+	else:
+		t.tween_property(r, "scale", Vector3(size, 1, size) * 2.0, 0.45).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
 	t.tween_property(m, "albedo_color:a", 0.0, 0.45)
 	t.chain().tween_callback(r.queue_free)
 
-## A number or a word that pops out of a hit and floats up.
+## A number or a word that pops out of a hit and floats up. Reduced motion: it is there, then it fades.
 func number(at: Vector3, text: String, color: Color, px := 72) -> void:
 	var l := Kit.sign(fx, text, at, px, color, preload("res://fonts/FreeSansBoldOblique.ttf"))
 	l.no_depth_test = true
 	l.render_priority = 10
 	l.outline_size = 18
-	l.scale = Vector3.ONE * 0.3
 	var t := l.create_tween()
+	if reduced:
+		t.tween_interval(0.7)
+		t.tween_property(l, "modulate:a", 0.0, 0.35)
+		t.tween_callback(l.queue_free)
+		return
+	l.scale = Vector3.ONE * 0.3
 	t.tween_property(l, "scale", Vector3.ONE * 1.25, 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	t.tween_property(l, "scale", Vector3.ONE, 0.1)
 	t.tween_property(l, "position", at + Vector3(0, 0.55, 0), 0.7).set_trans(Tween.TRANS_SINE)

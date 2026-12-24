@@ -31,8 +31,8 @@ func _process(_delta: float) -> bool:
 	if stage == 0 and title == "" and ep.get_node_or_null("Splash") != null and frames < 600:
 		return false               # the 2.5 s studio splash plays before the title on a fresh launch
 	if stage == 1:
-		title = "SLOP WARS"        # the second file is a sound run; only its two records are looked at
-	var ok: bool = stage == 1 or (ep.chapter == "opening" and ep.carry == 0 and ep.saved_rules.is_empty() and title == "SLOP WARS" \
+		title = "TOTAL FOXUP"        # the second file is a sound run; only its two records are looked at
+	var ok: bool = stage == 1 or (ep.chapter == "opening" and ep.carry == 0 and ep.saved_rules.is_empty() and title == "TOTAL FOXUP" \
 		and ep.stats.get("done") is Array)
 	if not ok:
 		print("EPISODE BAD SAVE FAIL: chapter %s, carry %s, card “%s”" % [ep.chapter, ep.carry, title])

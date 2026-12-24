@@ -72,9 +72,6 @@ const TICK_SPOTS := [Vector3(1.13, 1.05, 0.55), Vector3(1.58, 1.05, 0.55), Vecto
 const LEECH_SPOT := Vector3(0.73, 1.05, 0.5)
 const BRUTE_SPOT := Vector3(2.95, 0, 0.45)
 const TAG_COLORS := [Color("#f0843c"), Color("#ff6a5c"), Color("#c7ccd6"), Color("#e39a5a")]
-const SCRAPS := [Color("#f2e6ba"), Color("#e9cd9f"), Color("#d6f0e6"), Color("#f7b7a3"), Color("#cfd8ff")]
-const JUNK := [Color("#f2e6ba"), Color("#3fb37f"), Color("#e9695f"), Color("#5b6ee1"), Color("#f2bf73"), Color("#8f9aa8"),
-	Color("#c98bd9")]
 
 var crew: Node3D
 var tags: Array = []           # a name over each fox, shown during an incident
@@ -99,8 +96,7 @@ var drawer_goal: Array[float] = [0.0, 0.0, 0.0]
 var rattle := 0.0
 var printer: Node3D
 var table := Node3D.new()
-var patties: Array = []        # [{glint, sear, tag, wet}]
-var brief_sheet: MeshInstance3D
+var patties: Array = []        # [{node, gray, done, sear, name, tag, card, ...}]
 var hydra := Node3D.new()
 var necks: Array = []          # one dictionary per head
 var creep := Node3D.new()
@@ -168,7 +164,7 @@ func _room() -> void:
 	add_child(room_set)
 	room_set.build("prologue")
 	# The studio's mark, framed over Torque's board: the exact splash art.
-	var frame := Kit.box(self, Vector3(0.86, 0.86, 0.05), Vector3(3.2, 2.25, -2.74), Color("#5c3b2a"))
+	var frame := _prop(self, "mark", Vector3(3.2, 2.25, -2.74))
 	Kit.picture(frame, Wardrobe.LOGO, Vector2(0.76, 0.76), Vector3(0, 0, 0.03))
 	Kit.sign(self, "3i’d Fox Studios", Vector3(3.2, 1.68, -2.72), 40, Color("#f2bf73"), Kit.TITLE_FONT, false)
 	lamp = OmniLight3D.new()
@@ -178,31 +174,53 @@ func _room() -> void:
 	lamp.position = CAB + Vector3(-0.9, 1.6, 0.2)
 	add_child(lamp)
 
+## One of the movable things built and painted by tools/sets/play.py, about its own origin: they share one
+## texture with their light baked in, so each is one unlit mesh.
+static var play_meshes := {}
+static var play_mat: StandardMaterial3D
+func _prop(parent: Node, id: String, at := Vector3.ZERO) -> MeshInstance3D:
+	if play_meshes.is_empty():
+		var scene: Node = load("res://sets/play.glb").instantiate()
+		for m in scene.find_children("*", "MeshInstance3D", true, false):
+			play_meshes[String(m.name)] = m.mesh
+		scene.free()
+		play_mat = StandardMaterial3D.new()
+		play_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		play_mat.albedo_texture = load("res://sets/play.webp")
+		play_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	var n := MeshInstance3D.new()
+	n.mesh = play_meshes[id]
+	n.material_override = play_mat
+	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	n.position = at
+	parent.add_child(n)
+	return n
+
+## A soft dark patch where something heavy meets the floor.
+func _ground(parent: Node, size: Vector2) -> void:
+	var blob := Kit.disc(parent, 0.5, 0.002, Vector3(0, 0.036, 0), Color(0.05, 0.03, 0.08, 0.3), 24)
+	blob.material_override = Kit.mat(Color(0.05, 0.03, 0.08, 0.3), 0.0, true)
+	blob.scale = Vector3(size.x, 1, size.y)
+
 func _cabinet() -> void:
 	add_child(cabinet)
 	cabinet.position = CAB
 	cabinet.rotation.y = -PI / 2      # its front (+Z of the model) faces the room
-	printer = preload("res://models/scope-printer.glb").instantiate()
+	_ground(cabinet, Vector2(1.5, 1.3))
+	_prop(cabinet, "cab")
+	printer = Node3D.new()              # with its stapler, so the Creep can lift the lot
 	cabinet.add_child(printer)
-	# The model's pastels were picked for the old cream room; in lamp light they glared.
-	for part in printer.find_children("*", "MeshInstance3D", true, false):
-		for k in part.mesh.get_surface_count():
-			var was: Material = part.get_active_material(k)
-			if was is BaseMaterial3D:
-				var m: BaseMaterial3D = was.duplicate()
-				m.albedo_color = Color(m.albedo_color.r * 0.6, m.albedo_color.g * 0.55, m.albedo_color.b * 0.52, m.albedo_color.a)
-				part.set_surface_override_material(k, m)
+	_prop(printer, "printer")
+	_prop(printer, "stapler", Vector3(0.36, 1.68, -0.06)).name = "stapler top"
 	for i in 3:
 		var d := Node3D.new()
 		cabinet.add_child(d)
 		d.position = Vector3(0, 0.2 + i * 0.32, 0.5)
-		Kit.box(d, Vector3(1.1, 0.27, 0.06), Vector3(0, 0, 0.03), Color("#a34a38"))
-		Kit.box(d, Vector3(0.34, 0.045, 0.05), Vector3(0, 0.02, 0.08), Color("#c9a35a"))
-		Kit.box(d, Vector3(1.02, 0.2, 0.5), Vector3(0, -0.02, -0.25), Color("#3a2a33"))
+		_prop(d, "drawer%d" % i)
 		drawers.append(d)
 	qa_label = Node3D.new()
 	drawers[2].add_child(qa_label)
-	qa_label.position = Vector3(0.1, -0.01, 0.112)     # slapped on over the handle
+	qa_label.position = Vector3(0.1, -0.01, 0.14)     # slapped on over the handle
 	Kit.box(qa_label, Vector3(0.7, 0.25, 0.006), Vector3.ZERO, Color("#f7f2df"))
 	var words := Kit.sign(qa_label, "QA: WORKING\nAS INTENDED", Vector3(0, 0, 0.006), 22, Color("#7a1f2b"), Kit.MONO_FONT, false)
 	words.outline_size = 0
@@ -551,61 +569,59 @@ func _table() -> void:
 	add_child(table)
 	table.position = TABLE
 	table.scale = Vector3.ONE * 1.3      # the patties have to read on a phone
-	Kit.disc(table, 0.07, 0.92, Vector3(0, 0.46, 0), Color("#5c3b2a"), 8)
-	Kit.disc(table, 0.34, 0.05, Vector3(0, 0.03, 0), Color("#5c3b2a"), 14)
-	Kit.disc(table, 0.62, 0.06, Vector3(0, 0.95, 0), Color("#7d5437"), 22)
-	Kit.disc(table, 0.52, 0.03, Vector3(0, 1.0, 0), Color("#f7f2df"), 22)
+	_ground(table, Vector2(1.0, 1.0))
+	_prop(table, "table")
 	for p in 2:
 		var at := Vector3(-0.24 + p * 0.48, 1.06, 0.02)
-		var patty := Kit.disc(table, 0.19, 0.09, at, Color("#8f8b8d"), 16)
-		Kit.disc(patty, 0.195, 0.03, Vector3(0, -0.035, 0), Color("#5d5558"), 16)
-		var glint := Kit.box(patty, Vector3(0.16, 0.012, 0.035), Vector3(-0.03, 0.05, 0.05), Color("#ffffff"), 0.6)
-		glint.rotation.y = 0.5
-		var sear := Node3D.new()
-		patty.add_child(sear)
-		for b in 3:
-			Kit.box(sear, Vector3(0.03, 0.012, 0.26), Vector3(-0.09 + b * 0.09, 0.05, 0), Color("#3a2620")).rotation.y = 0.35
-		var card := Kit.box(table, Vector3(0.45, 0.2, 0.02), at + Vector3(0, 0.2, -0.3), Color("#f2dfb5"))
+		var patty := Node3D.new()
+		table.add_child(patty)
+		patty.position = at
+		patty.rotation.y = p * 2.1      # the same hand pressed both; no two sit the same way
+		var gray := _prop(patty, "patty_gray")
+		var done := _prop(patty, ["patty_raw", "patty_cooked"][p])
+		var sear := _prop(patty, "lines")
+		sear.rotation.y = -patty.rotation.y
+		var card := _prop(table, "card%d" % p, at + Vector3(0, 0.2, -0.3))
 		card.rotation.x = -0.25
 		var name_tag := Kit.sign(card, "?", Vector3(0, 0.035, 0.012), 30, Color("#493530"), Kit.MONO_FONT, false)
 		name_tag.outline_size = 0
 		var tag := Kit.sign(card, "WHICH ONE?", Vector3(0, -0.05, 0.012), 13, Color("#685449"), Kit.MONO_FONT, false)
 		tag.outline_size = 0
-		patties.append({"node": patty, "glint": glint, "sear": sear, "tag": tag, "name": name_tag, "card": card, "at": at, "card_at": card.position})
-	brief_sheet = Kit.box(table, Vector3(0.3, 0.012, 0.22), Vector3(0, 1.022, 0.36), Color("#fff6d8"))
-	Kit.box(brief_sheet, Vector3(0.2, 0.004, 0.02), Vector3(0, 0.008, -0.05), Color("#b05e18"))
-	Kit.box(brief_sheet, Vector3(0.2, 0.004, 0.02), Vector3(0, 0.008, 0.02), Color("#493530"))
-	sync_patty(false, [false, false], [false, false])
+		patties.append({"node": patty, "gray": gray, "done": done, "sear": sear, "tag": tag, "name": name_tag, "card": card, "at": at, "card_at": card.position})
+	lunch(false, false)
 
 ## The plate as the rules have it. `wrong` 0 or 1 marks the patty somebody just did the wrong thing to.
 ## Nobody knows which patty is which until Torque has looked: until then both signs say "?".
-func sync_patty(brief: bool, made: Array, verified: Array, wrong := -1, scanned := false) -> void:
-	brief_sheet.visible = brief
+## Duff's burger: `known` once Torque has looked (the signs say which), `lines` once the cooked one is marked,
+## `inside` while anyone can see what they are. From outside they're both gray: only the lines tell.
+func lunch(known: bool, lines: bool, inside := false) -> void:
 	for p in 2:
 		var bit: Dictionary = patties[p]
-		bit.glint.visible = (p == 0 and made[0]) or (wrong == p and p == 1)
-		bit.sear.visible = (p == 1 and made[1]) or (wrong == p and p == 0)
-		bit.node.material_override = Kit.mat(Color("#c97474") if p == 0 and made[0] else (Color("#995b39") if p == 1 and made[1] else Color("#8f8b8d")))
-		var looked: bool = scanned or made[p] or verified[p]
-		bit.name.text = Rules.PATTIES[p] if looked else "?"
-		bit.tag.text = "WHICH ONE?" if not looked else "NO MARK YET"
-		if made[p]:
-			bit.tag.text = "CHECKED" if verified[p] else "NOT CHECKED"
-		elif looked and brief:           # the plan says who does what
-			bit.tag.text = ["SHINE: BLITZO", "LINES: CLAUDE"][p]
-		bit.tag.modulate = Color("#235f48") if verified[p] else Color("#685449")
+		bit.sear.visible = p == 1 and lines
+		bit.done.visible = inside
+		bit.gray.visible = not inside
+		bit.name.text = ["RAW", "COOKED"][p] if known else "?"
+		bit.tag.text = "" if known else "WHICH ONE?"
 
 func show_table(on: bool) -> void:
+	_stop_shuffle()
 	table.visible = on
 	for bit in patties:
+		bit.node.show()
 		bit.node.position = bit.at
 		bit.card.position = bit.card_at
 		bit.card.rotation = Vector3(-0.25, 0, 0)
 
+## Blitzo.
+func eat_raw() -> void:
+	patties[0].node.hide()
+
 ## The printer's last word on lunch: the signs flip over, face down, and the two patties change places. Only the
 ## marks on the patties still say which is which (a sign left readable would now name the wrong one).
 const FACE_DOWN := -PI * 1.5 + 0.07
+var shuffles: Array[Tween] = []
 func shuffle_table(time := 0.6) -> void:
+	_stop_shuffle()
 	for p in 2:
 		var bit: Dictionary = patties[p]
 		var there: Vector3 = patties[1 - p].at
@@ -616,12 +632,19 @@ func shuffle_table(time := 0.6) -> void:
 			bit.card.rotation = Vector3(FACE_DOWN, 0, 0)
 			continue
 		var tw := create_tween().set_trans(Tween.TRANS_SINE)
+		shuffles.append(tw)
 		tw.tween_property(bit.card, "rotation", Vector3(FACE_DOWN, 0, 0), time * 0.5).set_ease(Tween.EASE_IN)
 		tw.parallel().tween_property(bit.card, "position", flat, time * 0.5)
 		# Round each other, one in front and one behind, so they never pass through.
 		var mid: Vector3 = (bit.at + there) / 2.0 + Vector3(0, 0, 0.21 if p == 0 else -0.13)
 		tw.tween_property(bit.node, "position", mid, time * 0.5).set_ease(Tween.EASE_IN)
 		tw.tween_property(bit.node, "position", there, time * 0.5).set_ease(Tween.EASE_OUT)
+
+## A swap still running would carry on moving the patties after they've been put in their places (Skip).
+func _stop_shuffle() -> void:
+	for tw in shuffles:
+		tw.kill()
+	shuffles.clear()
 
 # ---------------------------------------------------------------- False Green: the build board
 
@@ -651,20 +674,15 @@ func _board() -> void:
 	board.rotation.y = -0.62          # turned to the line of foxes and the camera
 	board.scale = Vector3.ONE * 0.88  # so its heading clears the meters on a phone held sideways
 	board.hide()
-	for side in [-1.0, 1.0]:
-		Kit.box(board, Vector3(0.08, 2.52, 0.08), Vector3(side * 1.27, 1.26, -0.07), Color("#5a3a2a"))
-		Kit.box(board, Vector3(0.12, 0.07, 0.8), Vector3(side * 1.27, 0.035, -0.07), Color("#3a2a33"))
-	Kit.box(board, Vector3(2.66, 2.06, 0.06), Vector3(0, 1.5, 0), Color("#a9683f"))
-	Kit.box(board, Vector3(SLATE.size.x, SLATE.size.y, 0.03), Vector3(0, SLATE.get_center().y, 0.03), Color("#232a3a"))
+	_ground(board, Vector2(3.0, 1.0))
+	_prop(board, "slate")
 	var head := Kit.sign(board, "BUILD BOARD", Vector3(-0.55, 2.28, 0.052), 38, Color("#f2bf73"), Kit.MONO_FONT, false)
 	head.outline_size = 0
 	board_sub = Kit.sign(board, "", Vector3(0.6, 2.28, 0.052), 26, LIGHTS.green, Kit.MONO_FONT, false)
 	board_sub.outline_size = 0
 	for c in Rules.CHECKS.size():
 		var y := 1.94 - c * 0.39
-		Kit.box(board, Vector3(2.4, 0.004, 0.01), Vector3(0, y + 0.2, 0.05), Color("#3d465c"))
 		var lamp := Kit.ball(board, 0.13, Vector3(-1.02, y, 0.11), LIGHTS.green, 1.4)
-		Kit.disc(board, 0.16, 0.03, Vector3(-1.02, y, 0.05), Color("#141018"), 16).rotation.x = PI / 2
 		var title := Kit.sign(board, Rules.CHECKS[c].name, Vector3(-0.8, y + 0.06, 0.052), 40, Color("#f7f2df"), Kit.UI_FONT, false)
 		var note := Kit.sign(board, "", Vector3(-0.8, y - 0.11, 0.052), 23, Color("#c7ccd6"), Kit.MONO_FONT, false)
 		var tag := Kit.sign(board, "PASS", Vector3(1.17, y + 0.04, 0.052), 34, LIGHTS.green, Kit.MONO_FONT, false)
@@ -748,17 +766,8 @@ func _inbox() -> void:
 	add_child(inbox)
 	inbox.position = INBOX
 	inbox.hide()
-	var wood := Color("#5c3b2a")
-	Kit.box(inbox, Vector3(1.86, 0.07, 0.66), Vector3(0, INBOX_TOP - 0.035, 0), Color("#7d5437"))
-	Kit.box(inbox, Vector3(1.86, 0.2, 0.04), Vector3(0, INBOX_TOP + 0.07, -0.33), wood)
-	for side in [-1.0, 1.0]:
-		Kit.box(inbox, Vector3(0.04, 0.2, 0.66), Vector3(side * 0.93, INBOX_TOP + 0.07, 0), wood)
-		for depth in [-1.0, 1.0]:
-			Kit.box(inbox, Vector3(0.07, INBOX_TOP - 0.07, 0.07), Vector3(side * 0.85, (INBOX_TOP - 0.07) / 2.0, depth * 0.26), wood)
-	Kit.box(inbox, Vector3(1.86, 0.05, 0.04), Vector3(0, INBOX_TOP + 0.0, 0.33), wood)
-	var card := Kit.box(inbox, Vector3(0.36, 0.2, 0.02), Vector3(0, INBOX_TOP - 0.17, 0.345), Color("#fff6d8"))
-	var word := Kit.sign(card, "IN", Vector3(0, 0, 0.012), 44, Color("#493530"), Kit.MONO_FONT, false)
-	word.outline_size = 0
+	_ground(inbox, Vector2(2.2, 0.9))
+	_prop(inbox, "tray")
 
 func sync_mobs(mobs: Array, animate := true) -> void:
 	inbox.show()
@@ -988,7 +997,7 @@ func _creep() -> void:
 	for a in 6:
 		var arm: Array = []
 		for s in 7:
-			arm.append(Kit.box(creep, Vector3(0.26, 0.012, 0.34), Vector3.ZERO, SCRAPS[(a + s) % SCRAPS.size()]))
+			arm.append(_prop(creep, "sheet%d" % ((a + s) % 3)))
 		creep_arms.append(arm)
 	printer.add_child(creep_face)
 	creep_face.hide()
@@ -1006,7 +1015,7 @@ func _creep() -> void:
 	for tooth in 9:
 		Kit.box(creep_face, Vector3(0.07, 0.11, 0.05), Vector3(-0.36 + tooth * 0.09, 1.3 + (tooth % 2) * 0.08, 0.6), Color("#fffdf2")).rotation.z = 0.2 - (tooth % 2) * 0.4
 	for c in 3:
-		var card := Kit.box(creep, Vector3(1.05, 0.5, 0.02), SLOTS[c], Color("#fff6d8"))
+		var card := _prop(creep, "ticket", SLOTS[c])
 		var title := Kit.sign(card, "", Vector3(0, 0.07, 0.014), 30, Color("#2a2230"), Kit.UI_FONT, false)
 		title.outline_size = 0
 		title.width = 250
@@ -1097,16 +1106,14 @@ func _chaos() -> void:
 		var at := Vector3(-3.2 + Kit.noise(i) * 6.2, 0.07, -1.5 + Kit.noise(i, 3) * 3.9)
 		match kind:
 			0, 1:   # paper on the floor
-				node = Kit.box(self, Vector3(0.3, 0.008, 0.4), at, SCRAPS[i % SCRAPS.size()])
-				Kit.box(node, Vector3(0.2, 0.003, 0.02), Vector3(0, 0.006, -0.08), Color("#765d44"))
-				Kit.box(node, Vector3(0.16, 0.003, 0.02), Vector3(0.02, 0.006, 0.0), Color("#765d44"))
+				node = _prop(self, "sheet%d" % (i / 4 % 3), at)
 				node.rotation.y = Kit.noise(i, 7) * TAU
 			2:      # a sticky note on the back wall
-				node = Kit.box(self, Vector3(0.24, 0.24, 0.01), Vector3(-3.4 + Kit.noise(i, 5) * 6.4, 0.9 + Kit.noise(i, 11) * 1.6, -2.74), [Color("#ffe27a"), Color("#ff9fb1"), Color("#9fe0ff")][i % 3])
+				node = _prop(self, "sticky%d" % (i / 4 % 3), Vector3(-3.4 + Kit.noise(i, 5) * 6.4, 0.9 + Kit.noise(i, 11) * 1.6, -2.74))
 				node.rotation.z = (Kit.noise(i, 13) - 0.5) * 0.5
 			_:      # a rejected asset piece
-				node = Kit.box(self, Vector3(0.22, 0.22, 0.22) * (0.7 + Kit.noise(i, 17)), at + Vector3(0, 0.1, 0), JUNK[i % JUNK.size()])
-				node.rotation = Vector3(Kit.noise(i, 19), Kit.noise(i, 23), Kit.noise(i, 29)) * TAU
+				node = _prop(self, "junk%d" % (i / 4 % 4), at + Vector3(0, 0.1, 0))
+				node.rotation.y = Kit.noise(i, 23) * TAU
 		node.hide()
 		chaos_items.append([node, node.transform])
 

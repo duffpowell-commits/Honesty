@@ -45,8 +45,6 @@ const TUTORIAL_PRE := [
 	"Blitzo: The flat one's a Ticket Tick. It's a chore with legs. The other's a Flaky Test. It only works when you're not looking.",
 	"Claude: They get to Duff, nobody plays the game, and the letter wins.",
 	"Vig: Then they don't get to Duff.",
-	"Torque: Don't just swing at them. Everything has one thing it can't stand. Hit it with that and it falls over.",
-	"Blitzo: And while it's on the floor, you get another go!",
 ]
 const TUTORIAL_POST := [
 	"Claude: That was almost too easy.",
@@ -286,12 +284,14 @@ const FINALE := [
 	"Vig: Don't touch it.",
 ]
 const CREDITS := [
-	"SLOP WARS",
+	"TOTAL FOXUP",
 	"A 3i'd Fox Studios game.",
 	"Design and direction: Duff Powell",
 	"Orchestration and QA: Torque",
 	"Build: Claude, Codex",
-	"Rigs and art: Vig, Blitzo, the studio crew (placeholders until the art pass)",
+	"Rigs and art: Vig, the studio crew",
+	"Images: Gemini",
+	"Playtesting and writing help: Blitzo",
 	"Music: Vig (\"Fox Office After Hours\"), placeholder battle loop",
 	"Some 3D models made with Meshy (CC BY 4.0). Fonts and engine: Settings, Licenses.",
 	"Built with AI collaborators. The game page says who did what.",
