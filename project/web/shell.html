@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<!-- The page the web build loads in: Godot 4.8's own (godot.html in its web template), with one thing added. Godot's
+     waits for ever if the connection drops halfway through a download. This one says so and gives a Retry button.
+     What's added is marked RETRY. tools/web_retry_check.mjs tries it in a real browser. After an engine upgrade, compare
+     the rest with the new template's godot.html. -->
+<html lang="en">
+	<head>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0">
+		<title>$GODOT_PROJECT_NAME</title>
+		<style>
+html, body, #canvas {
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+body {
+	color: white;
+	background-color: black;
+	overflow: hidden;
+	touch-action: none;
+}
+
+#canvas {
+	display: block;
+}
+
+#canvas:focus {
+	outline: none;
+}
+
+#status, #status-splash, #status-progress {
+	position: absolute;
+	left: 0;
+	right: 0;
+}
+
+#status, #status-splash {
+	top: 0;
+	bottom: 0;
+}
+
+#status {
+	background-color: $GODOT_SPLASH_COLOR;
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	align-items: center;
+	visibility: hidden;
+}
+
+#status-splash {
+	max-height: 100%;
+	max-width: 100%;
+	margin: auto;
+}
+
+#status-splash.show-image--false {
+	display: none;
+}
+
+#status-splash.fullsize--true {
+	height: 100%;
+	width: 100%;
+	object-fit: contain;
+}
+
+#status-splash.use-filter--false {
+	image-rendering: pixelated;
+}
+
+#status-progress, #status-notice {
+	display: none;
+}
+
+#status-progress {
+	bottom: 10%;
+	width: 50%;
+	margin: 0 auto;
+}
+
+#status-notice {
+	background-color: #5b3943;
+	border-radius: 0.5rem;
+	border: 1px solid #9b3943;
+	color: #e0e0e0;
+	font-family: 'Noto Sans', 'Droid Sans', Arial, sans-serif;
+	line-height: 1.3;
+	margin: 0 2rem;
+	overflow: hidden;
+	padding: 1rem;
+	text-align: center;
+	z-index: 1;
+}
+		</style>
+		<style>
+/* RETRY */
+#status-notice button {
+	background-color: #f0a040;
+	border: 0;
+	border-radius: 0.5rem;
+	color: #14100c;
+	font: inherit;
+	font-weight: bold;
+	margin-top: 0.75rem;
+	min-height: 48px;
+	min-width: 140px;
+}
+		</style>
+		$GODOT_HEAD_INCLUDE
+	</head>
+	<body>
+		<canvas id="canvas">
+			Your browser does not support the canvas tag.
+		</canvas>
+
+		<noscript>
+			Your browser does not support JavaScript.
+		</noscript>
+
+		<div id="status">
+			<img id="status-splash" class="$GODOT_SPLASH_CLASSES" src="$GODOT_SPLASH" alt="">
+			<progress id="status-progress"></progress>
+			<div id="status-notice"></div>
+		</div>
+
+		<script>
+const GODOT_CONFIG = $GODOT_CONFIG;
+// RETRY: the loader below asks for the game's two big files with fetch(). Each is watched on its way in. When one ends
+// early, or nothing of it has come for 20 seconds, "download-lost" is sent, and what the loader waits for never comes.
+// A download that can't start at all is the loader's own to try again, which it does four times.
+(function () {
+	const QUIET = 20000;
+	const ask = window.fetch.bind(window);
+	const again = history.state && history.state.again;   // the file that was lost before Retry: not from the browser's cache
+	let lost = false;
+	window.fetch = function (file, options) {
+		if (!/\.(pck|wasm)$/.test(String(file))) {
+			return ask(file, options);
+		}
+		const never = new Promise(() => {});
+		if (lost) {
+			return never;
+		}
+		const stop = new AbortController();
+		const size = (GODOT_CONFIG['fileSizes'] || {})[file] || 0;
+		let got = 0;
+		let last = performance.now();
+		const watch = setInterval(() => {
+			if (document.hidden) {
+				last = performance.now();   // a phone puts a page in the background to sleep, downloads too
+			} else if (performance.now() - last > QUIET) {
+				lose('nothing for 20 seconds');
+			}
+		}, 1000);
+		function lose(why) {
+			clearInterval(watch);
+			if (lost) {
+				return;
+			}
+			lost = true;
+			console.error(`${file}: ${why}, after ${got} of ${size} bytes`);
+			window.dispatchEvent(new CustomEvent('download-lost', { detail: file }));
+			stop.abort();
+		}
+		return ask(file, { ...options, signal: stop.signal, cache: again === file ? 'reload' : 'default' }).then((response) => {
+			last = performance.now();
+			if (!response.ok) {
+				clearInterval(watch);
+				return response;
+			}
+			const reader = response.body.getReader();
+			return new Response(new ReadableStream({
+				pull: (to) => reader.read().then(({ done, value }) => {
+					last = performance.now();
+					if (!done) {
+						got += value.length;
+						to.enqueue(value);
+						return undefined;
+					}
+					if (got < size) {
+						lose('it ended early');
+						return never;
+					}
+					clearInterval(watch);
+					return to.close();
+				}, (err) => {
+					lose(err.message);
+					return never;
+				}),
+			}), { headers: response.headers });
+		}, (err) => {
+			clearInterval(watch);
+			if (lost) {
+				return never;
+			}
+			throw err;
+		});
+	};
+}());
+		</script>
+		<script src="$GODOT_URL"></script>
+		<script>
+const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
+const engine = new Engine(GODOT_CONFIG);
+
+(function () {
+	const statusOverlay = document.getElementById('status');
+	const statusProgress = document.getElementById('status-progress');
+	const statusNotice = document.getElementById('status-notice');
+
+	let initializing = true;
+	let statusMode = '';
+
+	function setStatusMode(mode) {
+		if (statusMode === mode || !initializing) {
+			return;
+		}
+		if (mode === 'hidden') {
+			statusOverlay.remove();
+			initializing = false;
+			return;
+		}
+		statusOverlay.style.visibility = 'visible';
+		statusProgress.style.display = mode === 'progress' ? 'block' : 'none';
+		statusNotice.style.display = mode === 'notice' ? 'block' : 'none';
+		statusMode = mode;
+	}
+
+	function setStatusNotice(text) {
+		while (statusNotice.lastChild) {
+			statusNotice.removeChild(statusNotice.lastChild);
+		}
+		const lines = text.split('\n');
+		lines.forEach((line) => {
+			statusNotice.appendChild(document.createTextNode(line));
+			statusNotice.appendChild(document.createElement('br'));
+		});
+	}
+
+	// RETRY: from here on, a failure to load can be tried again with a tap, and one the connection caused tries itself again
+	// when the phone says it's back.
+	function offerRetry(file) {
+		const button = document.createElement('button');
+		const retry = () => {
+			button.disabled = true;
+			history.replaceState({ ...history.state, again: file }, '');
+			location.reload();
+		};
+		button.textContent = 'Retry';
+		button.addEventListener('click', retry);
+		statusNotice.setAttribute('role', 'alert');
+		statusNotice.appendChild(button);
+		if (file) {
+			window.addEventListener('online', retry, { once: true });
+		}
+	}
+
+	function displayFailureNotice(err) {
+		if (!initializing) {
+			return;
+		}
+		console.error(err);
+		if (err instanceof Error) {
+			setStatusNotice(err.message);
+		} else if (typeof err === 'string') {
+			setStatusNotice(err);
+		} else {
+			setStatusNotice('An unknown error occurred.');
+		}
+		setStatusMode('notice');
+		initializing = false;
+	}
+
+	const missing = Engine.getMissingFeatures({
+		threads: GODOT_THREADS_ENABLED,
+	});
+
+	if (missing.length !== 0) {
+		if (GODOT_CONFIG['serviceWorker'] && GODOT_CONFIG['ensureCrossOriginIsolationHeaders'] && 'serviceWorker' in navigator) {
+			let serviceWorkerRegistrationPromise;
+			try {
+				serviceWorkerRegistrationPromise = navigator.serviceWorker.getRegistration();
+			} catch (err) {
+				serviceWorkerRegistrationPromise = Promise.reject(new Error('Service worker registration failed.'));
+			}
+			// There's a chance that installing the service worker would fix the issue
+			Promise.race([
+				serviceWorkerRegistrationPromise.then((registration) => {
+					if (registration != null) {
+						return Promise.reject(new Error('Service worker already exists.'));
+					}
+					return registration;
+				}).then(() => engine.installServiceWorker()),
+				// For some reason, `getRegistration()` can stall
+				new Promise((resolve) => {
+					setTimeout(() => resolve(), 2000);
+				}),
+			]).then(() => {
+				// Reload if there was no error.
+				window.location.reload();
+			}).catch((err) => {
+				console.error('Error while registering service worker:', err);
+			});
+		} else {
+			// Display the message as usual
+			const missingMsg = 'Error\nThe following features required to run Godot projects on the Web are missing:\n';
+			displayFailureNotice(missingMsg + missing.join('\n'));
+		}
+	} else {
+		window.addEventListener('download-lost', (event) => {
+			displayFailureNotice('The download stopped before the game was all here. Check your connection.');
+			offerRetry(event.detail);
+		}, { once: true });
+		setStatusMode('progress');
+		engine.startGame({
+			'onProgress': function (current, total) {
+				if (current > 0 && total > 0) {
+					statusProgress.value = current;
+					statusProgress.max = total;
+				} else {
+					statusProgress.removeAttribute('value');
+					statusProgress.removeAttribute('max');
+				}
+			},
+		}).then(() => {
+			setStatusMode('hidden');
+			if (history.state && history.state.again) {
+				history.replaceState({ ...history.state, again: undefined }, '');
+			}
+		}, (err) => {
+			if (initializing) {
+				displayFailureNotice(err);
+				offerRetry('');
+			}
+		});
+	}
+}());
+		</script>
+	</body>
+</html>
