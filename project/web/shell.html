@@ -1,8 +1,9 @@
 <!DOCTYPE html>
-<!-- The page the web build loads in: Godot 4.8's own (godot.html in its web template), with one thing added. Godot's
-     waits for ever if the connection drops halfway through a download. This one says so and gives a Retry button.
-     What's added is marked RETRY. tools/web_retry_check.mjs tries it in a real browser. After an engine upgrade, compare
-     the rest with the new template's godot.html. -->
+<!-- The page the web build loads in: Godot 4.8's own (godot.html in its web template), with two things added. Godot's
+     waits for ever if the connection drops halfway through a download. This one says so and gives a Retry button (marked
+     RETRY, tried by tools/web_retry_check.mjs), and it keeps a save that outlives a browser killed on the spot (marked
+     KEEP, tried by tools/web_close_check.mjs). After an engine upgrade, compare the rest with the new template's
+     godot.html. -->
 <html lang="en">
 	<head>
 		<meta charset="utf-8">
@@ -200,6 +201,49 @@ const GODOT_CONFIG = $GODOT_CONFIG;
 	};
 }());
 		</script>
+		<script>
+// KEEP: localStorage has a save at once, but the browser puts it on the disk seconds later, and Godot's own copy comes later
+// still. A browser that is killed in between, by the phone or a crash, has neither (Vig, Dec 24: a win was gone). So
+// web_save.gd hands each save to keep() as well, which has it on the disk within a frame or two. keep.back() puts any of
+// them that is newer than localStorage's back there, before the game starts and reads it.
+window.keep = (function () {
+	const open = new Promise((ok, no) => {
+		const ask = indexedDB.open('fox-crew-saves', 1);
+		ask.onupgradeneeded = () => ask.result.createObjectStore('saves');
+		ask.onsuccess = () => ok(ask.result);
+		ask.onerror = () => no(ask.error);
+	});
+	open.catch((err) => console.warn('No kept saves here:', err));
+	const rev = (text) => Number((/(?:^|\n)\[save\]\n[^[]*?\brev=(\d+)/.exec(text || '') || [])[1] || 0);
+	function put(key, text) {
+		open.then((db) => {
+			const to = db.transaction('saves', 'readwrite', { durability: 'strict' });
+			to.objectStore('saves').put(text, key);
+			to.commit?.();                                       // now, and not once the game leaves the page a moment
+			to.onabort = () => console.warn('A save was not kept:', to.error);
+		}).catch(() => {});
+	}
+	put.back = () => Promise.race([
+		new Promise((ok) => { setTimeout(ok, 1500); }),      // some browsers are slow to answer, and the game goes on without
+		open.then((db) => new Promise((ok) => {
+			const from = db.transaction('saves').objectStore('saves').openCursor();
+			from.onerror = ok;
+			from.onsuccess = () => {
+				const at = from.result;
+				if (!at) {
+					ok();
+					return;
+				}
+				if (rev(at.value) > rev(localStorage.getItem(at.key))) {
+					localStorage.setItem(at.key, at.value);
+				}
+				at.continue();
+			};
+		})),
+	]).catch(() => {});
+	return put;
+}());
+		</script>
 		<script src="$GODOT_URL"></script>
 		<script>
 const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
@@ -314,7 +358,7 @@ const engine = new Engine(GODOT_CONFIG);
 			offerRetry(event.detail);
 		}, { once: true });
 		setStatusMode('progress');
-		engine.startGame({
+		window.keep.back().then(() => engine.startGame({
 			'onProgress': function (current, total) {
 				if (current > 0 && total > 0) {
 					statusProgress.value = current;
@@ -324,7 +368,7 @@ const engine = new Engine(GODOT_CONFIG);
 					statusProgress.removeAttribute('max');
 				}
 			},
-		}).then(() => {
+		})).then(() => {
 			setStatusMode('hidden');
 			if (history.state && history.state.again) {
 				history.replaceState({ ...history.state, again: undefined }, '');
