@@ -8,7 +8,7 @@ metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "540c247f57a07022b779c63101e2f199"
+"md5": "a361dcad145684f175c4aeb342570ee6"
 }
 
 [deps]
@@ -18,10 +18,10 @@ dest_files=["res://.godot/imported/draper_draper_rep_col.jpg-40768e4838c03d17ecf
 
 [params]
 
-compress/mode=0
+compress/mode=1
 compress/high_quality=false
 compress/high_quality_mode=0
-compress/lossy_quality=0.7
+compress/lossy_quality=0.9
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1

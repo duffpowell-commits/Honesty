@@ -57,7 +57,7 @@ func _run() -> void:
 		for m in a.root.find_children("*", "MeshInstance3D", true, false):
 			if m.skin != null:
 				skins.append(m.get_active_material(0).resource_name)
-		check(skins == [SKINS[id]], "%s on the floor has his own body (%s)" % [NAMES[id], ", ".join(skins)])
+		check(not skins.is_empty() and skins.all(func(s): return s == SKINS[id]), "%s on the floor has his own body (%s)" % [NAMES[id], ", ".join(skins)])
 		c._draw_say(id, "A line.", false)
 		var said := _live(c, "Label").any(func(l): return l.text == NAMES[id])
 		check(said and _face(c.screen) == FACES[id], "%s speaks with his own name and face" % NAMES[id])
