@@ -151,10 +151,11 @@ const BARS = [[95, 33, 202, 4], [321, 33, 202, 4], [547, 33, 202, 4]], PORTRAIT 
 const health = async page => { const out = []; for (const b of BARS) out.push(await look(page, b, 'health')); return out; };
 // A campaign save as the game holds it, or null if it can't be read. Godot writes a run's dictionary as JSON does.
 const run_of = text => { try { return JSON.parse(/^data=(\{[^]*?\n\})\s*(?=^\[\w+\]$|(?![^]))/m.exec(text)[1]); } catch { return null; } };
-const balances = d => ({ cash: d.cash, foxes: Object.fromEntries(Object.entries(d.foxes).map(([id, f]) => [id, { lv: f.lv, xp: f.xp }])), bonds: d.bonds, battles: d.stats.battles });
+const balances = d => ({ cash: d.cash, foxes: Object.keys(d.foxes).sort().map(id => [id, d.foxes[id].lv, d.foxes[id].xp]), bonds: Object.entries(d.bonds).sort(), battles: d.stats.battles });
 const same = (a, b) => JSON.stringify(balances(a)) === JSON.stringify(balances(b));
 // What is wrong with the pay for a win: what the CLEAR card promises (won.res) against what the crew has more than before the
-// fight. XP fills up into levels as campaign/state.gd's add_xp does it.
+// fight. XP fills up into levels, and a pair's points into a rank, as campaign/state.gd's add_xp and add_bond do it.
+const BOND_POINTS = [0, 2, 5, 9, 14, 20], rank_for = points => BOND_POINTS.findLastIndex(p => points >= p);
 const xp_to_next = lv => Math.trunc(16 + lv * lv * 1.9 + lv * 7);
 function unpaid(before, after) {
 	const res = after?.won?.res, no = [];
@@ -165,13 +166,20 @@ function unpaid(before, after) {
 	for (const [id, f] of Object.entries(before.foxes)) {
 		const g = after.foxes[id];
 		let lv = f.lv, xp = f.xp + res.xp;
-		while (xp >= xp_to_next(lv)) xp -= xp_to_next(lv++);
+		while (xp >= xp_to_next(lv) && lv < 99) xp -= xp_to_next(lv++);
 		if (g.lv !== lv || g.xp !== xp) no.push(`${id} level ${f.lv} with ${f.xp} XP, then ${g.lv} with ${g.xp}, for a win of ${res.xp}`);
 	}
-	for (const [pair, n] of Object.entries(before.bonds)) if (!(after.bonds[pair] >= n)) no.push(`the bond ${pair} fell`);
-	const together = d => d.stats.batons + d.stats.duals, grew = Object.keys(before.bonds).some(p => after.bonds[p] > before.bonds[p]);
-	if (grew !== together(after) > together(before)) no.push(grew ? 'a bond grew with no baton or dual tech' : 'a baton or dual tech grew no bond');
-	for (const [a, b] of res.rank_up || []) if (!([a, b].sort().join('|') in before.bonds) || after.bonds[[a, b].sort().join('|')] <= before.bonds[[a, b].sort().join('|')]) no.push(`${a} and ${b} grew closer on the card only`);
+	const together = after.stats.batons + after.stats.duals > before.stats.batons + before.stats.duals, ups = {};
+	let grew = false, full = false;
+	for (const [pair, n] of Object.entries(before.bonds)) {
+		const now = after.bonds[pair];
+		if (now !== n && now !== Math.min(20, n + 1)) no.push(`the bond ${pair} went from ${n} to ${now}`);
+		if (rank_for(now) > rank_for(n)) ups[pair] = rank_for(now);
+		grew ||= now > n; full ||= n === 20;
+	}
+	if (grew && !together || together && !grew && !full) no.push(grew ? 'a bond grew with no baton or dual tech' : 'a baton or dual tech grew no bond');
+	const card = Object.fromEntries((res.rank_up || []).map(([a, b, rank]) => [[a, b].sort().join('|'), rank]));
+	for (const pair of new Set([...Object.keys(ups), ...Object.keys(card)])) if (ups[pair] !== card[pair]) no.push(`${pair} is at rank ${ups[pair] ?? 'no new one'}, and the card says ${card[pair] ?? 'nothing'}`);
 	return no;
 }
 const early = (page, mark) => page.evaluate(m => !window.stored.some(t => new RegExp(m).test(t)), mark.source);
@@ -246,6 +254,15 @@ const parts = {
 		check(but(d => { d.cash = before.cash; }) === 1 && but(d => { d.foxes.draper.xp = before.foxes.draper.xp; }) === 1, 'pay: so does one without the cash, or without one fox\'s XP');
 		check(but(d => { d.cash += res.cash; }) === 1, 'pay: and one that paid twice');
 		check(but(d => { d.bonds = before.bonds; }) === res.rank_up.length + 1, 'pay: and one whose foxes grew closer on the card only');
+		const [a, b] = pairs, bonded = (from, to, ups) => { const x = copy(before), y = copy(good); x.bonds[a] = from; y.bonds[a] = to; y.won.res.rank_up = ups; x.bonds[b] = y.bonds[b] = 3; return unpaid(x, y).length; };
+		const up = n => [[...a.split('|'), n]];
+		check(bonded(1, 2, up(1)) === 0 && bonded(4, 5, up(2)) === 0 && bonded(2, 3, []) === 0 && bonded(20, 20, []) === 0, 'pay: a bond that ranks up, one that only grows, and a full one that can\'t');
+		check(bonded(0, 1, up(1)) > 0 && bonded(1, 2, up(2)) > 0 && bonded(1, 2, []) > 0 && bonded(0, 2, up(1)) > 0, 'pay: a rank the points don\'t reach, the wrong rank, a rank the card leaves out, and two points for one fight all fail');
+		const top = copy(before), more = copy(good);
+		Object.assign(top.foxes.vig, { lv: 99, xp: 19329 }); Object.assign(more.foxes.vig, { lv: 99, xp: 19354 });
+		check(unpaid(top, more).length === 0, 'pay: a fox at level 99 keeps the XP and the level');
+		const turned = copy(good); turned.foxes = Object.fromEntries(Object.entries(turned.foxes).reverse()); turned.bonds = Object.fromEntries(Object.entries(turned.bonds).reverse());
+		check(same(good, turned) && !same(good, { ...turned, cash: 1 }), 'pay: the same balances in another order are the same');
 		check(unpaid(null, good).length && unpaid(before, run_of('nothing here')).length, 'pay: and one with no run to read');
 		check(run_of('[run]\n\ndata={\n"cash": 1,\n') === null && run_of('[run]\n\ndata={\n"cash": 1,\n[save]\nrev=1\n') === null, 'pay: and half a save is no run');
 	},
