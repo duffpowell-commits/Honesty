@@ -131,11 +131,36 @@ const GODOT_CONFIG = $GODOT_CONFIG;
 // RETRY: the loader below asks for the game's two big files with fetch(). Each is watched on its way in. When one ends
 // early, or nothing of it has come for 20 seconds, "download-lost" is sent, and what the loader waits for never comes.
 // A download that can't start at all is the loader's own to try again, which it does four times.
+const QUIET = 20000;
+// Calls late() once nothing has been heard for that long. The time the page was in the background or asleep doesn't count,
+// and nor does a stretch in which it couldn't run at all: a phone stops the timer too, so its first tick back is no news.
+function patience(late) {
+	let last = performance.now();
+	let tick = last;
+	const heard = () => { last = performance.now(); };
+	const timer = setInterval(() => {
+		const now = performance.now();
+		if (document.hidden || now - tick > 5000) {
+			last = now;
+		}
+		tick = now;
+		if (now - last > QUIET) {
+			stop();
+			late();
+		}
+	}, 1000);
+	function stop() {
+		clearInterval(timer);
+		document.removeEventListener('visibilitychange', heard);
+	}
+	document.addEventListener('visibilitychange', heard);
+	return { heard, stop };
+}
 (function () {
-	const QUIET = 20000;
 	const ask = window.fetch.bind(window);
 	const again = history.state && history.state.again;   // the file that was lost before Retry: not from the browser's cache
 	let lost = false;
+	window.downloads_refused = new Set();                // the files the server wouldn't give, or that nobody could be asked for
 	window.fetch = function (file, options) {
 		if (!/\.(pck|wasm)$/.test(String(file))) {
 			return ask(file, options);
@@ -147,16 +172,9 @@ const GODOT_CONFIG = $GODOT_CONFIG;
 		const stop = new AbortController();
 		const size = (GODOT_CONFIG['fileSizes'] || {})[file] || 0;
 		let got = 0;
-		let last = performance.now();
-		const watch = setInterval(() => {
-			if (document.hidden) {
-				last = performance.now();   // a phone puts a page in the background to sleep, downloads too
-			} else if (performance.now() - last > QUIET) {
-				lose('nothing for 20 seconds');
-			}
-		}, 1000);
+		const watch = patience(() => lose('nothing for 20 seconds'));
 		function lose(why) {
-			clearInterval(watch);
+			watch.stop();
 			if (lost) {
 				return;
 			}
@@ -166,15 +184,17 @@ const GODOT_CONFIG = $GODOT_CONFIG;
 			stop.abort();
 		}
 		return ask(file, { ...options, signal: stop.signal, cache: again === file ? 'reload' : 'default' }).then((response) => {
-			last = performance.now();
+			watch.heard();
+			window.downloads_refused.delete(file);
 			if (!response.ok) {
-				clearInterval(watch);
+				window.downloads_refused.add(file);
+				watch.stop();
 				return response;
 			}
 			const reader = response.body.getReader();
 			return new Response(new ReadableStream({
 				pull: (to) => reader.read().then(({ done, value }) => {
-					last = performance.now();
+					watch.heard();
 					if (!done) {
 						got += value.length;
 						to.enqueue(value);
@@ -184,7 +204,7 @@ const GODOT_CONFIG = $GODOT_CONFIG;
 						lose('it ended early');
 						return never;
 					}
-					clearInterval(watch);
+					watch.stop();
 					return to.close();
 				}, (err) => {
 					lose(err.message);
@@ -192,10 +212,11 @@ const GODOT_CONFIG = $GODOT_CONFIG;
 				}),
 			}), { headers: response.headers });
 		}, (err) => {
-			clearInterval(watch);
+			watch.stop();
 			if (lost) {
 				return never;
 			}
+			window.downloads_refused.add(file);
 			throw err;
 		});
 	};
@@ -205,7 +226,10 @@ const GODOT_CONFIG = $GODOT_CONFIG;
 // KEEP: localStorage has a save at once, but the browser puts it on the disk seconds later, and Godot's own copy comes later
 // still. A browser that is killed in between, by the phone or a crash, has neither (Vig, Dec 24: a win was gone). So
 // web_save.gd hands each save to keep() as well, which has it on the disk within a frame or two. keep.back() puts any of
-// them that is newer than localStorage's back there, before the game starts and reads it.
+// them that is newer than localStorage's back there. The game starts only after that, however long it takes: started
+// without it, it would go on from the older run and save over the only copy of the newer one. (A browser whose IndexedDB
+// never answers wouldn't get further anyway, since Godot waits for its own files from there too.) Nothing is kept before the
+// copies have been read, nor over one that couldn't be put back.
 window.keep = (function () {
 	const open = new Promise((ok, no) => {
 		const ask = indexedDB.open('fox-crew-saves', 1);
@@ -215,32 +239,41 @@ window.keep = (function () {
 	});
 	open.catch((err) => console.warn('No kept saves here:', err));
 	const rev = (text) => Number((/(?:^|\n)\[save\]\n[^[]*?\brev=(\d+)/.exec(text || '') || [])[1] || 0);
+	let read = false;
+	const owed = new Set();                    // the only copy of these is the one in here
 	function put(key, text) {
 		open.then((db) => {
+			if (!read || owed.has(key)) {
+				return;
+			}
 			const to = db.transaction('saves', 'readwrite', { durability: 'strict' });
 			to.objectStore('saves').put(text, key);
 			to.commit?.();                                       // now, and not once the game leaves the page a moment
 			to.onabort = () => console.warn('A save was not kept:', to.error);
 		}).catch(() => {});
 	}
-	put.back = () => Promise.race([
-		new Promise((ok) => { setTimeout(ok, 1500); }),      // some browsers are slow to answer, and the game goes on without
-		open.then((db) => new Promise((ok) => {
-			const from = db.transaction('saves').objectStore('saves').openCursor();
-			from.onerror = ok;
-			from.onsuccess = () => {
-				const at = from.result;
-				if (!at) {
-					ok();
-					return;
-				}
+	put.back = () => open.then((db) => new Promise((ok, no) => {
+		const from = db.transaction('saves').objectStore('saves').openCursor();
+		from.onerror = () => no(from.error);
+		from.onsuccess = () => {
+			const at = from.result;
+			if (!at) {
+				read = true;
+				ok();
+				return;
+			}
+			try {
 				if (rev(at.value) > rev(localStorage.getItem(at.key))) {
+					owed.add(at.key);
 					localStorage.setItem(at.key, at.value);
+					owed.delete(at.key);
 				}
-				at.continue();
-			};
-		})),
-	]).catch(() => {});
+			} catch (err) {
+				console.warn('A kept save could not be put back:', err);
+			}
+			at.continue();
+		};
+	})).catch((err) => console.warn('The kept saves could not be read:', err));
 	return put;
 }());
 		</script>
@@ -358,7 +391,14 @@ const engine = new Engine(GODOT_CONFIG);
 			offerRetry(event.detail);
 		}, { once: true });
 		setStatusMode('progress');
-		window.keep.back().then(() => engine.startGame({
+		const saves = patience(() => {
+			displayFailureNotice('This browser is taking too long to bring back your save.');
+			offerRetry('');
+		});
+		window.keep.back().then(() => {
+			saves.stop();
+			return initializing ? undefined : new Promise(() => {});    // it was given up on, and there's a Retry button
+		}).then(() => engine.startGame({
 			'onProgress': function (current, total) {
 				if (current > 0 && total > 0) {
 					statusProgress.value = current;
@@ -376,7 +416,7 @@ const engine = new Engine(GODOT_CONFIG);
 		}, (err) => {
 			if (initializing) {
 				displayFailureNotice(err);
-				offerRetry('');
+				offerRetry([...window.downloads_refused][0] || '');
 			}
 		});
 	}

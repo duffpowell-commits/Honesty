@@ -20,7 +20,8 @@
 //             and in tests/campaign_clear_card.gd: a canvas has no words to read.
 //   killed    The whole browser, killed (SIGKILL) right after a step in the opening, and a third of a second after the first
 //             campaign fight is won: Continue has both. Neither localStorage nor Godot's own copy is on the disk by then,
-//             which is checked too: what brings them back is the page's own (web/shell.html, KEEP).
+//             which is checked too: what brings them back is the page's own (web/shell.html, KEEP). For the win that takes six
+//             seconds to open, and the game must not start before it's there (Codex: it would save over the win).
 // Last line: WEB CLOSE PASS or WEB CLOSE FAIL.
 import { createRequire } from 'module'; import http from 'http'; import fs from 'fs'; import os from 'os'; import path from 'path'; import { execFileSync } from 'child_process';
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_CORE || 'playwright-core');
@@ -44,12 +45,20 @@ const NEW = [232, 361], CONTINUE = [138, 361], SKIP = [798, 88], BUTTON = [420, 
 class Visitor {
 	constructor(name) { this.profile = fs.mkdtempSync(path.join(os.tmpdir(), 'web-close-')); this.name = name; }
 	// `refuse`: no localStorage. `late`: a save never gets as far as IndexedDB, however long the tab stays. `bare`: without the page's own copies.
-	async open({ refuse = false, late = false, bare = false } = {}) {
+	// `slow`: those copies take that many seconds to open.
+	async open({ refuse = false, late = false, bare = false, slow = 0 } = {}) {
 		this.browser = await chromium.launchPersistentContext(this.profile, { viewport: { width: 844, height: 390 }, hasTouch: true, executablePath: exe,
 			args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
-		await this.browser.addInitScript(([no, late, bare]) => {
+		await this.browser.addInitScript(([no, late, bare, slow]) => {
 			const open = IDBFactory.prototype.open;
 			if (bare) IDBFactory.prototype.open = function (name, ...a) { return open.call(this, name === 'fox-crew-saves' ? 'nothing-here' : name, ...a); };
+			if (slow) IDBFactory.prototype.open = function (name, ...a) {
+				const q = open.call(this, name, ...a), out = { get result() { return q.result; } };
+				if (name !== 'fox-crew-saves') return q;
+				q.onupgradeneeded = e => out.onupgradeneeded?.(e);
+				q.onsuccess = e => setTimeout(() => { window.opened = performance.now(); window.ran_before = window.frames_run; out.onsuccess(e); }, slow * 1000);
+				return out;
+			};
 			window.stored = [];          // each save as Godot's own copy of it gets to IndexedDB
 			const put = IDBObjectStore.prototype.put;
 			IDBObjectStore.prototype.put = function (v, k) {
@@ -64,7 +73,7 @@ class Visitor {
 			window.requestAnimationFrame = f => window.away ? held.push(f) : raf(t => { window.frames_run++; f(t); });
 			window.show = () => { window.away = false; for (const f of held.splice(0)) window.requestAnimationFrame(f); };
 			if (no) Storage.prototype.setItem = () => { throw new DOMException('no', 'QuotaExceededError'); };
-		}, [refuse, late, bare]);
+		}, [refuse, late, bare, slow]);
 		return this.tab();
 	}
 	async tab() {
@@ -89,11 +98,14 @@ class Visitor {
 	async close(page) { await page.close(); await this.browser.close(); this.used = this.front = null; await wait(1); }
 	// No goodbyes: every process of this browser at once, as when a phone runs out of memory.
 	async kill() {
-		try { execFileSync('pkill', ['-9', '-f', this.profile]); } catch {}
-		await this.browser.close().catch(() => {});
+		execFileSync('pkill', ['-9', '-f', this.profile]);        // throws if there was nothing to kill
+		for (let k = 0; k < 50 && this.alive(); k++) await wait(0.1);
+		if (this.alive()) throw new Error('the browser outlived its SIGKILL');
+		await this.browser.close().catch(() => {});               // only playwright's end of it
 		this.used = this.front = null;
 		await wait(1);
 	}
+	alive() { try { return execFileSync('pgrep', ['-f', this.profile]).length > 0; } catch { return false; } }
 	async leave() { await this.browser.close().catch(() => {}); fs.rmSync(this.profile, { recursive: true, force: true }); }
 }
 const frames = page => page.evaluate(() => window.frames_run).catch(() => 0);
@@ -136,8 +148,8 @@ const health = async page => { const out = []; for (const b of BARS) out.push(aw
 const paid = text => (text.match(/"(cash|lv|xp|battles)": \d+|"[a-z]+\|[a-z]+": \d+/g) || []).join(' ');
 const early = (page, mark) => page.evaluate(m => !window.stored.some(t => new RegExp(m).test(t)), mark.source);
 
-// The first campaign fight, won by touch, and the browser gone (`end`) as the win is saved.
-async function win(what, end) {
+// The first campaign fight, won by touch, and the browser gone (`end`) as the win is saved. `again`: how it's opened after.
+async function win(what, end, again = {}) {
 	const v = new Visitor(what);
 	let page = await v.open();
 	await tap(page, [422, 361], 9);
@@ -167,10 +179,11 @@ async function win(what, end) {
 	check(/"won": \{/.test(win) && /"battles": 1,/.test(win) && await early(page, /"won": /), `${what}: the win is in localStorage as it happens, and not in IndexedDB`);
 	await end(v, page);
 	await fight;
-	page = await v.open();
+	page = await v.open(again);
 	await tap(page, [422, 361], 9);
 	await tap(page, [147, 345], 6);
 	await shot(page, what + '_back');
+	if (again.slow) check(await page.evaluate(() => window.opened > 5000 && window.ran_before === 0), `${what}: ${again.slow} seconds for the page's own copy to open, and the game waited for it`);
 	const back = await save(page, CAMPAIGN_KEY);
 	check(/"won": \{/.test(back) && /"step": "tutorial"/.test(back) && /"battles": 1,/.test(back), `${what}: gone at once, Continue still has it won`);
 	await tap(page, CLEAR_ON, 3);             // Continue, on the CLEAR card: only there if that is what came up
@@ -266,7 +279,14 @@ const parts = {
 		await tap(page, BUTTON, 0);
 		check(await until(page, /"lunch": 2/) >= 0, 'killed: and Continue goes on from it');
 		await v.leave();
-		await win('killed', async v => { await wait(0.3); await v.kill(); });
+		await win('killed', async v => {
+			await wait(0.3);
+			await v.kill();
+			const page = await v.open({ bare: true });
+			const left = await save(page, CAMPAIGN_KEY);
+			check(/"lead": "vig"/.test(left) && !/"won": \{/.test(left), 'killed: without the page\'s own copy the run is there and the win is not');
+			await v.close(page);
+		}, { slow: 6 });
 	},
 	async saves() {
 		const v = new Visitor('saves');

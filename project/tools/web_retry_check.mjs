@@ -8,8 +8,12 @@
 //   headers   The server takes the question and never answers it: Retry.
 //   back      Cut, and then the phone says it's online again: it retries by itself, with no tap.
 //   refused   The server has no such file: Godot's own four tries, then Retry and not only an error.
+//   nobody    Every one of those four tries finds nobody there. Then the phone says it's online again: it retries by itself.
 //   slow      A trickle that takes longer than 20 seconds but never stops: no Retry, and the game starts.
 //   asleep    The page is in the background while nothing comes for 25 seconds: nothing is given up on.
+//   frozen    The page can't run at all for 25 seconds, timers and all, as on a phone, while the download waits. Then the
+//             rest comes: no Retry, and the game starts.
+//   saves     The browser never says what saves it has: Retry, and the game doesn't start without them. (KEEP in shell.html)
 // To see it fail, run it on an export with html/custom_html_shell="" in export_presets.cfg.
 // Last line: WEB RETRY PASS or WEB RETRY FAIL.
 import { createRequire } from 'module'; import http from 'http'; import fs from 'fs'; import path from 'path';
@@ -54,7 +58,8 @@ function half(which, then) {
 		if (name !== which || done) return false;
 		done = true;
 		r.writeHead(200, head);
-		fs.createReadStream(file, { end: head['Content-Length'] >> 1 }).on('end', () => then(r)).pipe(r, { end: false });
+		const middle = head['Content-Length'] >> 1;
+		fs.createReadStream(file, { end: middle }).on('end', () => then(r, () => fs.createReadStream(file, { start: middle + 1 }).pipe(r))).pipe(r, { end: false });
 		return true;
 	};
 }
@@ -102,6 +107,15 @@ const parts = {
 		await v.retry.tap();
 		check(await v.starts(120), 'refused: a tap on it, and the game starts');
 	}); },
+	nobody: () => { let down = true; return visit((name, r) => name === PCK && down && (r.destroy(), true), async v => {
+		await v.go();
+		check(await v.sees(30), 'nobody: after the loader\'s own tries there is a Retry button');
+		check(v.times(PCK) >= 4, `nobody: it had tried ${v.times(PCK)} times`);
+		await v.context.setOffline(true); await wait(1);
+		down = false;
+		await v.context.setOffline(false);
+		check(await v.starts(120), 'nobody: online again, the game starts by itself');
+	}); },
 	slow: () => visit((name, r, file, head) => {
 		if (name !== WASM) return false;
 		const all = fs.readFileSync(file), step = Math.ceil(all.length / 30);
@@ -124,6 +138,28 @@ const parts = {
 		check(await v.sees(40), 'asleep: and with still nothing, there is a Retry button');
 	}); },
 };
+parts.frozen = () => { let more; return visit(half(PCK, (r, rest) => { more = () => rest(); }), async v => {
+	await v.go();
+	for (let k = 0; k < 100 && !more; k++) await wait(0.1);
+	await wait(2);
+	// The page's one thread is kept busy, so no timer runs. The first thing it can do after is that timer, 25 seconds late.
+	await v.page.evaluate(() => { const until = performance.now() + 25000; while (performance.now() < until); });
+	await wait(3);
+	check(more && !await v.retry.isVisible(), 'frozen: 25 seconds in which the page could do nothing, and no Retry');
+	more();
+	check(await v.starts(120) && v.times(PCK) === 1, 'frozen: the rest comes, and the game starts from the one download');
+}); };
+parts.saves = () => visit(() => false, async v => {
+	await v.page.addInitScript(() => {
+		const open = IDBFactory.prototype.open;
+		IDBFactory.prototype.open = function (name, ...a) { return name === 'fox-crew-saves' && !history.state?.again && !sessionStorage.asked ? (sessionStorage.asked = 1, {}) : open.call(this, name, ...a); };
+	});
+	await v.go();
+	check(!await v.starts(15), 'saves: no word on the saves, and the game doesn\'t start without them');
+	check(await v.sees(30), 'saves: and then there is a Retry button');
+	await v.retry.tap();
+	check(await v.starts(120), 'saves: a tap on it, and the game starts');
+});
 const run = Object.keys(parts).filter(k => !only || only.includes(k)), unknown = (only || []).filter(k => !Object.hasOwn(parts, k));
 if (unknown.length) { console.log(`WEB RETRY FAIL (no such part: ${unknown.join(', ')})`); process.exit(1); }
 for (const k of run) {
