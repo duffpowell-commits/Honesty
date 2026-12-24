@@ -105,7 +105,10 @@ class Visitor {
 		this.used = this.front = null;
 		await wait(1);
 	}
-	alive() { try { return execFileSync('pgrep', ['-f', this.profile]).length > 0; } catch { return false; } }
+	alive() {
+		try { return execFileSync('pgrep', ['-f', this.profile]).length > 0; }
+		catch (e) { if (e.status === 1) return false; throw e; }        // 1 is pgrep's "none"; anything else is no answer
+	}
 	async leave() { await this.browser.close().catch(() => {}); fs.rmSync(this.profile, { recursive: true, force: true }); }
 }
 const frames = page => page.evaluate(() => window.frames_run).catch(() => 0);
@@ -165,6 +168,7 @@ async function win(what, end, again = {}) {
 	await tap(page, [147, 345], 5);           // Continue
 	await tap(page, [740, 337], 6);           // Skip the words before the fight
 	await shot(page, what + '_fight');
+	const before = await save(page, CAMPAIGN_KEY);
 	let over = false;
 	const fight = (async () => {
 		while (!over) {
@@ -185,11 +189,14 @@ async function win(what, end, again = {}) {
 	await shot(page, what + '_back');
 	if (again.slow) check(await page.evaluate(() => window.opened > 5000 && window.ran_before === 0), `${what}: ${again.slow} seconds for the page's own copy to open, and the game waited for it`);
 	const back = await save(page, CAMPAIGN_KEY);
+	check(paid(win).includes('"cash"') && paid(win).includes('"xp"') && paid(win) !== paid(before), `${what}: the win paid (${/"cash": \d+/.exec(before)}, then ${/"cash": \d+/.exec(win)})`);
+	check(paid(back) === paid(win), `${what}: and Continue has cash, levels, XP, battles and bonds exactly as they were`);
 	check(/"won": \{/.test(back) && /"step": "tutorial"/.test(back) && /"battles": 1,/.test(back), `${what}: gone at once, Continue still has it won`);
 	await tap(page, CLEAR_ON, 3);             // Continue, on the CLEAR card: only there if that is what came up
 	await shot(page, what + '_on');
 	await tap(page, [740, 337], 0);
 	check(await until(page, /"step": "(arc_intro|field)"/, CAMPAIGN_KEY) >= 0 && /"battles": 1,/.test(await save(page, CAMPAIGN_KEY)), `${what}: and goes on to the first arc, with the win counted once`);
+	check(paid(await save(page, CAMPAIGN_KEY)) === paid(win), `${what}: and paid once`);
 	await v.leave();
 }
 const parts = {
