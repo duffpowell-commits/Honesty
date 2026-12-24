@@ -201,7 +201,7 @@ async function kept_beside(g, what, file, old) {
 }
 async function quit_to_title(g) {
 	await g.tap([70, 350], 3, 'menu');
-	await g.tap([572, 275], 9, 'quit');         // Save and quit to title
+	await g.tap([572, 309], 9, 'quit');         // Save and quit to title, the last of the five
 }
 const parts = {
 	async campaign(g) {
