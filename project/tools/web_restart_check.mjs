@@ -11,7 +11,8 @@
 //   opening     A run at the grill, Title screen, New game, Erase and start.
 //   unreadable  A new campaign over a save nobody can read: that one is moved aside,
 //               the only time a player's tap takes a save's file away.
-// Each time: the copy ends without an error, and the browser's own copy, read straight from IndexedDB, holds
+//   prologue    The campaign, its PROLOGUE button, the campaign and PROLOGUE again, in one tab, which has to live through it.
+// Each of the first three times: the copy ends without an error, and the browser's own copy, read straight from IndexedDB, holds
 // the new run and not the old one. (The quick copy in localStorage would bring the new run back anyway: web_save.gd.)
 // To see it fail, put State.erase() after the answer to START OVER? in campaign/campaign.gd: the campaign part then ends with
 // that same error. So nothing a player taps may call SaveFile.erase() in a browser as it is now; only autoplay and tests do.
@@ -115,8 +116,10 @@ class Game {
 	// From here on the next copy lists its files and then waits.
 	hold() { return this.page.evaluate(() => { window.hold = true; }); }
 	waiting() { return this.page.evaluate(() => window.held.length); }
+	// Said before starting over, or the copy could as well have begun after it, and the part would test nothing.
+	async on_its_way(what) { check(await this.waiting() === 1, `${what}: before starting over, a copy has listed its files and not copied them yet`); }
 	async let_go(what) {
-		check(await this.waiting() === 1, `${what}: the old copy had listed its files and not copied them yet`);
+		check(await this.waiting() === 1, `${what}: and it is still waiting after`);
 		await this.page.evaluate(() => window.let_go());
 	}
 	async leave() { await this.browser.close().catch(() => {}); fs.rmSync(this.profile, { recursive: true, force: true }); }
@@ -131,6 +134,13 @@ async function settled(g, what, file, fresh, old) {
 }
 
 const HERE = path.dirname(new URL(import.meta.url).pathname), ON_THE_MAP = fs.readFileSync(path.join(HERE, 'qa_saves', 'on_the_map.cfg'), 'utf8');
+// The opening's title: Menu, Settings, Sound on or off, and out again.
+async function sound(g) {
+	await g.tap([612, 361], 2);
+	await g.tap([565, 41], 2);
+	await g.tap([422, 198], 2, 'sound');
+	await g.tap([651, 41], 2);
+}
 async function quit_to_title(g) {
 	await g.tap([70, 350], 3, 'menu');
 	await g.tap([572, 275], 9, 'quit');         // Save and quit to title
@@ -142,6 +152,7 @@ const parts = {
 		await g.tap([422, 361], 9);                 // The campaign
 		await g.hold();
 		await g.tap([147, 345], 6, 'map');          // Continue: it saves as it comes to the map
+		await g.on_its_way('campaign');
 		await quit_to_title(g);
 		await g.tap([422, 345], 3, 'start_over');   // New campaign
 		await g.tap([572, 168], 3, 'erased');       // Erase and start
@@ -156,6 +167,7 @@ const parts = {
 		await g.tap([798, 88], 4);                  // Skip, to the grill
 		await g.hold();
 		await g.tap([420, 354], 5, 'looked');       // Look inside both: a step, saved
+		await g.on_its_way('opening');
 		await g.tap([798, 35], 2);                  // Menu
 		await g.tap([565, 41], 2, 'settings');
 		await g.tap([545, 246], 6, 'title');        // Title screen
@@ -168,9 +180,8 @@ const parts = {
 		await g.open();
 		await g.leave_behind([[CAMPAIGN, ON_THE_MAP.slice(0, 900)]]);
 		await g.hold();
-		await g.tap([612, 361], 2);                 // Settings
-		await g.tap([422, 198], 2, 'settings');     // Sound off: a save, and the copy it starts is held
-		await g.tap([651, 41], 2);
+		await sound(g);                             // a save, and the copy it starts is held
+		await g.on_its_way('unreadable');
 		await g.tap([422, 361], 9, 'title');        // The campaign, with no Continue
 		await g.tap([290, 345], 3);                 // New campaign
 		await g.tap([572, 141], 5);                 // Normal
@@ -178,6 +189,16 @@ const parts = {
 		await g.let_go('unreadable');
 		await settled(g, 'unreadable', CAMPAIGN, /"lead": "vig"/, /"lead": "torque"/);
 		check(await g.until(async () => (await g.slow())[CAMPAIGN + '.unreadable'] === ON_THE_MAP.slice(0, 900), 15), 'unreadable: the one nobody could read is beside it, byte for byte');
+	},
+	async prologue(g) {
+		await g.open();
+		for (const time of ['first', 'second']) {
+			await g.tap([422, 361], 9, 'campaign_' + time);
+			await g.tap([555, 345], 9, 'prologue_' + time);
+			const said = () => g.page.evaluate(k => /sound=(\w+)/.exec(localStorage.getItem(k) || '')?.[1] || '', 'save:user://' + OPENING), was = await said();
+			await sound(g);                         // a save only the prologue's title makes
+			check(await said() !== was, `prologue: the ${time} time, the prologue's title is up and answers`);
+		}
 	},
 };
 for (const k of Object.keys(parts).filter(k => !only || only.includes(k))) {
