@@ -7,7 +7,7 @@
 The rules (Codex, PR #32, Dec 22; the owner's words: nothing goes up without his yes):
   1. a tag named slop-wars-play-<number>, newly pushed. Not a branch, a merge, a pull request or a manual run.
   2. the tag is on the exact commit PR #32's reviewer passed: it is that PR's head, the label is codex-reviewed, and
-     the newest FRESH-EYES verdict that names this commit in full is a PASS.
+     the newest FRESH-EYES verdict that names this commit in full is a PASS, in its opening words and with no refusal beside it.
      A verdict is a comment on the PR or a pull request review. A review only passes the commit it was left on.
      Only the owner's account counts (this repository is public: anybody can write one), signed Codex, and without the
      builder's own footer. An edited comment can't pass a build; GitHub's API doesn't say whether a review was edited.
@@ -27,8 +27,9 @@ MAIN = "main"       # the game itself: this PR only adds the updater and the pag
 ENVIRONMENT = "play"
 OWNER = "duffpowell-commits"      # Duff's GitHub account: the only one whose approval opens the page
 TAG = re.compile(r"^refs/tags/slop-wars-play-[1-9][0-9]*$")
-VERDICT = re.compile(r"FRESH-EYES[^\n]{0,60}?(PASS|CHANGES REQUESTED|PARTIAL|FAIL)", re.I)
-REFUSAL = re.compile(r"\b(CHANGES REQUESTED|PARTIAL|FAIL)\b")      # a review that refuses without saying FRESH-EYES
+# A pass opens with exactly these words, then a stop, a dash or the commit. Anything else there is not a pass.
+PASS = re.compile(r"[\s*_#>]*FRESH-EYES (?:RE-)?REVIEW:[\s*_]*PASS\b(?:[*_]*\.?[ \t]*(?:$|[\n`(\u2014\u2013-])|[*_]* at\b|[*_]*[:,] )")
+REFUSAL = re.compile(r"\b(FAIL|FAILED|PARTIAL|(?i:changes requested|no pass|not a pass|withdrawn|revoked|retracted))\b")
 
 
 def owners(c):
@@ -46,21 +47,19 @@ def counts(c, sha):
 
 
 def verdict_for(sha, comments, reviews):
-    """The newest verdict on `sha`, or None. A pass says FRESH-EYES and names it in full in its first lines. A refusal
-    counts even when edited, and a review left on `sha` can refuse in other words."""
+    """The newest verdict on `sha`, or None. A pass opens with FRESH-EYES REVIEW: PASS, names `sha` in full in its first
+    lines and holds no word of refusal there, not even a quoted one. A refusal counts even when edited, and a review left
+    on `sha` can refuse in any words."""
     said = None
     sent = [c for c in reviews if c.get("submitted_at")]
     for c in sorted(comments + sent, key=lambda c: c.get("submitted_at") or c["created_at"]):
         top = (c.get("body") or "")[:400]
         here = c.get("commit_id") == sha
-        m = VERDICT.search(top)
-        word = m.group(1).upper() if m and (sha in top or here) else None
-        if here and c.get("state") == "CHANGES_REQUESTED":
-            word = "CHANGES REQUESTED"
-        elif here and not m and REFUSAL.search(top):
-            word = REFUSAL.search(top).group(1)
-        if word == "PASS" and sha in top and counts(c, sha) or word not in (None, "PASS") and owners(c):
-            said = word
+        no = REFUSAL.search(top)
+        if owners(c) and (here and c.get("state") == "CHANGES_REQUESTED" or no and (here or sha in top and "fresh-eyes" in top.lower())):
+            said = no.group(1).upper() if no else "CHANGES REQUESTED"
+        elif not no and PASS.match(top) and sha in top and counts(c, sha):
+            said = "PASS"
     return said
 
 

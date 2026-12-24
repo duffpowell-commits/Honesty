@@ -52,6 +52,11 @@ if gate:
     duff = {"type": "User", "reviewer": {"login": gate.OWNER}}
     yes = {"state": "approved", "user": {"login": gate.OWNER}, "environments": [{"name": "play"}]}
     passed = "FRESH-EYES REVIEW: PASS `%s`" % SHA
+    # Codex, review 6500604459: a refusal that only mentions a pass went through as one. The first six also take back an earlier pass.
+    unclear = [t % SHA for t in ("PARTIAL — previous FRESH-EYES REVIEW: PASS is withdrawn `%s`", "FRESH-EYES REVIEW: NO PASS — PARTIAL `%s`",
+               "FRESH-EYES REVIEW: NOT A PASS `%s`", "FRESH-EYES REVIEW: PASS withdrawn `%s`", "FRESH-EYES REVIEW: PASS `%s`\nCorrection: FAIL", "FRESH-EYES REVIEW: **FAIL**, was PASS `%s`",
+               "Earlier: FRESH-EYES REVIEW: PASS `%s`", "FRESH-EYES REVIEW: could PASS once CI is green `%s`", "FRESH-EYES REVIEW: PASS? `%s`", "FRESH-EYES REVIEW: PASSABLE `%s`",
+               "FRESH-EYES REVIEW: PASS pending CI `%s`")]
     good = {"event": "push", "ref_type": "tag", "ref": "refs/tags/slop-wars-play-1", "created": True, "forced": False, "deleted": False, "sha": SHA,
             "tag_commit": SHA, "pr_head": SHA, "labels": ["codex-reviewed"], "code": 60, "live_code": 0,
             "comments": [note("**FRESH-EYES REVIEW: CHANGES REQUESTED — exact head `%s`.**" % OLD, "2026-12-22T16:00:00Z"),
@@ -80,6 +85,10 @@ if gate:
         "a passed comment, then a partial review": {"reviews": [review("FRESH-EYES REVIEW: PARTIAL `%s`" % SHA, "2026-12-22T18:00:00Z")]},
         "a pass, then a review that fails it in other words": {"reviews": [review("**FAIL** — independent cross-review at `%s`" % SHA, "2026-12-22T18:00:00Z")]},
         "a passed review, then a refusing comment": {"comments": [note("FRESH-EYES REVIEW: CHANGES REQUESTED `%s`" % SHA, "2026-12-22T18:00:00Z")], "reviews": [review(passed, "2026-12-22T17:00:00Z")]},
+        **{"a review that isn't plainly a pass: " + text[:60]: {"comments": [], "reviews": [review(text, "1")]} for text in unclear},
+        **{"a comment that isn't plainly a pass: " + text[:60]: {"comments": [note(text, "1")]} for text in unclear},
+        **{"a pass, then a review that takes it back: " + text[:60]: {"reviews": [review(text, "2026-12-22T18:00:00Z")]} for text in unclear[:6]},
+        **{"a pass, then a comment that takes it back: " + text[:60]: {"comments": good["comments"] + [note(text, "2026-12-22T18:00:00Z")]} for text in unclear[:6]},
         "no owner approval set up": {"environment_rules": []}, "an approval rule with nobody in it": {"environment_rules": [{"type": "required_reviewers", "reviewers": []}]},
         "somebody else as approver": {"environment_rules": [{"type": "required_reviewers", "reviewers": [{"type": "User", "reviewer": {"login": "someone"}}]}]},
         "a second approver beside him": {"environment_rules": [{"type": "required_reviewers", "reviewers": [duff, {"type": "User", "reviewer": {"login": "someone"}}]}]},
@@ -96,6 +105,8 @@ if gate:
     check(gate.refusals({**good, **stranger}) == [], "a stranger's comment can hold up a passed build")
     allowed = {
         "a pass that is a review": {"comments": [], "reviews": [review(passed, "1")]},
+        "a pass in bold, with a scope": {"comments": [], "reviews": [review("**FRESH-EYES RE-REVIEW: PASS** — scoped source re-review at `%s`. The failed case is fixed." % SHA, "1")]},
+        "a pass that comes after one was taken back": {"reviews": [review(unclear[0], "2026-12-22T16:30:00Z")]},
         "an approving review": {"comments": [], "reviews": [review(passed, "1", state="APPROVED")]},
         "a pass that comes after a failing review": {"reviews": [review("**FAIL** `%s`" % SHA, "2026-12-22T16:30:00Z")]},
         "a stranger's refusing review": {"reviews": [review("FRESH-EYES REVIEW: FAIL `%s`" % SHA, "2026-12-22T18:00:00Z", user={"login": "someone"}, author_association="NONE")]},
