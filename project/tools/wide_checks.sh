@@ -15,6 +15,7 @@
 #     fox whose turn it is shows; and without a window: every attack lands on its own side and goes home
 #   - tests/campaign_places.gd and tests/campaign_fight_route.gd: every fight is in the studio, and the crew
 #     goes back to the right place after losing, retrying, winning and changing arcs
+#   - tests/campaign_speaking_shot.gd at 844x390, 1024x768 and 2340x1080: a fox who talks with his paws is seen with them, over the box
 #   - tests/fox_cast_tests.gd: every fox has his own body and his own face, in the scene, in dialogue and on ROLES
 #   - tests/fox_parts_tests.gd: the foxes keep every face and paw shape and stay small in the download
 #   - tests/episode_settings.gd: the opening's switches never cost a saved run, and Reduce motion holds the room still
@@ -80,6 +81,10 @@ done
 for size in 390x844 844x390; do
 	win "$size" "$out/ring-$size.log" campaign_ring.gd
 	judge "ring $size" "$out/ring-$size.log" "^CAMPAIGN RING PASS"
+done
+for size in 844x390 1024x768 2340x1080; do
+	win "$size" "$out/speaking-$size.log" campaign_speaking_shot.gd
+	judge "paws over the dialogue box $size" "$out/speaking-$size.log" "^CAMPAIGN SPEAKING SHOT PASS"
 done
 for size in 390x844 844x390; do
 	win "$size" "$out/first-fight-$size.log" campaign_first_fight.gd
