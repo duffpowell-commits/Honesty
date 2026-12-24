@@ -13,6 +13,7 @@
 //   won       The first campaign fight, won by touch and closed as the win is saved: Continue comes back to its CLEAR
 //             card and goes on, and the win is counted once. The save is a real one with the crew made strong and the
 //             words before the fight done, so that it's short. Godot's own copy is kept back here too.
+//   pay       No browser: that the check on a win's pay (won, killed) fails for a win that is only on its card.
 //   saves     The two in tools/qa_saves. Three enemies: the right one picked by touch, then the left, and each time that
 //             one's health bar goes down and no other. Two bond scenes after a win: closed in the second, it comes back
 //             to the second (its speaker's portrait, not the first's), with cash, XP, battles and bonds as they were.
@@ -148,7 +149,31 @@ const look = async (page, [x, y, w, h], what) => page.evaluate(async ([png, x, y
 const apart = (a, b) => a.reduce((sum, v, i) => sum + Math.abs(v - b[i]), 0) / a.length;      // 0 is the same picture
 const BARS = [[95, 33, 202, 4], [321, 33, 202, 4], [547, 33, 202, 4]], PORTRAIT = [56, 240, 76, 70], CARD_WORDS = [130, 222, 320, 26];
 const health = async page => { const out = []; for (const b of BARS) out.push(await look(page, b, 'health')); return out; };
-const paid = text => (text.match(/"(cash|lv|xp|battles)": \d+|"[a-z]+\|[a-z]+": \d+/g) || []).join(' ');
+// A campaign save as the game holds it, or null if it can't be read. Godot writes a run's dictionary as JSON does.
+const run_of = text => { try { return JSON.parse(/^data=(\{[^]*?\n\})\s*(?=^\[\w+\]$|(?![^]))/m.exec(text)[1]); } catch { return null; } };
+const balances = d => ({ cash: d.cash, foxes: Object.fromEntries(Object.entries(d.foxes).map(([id, f]) => [id, { lv: f.lv, xp: f.xp }])), bonds: d.bonds, battles: d.stats.battles });
+const same = (a, b) => JSON.stringify(balances(a)) === JSON.stringify(balances(b));
+// What is wrong with the pay for a win: what the CLEAR card promises (won.res) against what the crew has more than before the
+// fight. XP fills up into levels as campaign/state.gd's add_xp does it.
+const xp_to_next = lv => Math.trunc(16 + lv * lv * 1.9 + lv * 7);
+function unpaid(before, after) {
+	const res = after?.won?.res, no = [];
+	if (!before?.foxes || !after?.foxes || !res) return ['there is no run, or no win, to read'];
+	if (!(res.cash > 0) || !(res.xp > 0)) no.push('the win promises nothing');
+	if (after.cash !== before.cash + res.cash) no.push(`cash ${before.cash}, then ${after.cash}, for a win of ${res.cash}`);
+	if (Object.keys(before.foxes).length !== 5) no.push('not five foxes');
+	for (const [id, f] of Object.entries(before.foxes)) {
+		const g = after.foxes[id];
+		let lv = f.lv, xp = f.xp + res.xp;
+		while (xp >= xp_to_next(lv)) xp -= xp_to_next(lv++);
+		if (g.lv !== lv || g.xp !== xp) no.push(`${id} level ${f.lv} with ${f.xp} XP, then ${g.lv} with ${g.xp}, for a win of ${res.xp}`);
+	}
+	for (const [pair, n] of Object.entries(before.bonds)) if (!(after.bonds[pair] >= n)) no.push(`the bond ${pair} fell`);
+	const together = d => d.stats.batons + d.stats.duals, grew = Object.keys(before.bonds).some(p => after.bonds[p] > before.bonds[p]);
+	if (grew !== together(after) > together(before)) no.push(grew ? 'a bond grew with no baton or dual tech' : 'a baton or dual tech grew no bond');
+	for (const [a, b] of res.rank_up || []) if (!([a, b].sort().join('|') in before.bonds) || after.bonds[[a, b].sort().join('|')] <= before.bonds[[a, b].sort().join('|')]) no.push(`${a} and ${b} grew closer on the card only`);
+	return no;
+}
 const early = (page, mark) => page.evaluate(m => !window.stored.some(t => new RegExp(m).test(t)), mark.source);
 
 // The first campaign fight, won by touch, and the browser gone (`end`) as the win is saved. `again`: how it's opened after.
@@ -189,17 +214,41 @@ async function win(what, end, again = {}) {
 	await shot(page, what + '_back');
 	if (again.slow) check(await page.evaluate(() => window.opened > 5000 && window.ran_before === 0), `${what}: ${again.slow} seconds for the page's own copy to open, and the game waited for it`);
 	const back = await save(page, CAMPAIGN_KEY);
-	check(paid(win).includes('"cash"') && paid(win).includes('"xp"') && paid(win) !== paid(before), `${what}: the win paid (${/"cash": \d+/.exec(before)}, then ${/"cash": \d+/.exec(win)})`);
-	check(paid(back) === paid(win), `${what}: and Continue has cash, levels, XP, battles and bonds exactly as they were`);
+	const was = run_of(before), then = run_of(win), now = run_of(back), no = unpaid(was, then);
+	check(no.length === 0, `${what}: the win paid what its card says${no.length ? ': ' + no.join('; ') : ` (cash ${was.cash}, then ${then.cash}; ${then.won.res.xp} XP each)`}`);
+	check(then?.stats.battles === was?.stats.battles + 1, `${what}: and counts as one battle`);
+	check(now && same(now, then), `${what}: and Continue has cash, each fox's level and XP, and every bond exactly as they were`);
 	check(/"won": \{/.test(back) && /"step": "tutorial"/.test(back) && /"battles": 1,/.test(back), `${what}: gone at once, Continue still has it won`);
 	await tap(page, CLEAR_ON, 3);             // Continue, on the CLEAR card: only there if that is what came up
 	await shot(page, what + '_on');
 	await tap(page, [740, 337], 0);
 	check(await until(page, /"step": "(arc_intro|field)"/, CAMPAIGN_KEY) >= 0 && /"battles": 1,/.test(await save(page, CAMPAIGN_KEY)), `${what}: and goes on to the first arc, with the win counted once`);
-	check(paid(await save(page, CAMPAIGN_KEY)) === paid(win), `${what}: and paid once`);
+	const on = run_of(await save(page, CAMPAIGN_KEY));
+	check(on && same(on, then), `${what}: and paid once`);
 	await v.leave();
 }
 const parts = {
+	// The check on the pay, checked, with no browser: a win whose card promises what the crew never got has to fail.
+	async pay() {
+		const before = run_of(fs.readFileSync(new URL('qa_saves/two_bond_scenes.cfg', import.meta.url), 'utf8')), copy = d => JSON.parse(JSON.stringify(d));
+		const won = before.won, res = won.res, good = copy(before), pairs = res.rank_up.map(([a, b]) => [a, b].sort().join('|'));
+		delete before.won;
+		// The crew at level 1 with no XP, and one fox a level up with some, so the pay has a level in it and a plain sum.
+		Object.assign(before.foxes.draper, { lv: 6, xp: 10 });
+		for (const p of pairs) before.bonds[p] = 1;
+		Object.assign(good, copy(before), { won, cash: before.cash + 12 });
+		for (const f of Object.values(good.foxes)) Object.assign(f, f.lv === 6 ? { xp: 35 } : { lv: 2, xp: 1 });
+		for (const p of pairs) good.bonds[p] = 2;
+		good.stats.battles += 1; good.stats.batons += 2;
+		const but = change => { const d = copy(good); change(d); return unpaid(before, d).length; };
+		check(but(() => {}) === 0, 'pay: a win that paid passes');
+		check(unpaid(before, { ...copy(before), won, stats: { ...before.stats, battles: before.stats.battles + 1 } }).length >= 6, 'pay: a win on the card alone, with one more battle and nothing paid, fails for the cash and for each fox');
+		check(but(d => { d.cash = before.cash; }) === 1 && but(d => { d.foxes.draper.xp = before.foxes.draper.xp; }) === 1, 'pay: so does one without the cash, or without one fox\'s XP');
+		check(but(d => { d.cash += res.cash; }) === 1, 'pay: and one that paid twice');
+		check(but(d => { d.bonds = before.bonds; }) === res.rank_up.length + 1, 'pay: and one whose foxes grew closer on the card only');
+		check(unpaid(null, good).length && unpaid(before, run_of('nothing here')).length, 'pay: and one with no run to read');
+		check(run_of('[run]\n\ndata={\n"cash": 1,\n') === null && run_of('[run]\n\ndata={\n"cash": 1,\n[save]\nrev=1\n') === null, 'pay: and half a save is no run');
+	},
 	async close() {
 		const v = new Visitor('close');
 		let page = await v.open();
@@ -324,8 +373,8 @@ const parts = {
 
 		page = await with_save('two_bond_scenes');
 		await shot(page, 'bonds_card');
-		const plain = await look(page, CARD_WORDS, 'words'), owed = paid(await save(page, CAMPAIGN_KEY));
-		check(owed.length > 100, 'saves: the CLEAR card, with the rewards already in the save');
+		const plain = await look(page, CARD_WORDS, 'words'), owed = run_of(await save(page, CAMPAIGN_KEY));
+		check(owed?.cash > 0 && owed.won, 'saves: the CLEAR card, with the rewards already in the save');
 		await tap(page, CLEAR_ON, 3);
 		check(await until(page, /"read": true,\s*"res"/, CAMPAIGN_KEY) >= 0 && /"scenes": 0/.test(await save(page, CAMPAIGN_KEY)), 'saves: past the CLEAR card, with both bond scenes to come');
 		await shot(page, 'bonds_first');
@@ -344,7 +393,7 @@ const parts = {
 		const again = await look(page, PORTRAIT, 'box');
 		check(apart(again, second) < 5 && apart(again, first) > 20, `saves: closed in the second, it's the second that comes back (${apart(again, second).toFixed(0)} from it, ${apart(again, first).toFixed(0)} from the first)`);
 		for (let k = 0; k < 40 && !/"scenes": 2/.test(await save(page, CAMPAIGN_KEY)); k++) await tap(page, [300, 337], 0.6);
-		check(/"scenes": 2/.test(await save(page, CAMPAIGN_KEY)) && paid(await save(page, CAMPAIGN_KEY)) === owed, 'saves: and is seen out, with cash, XP, levels, battles and bonds all as they were');
+		check(/"scenes": 2/.test(await save(page, CAMPAIGN_KEY)) && same(run_of(await save(page, CAMPAIGN_KEY)), owed), 'saves: and is seen out, with cash, XP, levels, battles and bonds all as they were');
 		await v.close(page);
 
 		page = await with_save('two_bond_scenes', { refuse: true });
