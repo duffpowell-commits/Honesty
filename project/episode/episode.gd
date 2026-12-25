@@ -441,6 +441,10 @@ func card(title: String, sub: String, body: String, buttons: Array, tone := Hud.
 
 # ---------------------------------------------------------------- the running order
 
+## The title is up and nothing is being played: the only place the updater may speak.
+func on_title() -> bool:
+	return not running and not dead and not hud.phone and hud.card.get("title_art", false)
+
 ## The studio splash: the exact canonical splash mark (episode/art/splash_logo.png, the owner's
 ## original PNG, SHA-256 c08ec5ab...) on black with the wordmark, for 2.5 seconds, once per launch.
 ## It takes every tap while it shows, so nothing reaches the title underneath.
