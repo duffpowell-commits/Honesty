@@ -70,10 +70,11 @@ class Game {
 			IDBIndex.prototype.openKeyCursor = function (...a) {
 				const copy = { wrote: {}, ended: '', errors: [] };
 				window.copies.push(copy);
-				if (window.hold && !window.held.length) window.the_held = window.copies.length - 1;
+				const hold = window.hold;    // one that had begun before the test said so goes on as it was
+				if (hold && !window.held.length) window.the_held = window.copies.length - 1;
 				const q = real.apply(this, a), out = {};
 				const last = () => { const was = running; running = copy; try { out.onsuccess({ target: { result: null } }); } finally { running = was; } };
-				q.onsuccess = e => { if (e.target.result) out.onsuccess(e); else if (window.hold) window.held.push(last); else last(); };
+				q.onsuccess = e => { if (e.target.result) out.onsuccess(e); else if (hold && window.hold) window.held.push(last); else last(); };
 				q.onerror = e => out.onerror && out.onerror(e);
 				return out;
 			};
@@ -137,6 +138,19 @@ class Game {
 	async leave_behind(files) {
 		await this.tap(NEW, 5);                 // the first save makes the folder in there
 		if (!await this.until(async () => (await this.slow())[OPENING], 25)) throw new Error('no save ever got to IndexedDB');
+		// The page's own copies (web/shell.html, KEEP) go too: with one of those left the game would rather have it.
+		await this.page.evaluate(async () => {
+			if (!(await indexedDB.databases()).some(d => d.name === 'fox-crew-saves')) return;
+			await new Promise((ok, no) => {
+				const o = indexedDB.open('fox-crew-saves');
+				o.onerror = no;
+				o.onsuccess = () => {
+					const t = o.result.transaction('saves', 'readwrite');
+					t.objectStore('saves').clear();
+					t.oncomplete = () => { o.result.close(); ok(); };
+				};
+			});
+		});
 		await this.page.evaluate(files => new Promise((ok, no) => {
 			localStorage.clear();
 			const o = indexedDB.open('/userfs');
@@ -154,8 +168,13 @@ class Game {
 		await wait(1);
 		await this.open();
 	}
-	// From here on the next copy lists its files and then waits.
-	hold() { return this.page.evaluate(() => { window.hold = true; }); }
+	// From here on the next copy lists its files and then waits. Copies come in twos and threes, the last with nothing left to
+	// write, so what an earlier save set off has to be over first, or the one that waits could be one of those.
+	async hold() {
+		let n = -1;
+		await this.until(async () => { const was = n; n = await this.page.evaluate(() => window.copies.length); await this.run(2); return n === was; }, 60);
+		await this.page.evaluate(() => { window.hold = true; });
+	}
 	waiting() { return this.page.evaluate(() => window.held.length); }
 	quick(file) { return this.page.evaluate(k => localStorage.getItem(k) || '', 'save:user://' + file); }
 	// Before starting over: the old run is there, in `text`, and a copy set off by `by` waits. Without this the copy could as
