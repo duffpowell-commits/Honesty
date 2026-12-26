@@ -366,10 +366,15 @@ const FLOORS := [
 	[["start"], ["battle", "event"], ["battle", "cache", "battle"], ["battle", "battle"], ["rest"], ["boss"]],
 ]
 
+const PIPELINE_LAST_FLOOR := [
+	["start"], ["battle", "event"], ["battle", "cache"], ["event", "battle"], ["rest"], ["boss"],
+]
+const PIPELINE_EVENT_AT_ROW := [{4: 0}, {2: 1}, {1: 2, 3: 3}, {1: 4, 2: 5}, {1: 6, 3: 7}]
+
 static func make_floor(arc: int, floor_i: int) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7919 * (arc + 1) + 104729 * (floor_i + 1)
-	var rows: Array = FLOORS[floor_i]
+	var rows: Array = PIPELINE_LAST_FLOOR if arc == 0 and floor_i == FLOORS.size() else FLOORS[floor_i]
 	var nodes := []
 	var row_ids := []
 	for r in rows.size():
@@ -399,6 +404,13 @@ static func make_floor(arc: int, floor_i: int) -> Dictionary:
 					has = true
 			if not has:
 				nodes[row_ids[r][0]].links.append(b)
+	if arc == 0:
+		# Keep existing node IDs, encounter seeds and links on the first four floors.
+		for room in nodes:
+			if floor_i in [2, 3] and room.kind == "cache" and room.row in PIPELINE_EVENT_AT_ROW[floor_i]:
+				room.kind = "event"
+			elif floor_i == FLOORS.size() - 1 and room.kind == "boss":
+				room.kind = "stairs"
 	return {"arc": arc, "floor": floor_i, "nodes": nodes, "rows": rows.size()}
 
 func start_arc(arc: int) -> void:
@@ -432,9 +444,39 @@ func next_floor() -> void:
 	data.field.at = 0
 	data.field.visited = [0]
 
-## The right-hand green light on Pipeline floor 2 covers an existing fight.
+func field_floor_count() -> int:
+	if data.arc != 0:
+		return FLOORS.size()
+	# Continue an already-generated four-floor map where it left off.
+	if data.field.floor == FLOORS.size() - 1 and data.field.map.nodes.back().kind == "boss":
+		return FLOORS.size()
+	return FLOORS.size() + 1
+
+## The pilot's right-hand light stays put; the deeper floors mark their first battle.
 func pipeline_false_green(n: Dictionary) -> bool:
-	return data.arc == 0 and data.field.floor == 1 and n.kind == "battle" and n.row == 1 and n.x > 0.5
+	return data.arc == 0 and data.field.floor > 0 and n.kind == "battle" and n.row == 1 and (data.field.floor != 1 or n.x > 0.5)
+
+func pipeline_event_index(n: Dictionary) -> int:
+	if data.arc != 0 or n.kind != "event":
+		return -1
+	return PIPELINE_EVENT_AT_ROW[data.field.floor].get(n.row, -1)
+
+func mark_room_done(id: int) -> void:
+	if not data.field.has("done"):
+		data.field.done = []
+	if id not in data.field.done:
+		data.field.done.append(id)
+
+## Save the choice's reward together with the room completion. A reload cannot award it again.
+func keep_pipeline_event(n: Dictionary, first: String, second: String) -> Dictionary:
+	if n.id in data.field.get("done", []):
+		return {"gained": false, "rank": -1}
+	var key := Core.pair_key(first, second)
+	var previous: int = data.bonds[key]
+	var rank := add_bond(first, second, 1)
+	mark_room_done(n.id)
+	save()
+	return {"gained": data.bonds[key] > previous, "rank": rank}
 
 func play_time_label() -> String:
 	var seconds := floori(maxf(0.0, float(data.stats.get("play", 0.0))))
@@ -442,7 +484,7 @@ func play_time_label() -> String:
 
 func node_level(n: Dictionary) -> int:
 	var arc: Dictionary = D.ARCS[data.arc]
-	var t := float(data.field.floor * 7 + n.row) / 26.0
+	var t := minf(1.0, float(data.field.floor * 7 + n.row) / 26.0)
 	return int(round(lerpf(arc.lv[0], arc.lv[1], t)))
 
 ## The enemies a node holds: [[id, lv], ...].

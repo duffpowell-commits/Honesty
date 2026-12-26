@@ -969,12 +969,9 @@ func field() -> bool:
 			var ok := await resolve(n)
 			if not ok:
 				return false
-			f = state.data.field
 			if n.kind == "boss":
 				return true
-			if not f.has("done"):
-				f["done"] = []
-			f.done.append(n.id)
+			state.mark_room_done(n.id)
 			if n.kind in ["stairs", "mid"]:
 				if n.kind == "stairs":
 					var lines: Array = Story.ARC[state.data.arc].floor
@@ -1033,6 +1030,10 @@ func resolve(n: Dictionary) -> bool:
 			sfx("good")
 			await card("SUPPLY CACHE", "+%d budget and a %s." % [r.cash, D.ITEM[r.item].name], [["ok", "Take it"]])
 		"event":
+			var index := state.pipeline_event_index(n)
+			if index >= 0:
+				await _pipeline_event(n, index)
+				return true
 			var lines: Array = Story.EVENTS[state.data.arc]
 			var line: String = lines[n.seed % lines.size()]
 			var pairs: Array = state.data.bonds.keys()
@@ -1045,8 +1046,30 @@ func resolve(n: Dictionary) -> bool:
 			pass
 	return true
 
+func _pipeline_event(n: Dictionary, index: int) -> void:
+	if n.id in state.data.field.get("done", []):
+		return
+	var event: Dictionary = Story.PIPELINE_EVENTS[index]
+	var options: Array = event.options
+	var choice := await card(event.title, event.body,
+		[["first", options[0][0]], ["second", options[1][0]]], "first")
+	var selected: Array = options[0] if choice == "first" else options[1]
+	var pair: Array = selected[1]
+	var reward := state.keep_pipeline_event(n, pair[0], pair[1])
+	var bond_text := "+1 bond." if reward.gained else "Bond already maxed."
+	var result := "%s\n%s and %s: %s" % [selected[2], D.FOX[pair[0]].name, D.FOX[pair[1]].name, bond_text]
+	if State.unsaved:
+		result += "\nNOT SAVED: the save file can’t be written."
+	await card(event.title, result, [["ok", "Keep going"]])
+	if reward.rank > 0:
+		await bond_scene(pair[0], pair[1], reward.rank)
+
 ## The words before a big fight, and the last chance to change the lineup for it.
 func _before_boss(n: Dictionary) -> void:
+	if n.kind == "boss" and state.data.arc == 0 and state.data.field.floor == State.FLOORS.size():
+		await card("THE FINAL CHECK", "%s leads the crew to the last gate." % D.FOX[state.data.lead].name,
+			[["ok", "Continue"]])
+		await story(Story.PIPELINE_LEAD[state.data.lead])
 	var pre: Array = Story.ARC[state.data.arc]["mid_pre" if n.kind == "mid" else "boss_pre"]
 	await story([{"cast": ["lead", state.data.roles.orchestrator, state.data.roles.reviewer, state.data.roles.builder]}] + pre)
 	var bench := state.suggest_bench(state.node_foes(n))
@@ -1138,7 +1161,7 @@ func _draw_map() -> void:
 	for h in f.hooks:
 		hooks.append(D.HOOKS[h].name + (" on" if f.hooks[h] else " CUT"))
 	if tall:
-		UI.label(screen, "%s · FLOOR %d/4" % [arc.title.to_upper(), f.floor + 1], Vector2(16, 12), 24, arc.accent, UI.SLANT, W() - 32)
+		UI.label(screen, "%s · FLOOR %d/%d" % [arc.title.to_upper(), f.floor + 1, state.field_floor_count()], Vector2(16, 12), 24, arc.accent, UI.SLANT, W() - 32)
 		UI.label(screen, "   ".join(hooks), Vector2(16, 48), 15, UI.CYAN, UI.BODY, W() - 32)
 		var cy := 74.0
 		for k in 4:
@@ -1151,7 +1174,7 @@ func _draw_map() -> void:
 	else:
 		UI.panel(screen, Rect2(0, 0, side, H()), Color(0.05, 0.04, 0.07, 0.55))
 		var y := 12.0
-		var head := "%s · FLOOR %d/4" % [arc.title.to_upper(), f.floor + 1]
+		var head := "%s · FLOOR %d/%d" % [arc.title.to_upper(), f.floor + 1, state.field_floor_count()]
 		UI.label(screen, head, Vector2(16, y), 22, arc.accent, UI.SLANT, side - 28)
 		y += UI.SLANT.get_multiline_string_size(head, HORIZONTAL_ALIGNMENT_LEFT, side - 28, 22).y + 8
 		var hk := "   ".join(hooks)

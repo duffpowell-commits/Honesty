@@ -68,7 +68,11 @@ func play(lead: String, diff: String, style: String, verbose: bool) -> Dictionar
 				"battle", "hook", "mid", "boss":
 					if kind in ["mid", "boss"] and style == "smart":
 						s.bench(s.suggest_bench(s.node_foes(n)))     # line up for the boss, as a player would
-					ok = fight(s, s.node_foes(n), n.seed + arc * 1000, style, out, kind == "battle" and n.seed % 3 == 0)
+					var opening := ""
+					if s.pipeline_false_green(n):
+						opening = "crew_first" if style == "smart" else "enemies_first"
+					ok = fight(s, s.node_foes(n), n.seed + arc * 1000, style, out,
+						opening.is_empty() and kind == "battle" and n.seed % 3 == 0, false, opening)
 					if ok and kind == "hook":
 						s.restore_hook(s.hook_at_floor())
 						hooks_restored += 1
@@ -115,10 +119,10 @@ func pick_next(s: State) -> int:
 				return i
 	return opts[0]
 
-func fight(s: State, foes: Array, seed: int, style: String, out: Dictionary, ambush: bool, teach := false) -> bool:
+func fight(s: State, foes: Array, seed: int, style: String, out: Dictionary, ambush: bool, teach := false, opening := "") -> bool:
 	var snap := s.snapshot()
 	for attempt in 6:
-		var b := s.new_battle(foes, seed + attempt * 31, ambush, teach)
+		var b := s.new_battle(foes, seed + attempt * 31, ambush, teach, opening)
 		var steps := 0
 		while b.phase in ["input", "enemy"] and steps < 3000:
 			steps += 1
@@ -135,7 +139,7 @@ func fight(s: State, foes: Array, seed: int, style: String, out: Dictionary, amb
 				hp.append("%s %d/%d" % [b.units[i].id, b.units[i].hp, b.units[i].mhp])
 			print("    fight %s -> %s in %d steps, rounds %d, %s" % [foes, b.phase, steps, b.round_no, hp])
 		if b.phase == "won":
-			s.finish_battle(b)
+			out.last_reward = s.finish_battle(b)
 			out.max_retries = maxi(out.max_retries, attempt)
 			return true
 		if steps >= 3000:

@@ -763,6 +763,10 @@ func _enemy_after(knocked: bool) -> void:
 	_end_turn()
 
 func _pick_move(u: Dictionary) -> String:
+	if u.id == "rubberstamp" and not u.buff.has("def"):
+		for i in alive(1):
+			if units[i].id == "greenlight" and units[i].charging == "big_ship" and not units[i].down:
+				return "e_guard"
 	var pool := []
 	var total := 0
 	for m in u.moves:
