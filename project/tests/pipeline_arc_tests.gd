@@ -32,7 +32,18 @@ func _run() -> void:
 	if fifth_is_reachable:
 		var fifth := State.make_floor(0, 4)
 		check(fifth.nodes.back().kind == "boss", "The Approvers close Pipeline floor five")
-	for arc in range(1, D.ARCS.size()):
+	var archive_fourth := State.make_floor(1, 3)
+	var archive_fifth_is_reachable: bool = archive_fourth.nodes.back().kind == "stairs"
+	check(archive_fifth_is_reachable, "new Archive floor four leads to floor five")
+	if archive_fifth_is_reachable:
+		var archive_fifth := State.make_floor(1, 4)
+		state.start_arc(1)
+		state.data.field.floor = 4
+		state.data.field.map = archive_fifth
+		var narrators: Dictionary = archive_fifth.nodes.back()
+		check(narrators.kind == "boss" and state.node_foes(narrators).map(func(foe): return foe[0]) == D.ARCS[1].pair,
+			"the Narrators close Archive floor five")
+	for arc in range(2, D.ARCS.size()):
 		check(State.make_floor(arc, 3).nodes.back().kind == "boss", "later arc %d keeps its fourth-floor boss" % (arc + 1))
 	var supporting := 0
 	for seed in 8:

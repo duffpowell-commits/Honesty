@@ -8,6 +8,8 @@ extends SceneTree
 const D = preload("res://campaign/data.gd")
 const State = preload("res://campaign/state.gd")
 const Campaign = preload("res://campaign/campaign.gd")
+# Captured by State.make_floor(1, 3) on 086886e, before the Archive gained a floor.
+const LEGACY_ARCHIVE_MAP := "res://tests/fixtures/archive_floor_four_086886e.txt"
 const LIMIT := 25.0            # real seconds for one kind of fight before it counts as stuck
 var game: Node
 var checks := 0
@@ -142,7 +144,7 @@ func _run() -> void:
 	State.save_path = "user://campaign_clear_card.cfg"
 	Campaign.autoplay = false
 	Engine.time_scale = 8.0
-	for k in ["the first fight", "a fight on the map", "a hook", "a mid-boss", "a boss", "a legacy fourth-floor boss", "a practice fight"]:
+	for k in ["the first fight", "a fight on the map", "a hook", "a mid-boss", "a boss", "a legacy fourth-floor boss", "the legacy Archive boss", "a practice fight"]:
 		await one(k)
 	await bonds()
 	await refused()
@@ -174,6 +176,18 @@ func one(k: String) -> void:
 			at_node(st, "boss", 4)
 		"a legacy fourth-floor boss":
 			at_node(st, "boss", 3, true)
+		"the legacy Archive boss":
+			st.start_arc(1)
+			st.data.field.floor = 3
+			st.data.field.map = str_to_var(FileAccess.get_file_as_string(LEGACY_ARCHIVE_MAP))
+			var boss: Dictionary = st.data.field.map.nodes.back()
+			st.data.field.at = boss.id
+			st.data.field.visited = [0, boss.id]
+			st.data.field.done = [0]
+			for fox in st.data.foxes.values():
+				fox.lv = 12
+			ok(st.field_floor_count() == 4 and boss.kind == "boss" and st.node_foes(boss).map(func(foe): return foe[0]) == D.ARCS[1].pair,
+				"the saved four-floor Archive map still leads to the Narrators")
 		"a practice fight":
 			st.start_days()
 			st.data.step = "days"
@@ -188,7 +202,7 @@ func one(k: String) -> void:
 			await press("SKIP")
 		"a hook":
 			await press("Fight for it")
-		"a mid-boss", "a boss", "a legacy fourth-floor boss":
+		"a mid-boss", "a boss", "a legacy fourth-floor boss", "the legacy Archive boss":
 			if k == "a boss":
 				await wait_words("THE FINAL CHECK")
 				await press("Continue")
@@ -225,7 +239,7 @@ func one(k: String) -> void:
 			while game.state.data.step != "arc_intro" and game.state.data.step != "field" and not stuck():
 				await process_frame
 			ok(game.state.data.arc == 0 and not game.state.data.field.is_empty(), "and on to the first arc")
-		"a boss", "a legacy fourth-floor boss":
+		"a boss", "a legacy fourth-floor boss", "the legacy Archive boss":
 			await press("SKIP")
 			while game.state.data.step != "arc_outro" and not stuck():
 				await process_frame
