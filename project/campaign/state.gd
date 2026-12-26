@@ -5,6 +5,7 @@ extends RefCounted
 
 const D = preload("res://campaign/data.gd")
 const Core = preload("res://campaign/battle_core.gd")
+const Archive = preload("res://campaign/archive_events.gd")
 const SaveFile = preload("res://save_file.gd")
 
 static var save_path := "user://campaign_v1.cfg"
@@ -508,18 +509,61 @@ func mark_room_done(id: int) -> void:
 	if id not in data.field.done:
 		data.field.done.append(id)
 
+func _field_bond_reward(room: int, first: String, second: String) -> Dictionary:
+	var key := Core.pair_key(first, second)
+	var previous: int = data.bonds[key]
+	var rank := add_bond(first, second, 1)
+	mark_room_done(room)
+	return {"gained": data.bonds[key] > previous, "rank": rank}
+
 ## Save the choice's reward, room completion and any earned scene together.
 func keep_pipeline_event(n: Dictionary, first: String, second: String) -> Dictionary:
 	if n.id in data.field.get("done", []):
 		return {"gained": false, "rank": -1}
-	var key := Core.pair_key(first, second)
-	var previous: int = data.bonds[key]
-	var rank := add_bond(first, second, 1)
-	mark_room_done(n.id)
-	if rank > 0:
-		data.field.pipeline_bond = {"room": n.id, "first": first, "second": second, "rank": rank}
+	var reward := _field_bond_reward(n.id, first, second)
+	if reward.rank > 0:
+		data.field.pipeline_bond = {"room": n.id, "first": first, "second": second, "rank": reward.rank}
 	save()
-	return {"gained": data.bonds[key] > previous, "rank": rank}
+	return reward
+
+## The lead is fixed for a run, so this seeded selection survives Continue and old map saves.
+func archive_event_id(n: Dictionary) -> String:
+	if data.arc != 1 or n.kind != "event" or data.field.floor >= Archive.BY_FLOOR.size():
+		return ""
+	var ids: Array = Archive.BY_FLOOR[data.field.floor]
+	return ids[(n.seed + D.FOXES.find(data.lead)) % ids.size()]
+
+func keep_archive_event(n: Dictionary, choice: String) -> bool:
+	var id := archive_event_id(n)
+	if id == "" or n != here() or n.id in data.field.get("done", []) or not Archive.EVENTS[id].options.has(choice):
+		return false
+	var pair: Array = Archive.EVENTS[id].options[choice].pair
+	var reward := _field_bond_reward(n.id, pair[0], pair[1])
+	data.field["archive_event"] = {"room": n.id, "id": id, "choice": choice,
+		"stage": "reward", "rank": reward.rank, "gained": reward.gained}
+	save()
+	return true
+
+## A paid choice resumes its current presentation without invoking the reward again.
+func pending_archive_event() -> Dictionary:
+	var pending = data.field.get("archive_event")
+	if data.arc != 1 or not pending is Dictionary or pending.get("room", -1) != data.field.get("at", -2):
+		return {}
+	var id := archive_event_id(here())
+	if id == "" or pending.get("id") != id or not Archive.EVENTS[id].options.has(pending.get("choice")):
+		return {}
+	if (pending.get("stage") not in ["reward", "reply", "bond"] or not pending.get("rank") is int
+			or pending.rank < -1 or pending.rank == 0 or pending.rank > D.BOND_MAX or not pending.get("gained") is bool):
+		return {}
+	return pending
+
+func archive_event_stage(stage: String) -> void:
+	data.field.archive_event.stage = stage
+	save()
+
+func complete_archive_event() -> void:
+	data.field.erase("archive_event")
+	save()
 
 ## Only a saved event scene for the current room can be resumed.
 func pending_pipeline_bond() -> Dictionary:

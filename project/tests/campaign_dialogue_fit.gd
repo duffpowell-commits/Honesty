@@ -5,6 +5,7 @@ extends SceneTree
 
 const UI = preload("res://campaign/ui.gd")
 const Story = preload("res://campaign/story.gd")
+const Archive = preload("res://campaign/archive_events.gd")
 
 var fails := 0
 
@@ -28,6 +29,10 @@ func _initialize() -> void:
 	var consts: Dictionary = Story.new().get_script().get_script_constant_map()
 	for k in consts:
 		_collect(consts[k], lines)
+	for event in Archive.EVENTS.values():
+		lines.append_array(event.intro)
+		for branch in event.options.values():
+			lines.append_array(branch.reply)
 	var holder := Control.new()
 	root.add_child(holder)
 	var worst := 0.0

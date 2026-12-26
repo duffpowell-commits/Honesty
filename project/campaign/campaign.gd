@@ -13,6 +13,7 @@ const State = preload("res://campaign/state.gd")
 const SaveFile = preload("res://save_file.gd")
 const Opening = preload("res://episode/episode.gd")
 const Story = preload("res://campaign/story.gd")
+const Archive = preload("res://campaign/archive_events.gd")
 const Arena = preload("res://campaign/arena.gd")
 const BattleView = preload("res://campaign/battle_view.gd")
 const Auto = preload("res://campaign/autoplayer.gd")
@@ -964,6 +965,7 @@ func field() -> bool:
 	_dress_arc()
 	while true:
 		await _resume_pipeline_bond()
+		await _resume_archive_event()
 		var f: Dictionary = state.data.field
 		var n := state.here()
 		if not n.id in f.get("done", []):
@@ -1037,6 +1039,9 @@ func resolve(n: Dictionary) -> bool:
 			if index >= 0:
 				await _pipeline_event(n, index)
 				return true
+			var archive_id := state.archive_event_id(n)
+			if archive_id != "":
+				return await _archive_event(n, archive_id)
 			var lines: Array = Story.EVENTS[state.data.arc]
 			var line: String = lines[n.seed % lines.size()]
 			var pairs: Array = state.data.bonds.keys()
@@ -1084,6 +1089,47 @@ func _pipeline_event(n: Dictionary, index: int) -> void:
 		result += "\nNOT SAVED: the save file can’t be written."
 	await card(event.title, result, [["ok", "Keep going"]])
 	await _resume_pipeline_bond()
+
+func _archive_event(n: Dictionary, id: String) -> bool:
+	if n.id in state.data.field.get("done", []):
+		return true
+	var event: Dictionary = Archive.EVENTS[id]
+	await _archive_dialogue(event.intro)
+	var choice := await card(event.title, "", [["first", event.options.first.label],
+		["second", event.options.second.label]], "first")
+	if not state.keep_archive_event(n, choice):
+		return false
+	await _resume_archive_event()
+	return true
+
+func _archive_dialogue(lines: Array) -> void:
+	var cast := []
+	for line in lines:
+		var speaker: String = _speaker(line)[0]
+		if speaker in D.FOXES and speaker not in cast:
+			cast.append(speaker)
+	await story([{"cast": cast}] + lines)
+
+func _resume_archive_event() -> void:
+	var pending := state.pending_archive_event()
+	if pending.is_empty():
+		return
+	var event: Dictionary = Archive.EVENTS[pending.id]
+	var branch: Dictionary = event.options[pending.choice]
+	var pair: Array = branch.pair
+	if pending.stage == "reward":
+		var reward := "+1 bond." if pending.gained else "Bond already maxed."
+		var result := "%s and %s: %s" % [D.FOX[pair[0]].name, D.FOX[pair[1]].name, reward]
+		if State.unsaved:
+			result += "\nNOT SAVED: the save file can’t be written."
+		await card(event.title, result, [["ok", "Keep going"]], "ok")
+		state.archive_event_stage("reply")
+	if pending.stage == "reply":
+		await _archive_dialogue(branch.reply)
+		state.archive_event_stage("bond")
+	if pending.rank > 0:
+		await bond_scene(pair[0], pair[1], pending.rank)
+	state.complete_archive_event()
 
 func _resume_pipeline_bond() -> void:
 	var pending := state.pending_pipeline_bond()
