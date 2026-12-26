@@ -801,7 +801,7 @@ func _draw_pick(title: String, pool: Array, animate: bool) -> void:
 
 ## Plays a fight in the studio, wherever the crew was, and goes back there after. On a loss: retry, drop to Safe Mode, or change the lineup. Returns
 ## false only if the player quits to the title. A fight that is already won here goes straight to its CLEAR card.
-func fight(foes: Array, seed: int, ambush: bool, kind: String, teach := false, enemy_ambush := false) -> bool:
+func fight(foes: Array, seed: int, ambush: bool, kind: String, teach := false, opening := "") -> bool:
 	var snap := state.snapshot()
 	var tries := 0
 	var from := arena.place_now
@@ -818,7 +818,7 @@ func fight(foes: Array, seed: int, ambush: bool, kind: String, teach := false, e
 	while true:
 		play_music("boss" if kind in ["mid", "boss"] else "battle")
 		UI.clear(screen)
-		var b := state.new_battle(foes, seed + tries * 31, ambush, teach, enemy_ambush)
+		var b := state.new_battle(foes, seed + tries * 31, ambush, teach, opening)
 		var view := BattleView.new()
 		view.core = b
 		view.arena = arena
@@ -924,13 +924,20 @@ func bond_scene(a: String, b: String, rank: int) -> void:
 	UI.slide_in(p, Vector2(-W(), 0), 0.25)
 	await get_tree().create_timer(1.0 if not autoplay else 0.05).timeout
 	_stage_cast([a, b], [])
+	var preview_scene := key == "blitzo|torque" and rank == 1
+	if preview_scene:
+		skipping = false
 	for line in lines[rank - 1]:
+		if preview_scene and skipping:
+			break
 		var sp := _speaker(line)
 		await _say(sp[0], sp[1])
-	if key == "blitzo|torque" and rank == 1:
+	if preview_scene and not skipping:
 		var choice := await card("ONE MORE LOOK", "The ticket says ready. Who takes the next pass?",
 			[["read", "Read it together"], ["try", "Try it together"]], "read")
 		for line in Story.BLITZO_TORQUE_FIRST_REPLY[choice]:
+			if skipping:
+				break
 			var sp := _speaker(line)
 			await _say(sp[0], sp[1])
 	if not dual.is_empty() and rank == dual.rank:
@@ -976,13 +983,14 @@ func resolve(n: Dictionary) -> bool:
 	match n.kind:
 		"battle":
 			if state.pipeline_false_green(n):
-				var rush := false
+				var opening := ""
 				if state.won_here().is_empty():
-					rush = await card("GREEN LIGHT", "The sign says clear. Torque can check the room before the crew goes in.",
-						[["check", "Check the light"], ["enter", "Go straight in"]], "check", UI.GREEN) == "enter"
-					if not rush:
-						await story(["Torque: The lamp is green. The room isn't clear. Get ready."])
-				return await fight(state.node_foes(n), n.seed, false, "battle", false, rush)
+					var door := await card("GREEN LIGHT", "The sign says clear. Torque can check the room before the crew goes in.",
+						[["check", "Check the light"], ["enter", "Go straight in"]], "check", UI.GREEN)
+					opening = "crew_first" if door == "check" else "enemies_first"
+					if door == "check":
+						await story(["Torque: The lamp is green. The room isn't clear. We can move first."])
+				return await fight(state.node_foes(n), n.seed, false, "battle", false, opening)
 			return await fight(state.node_foes(n), n.seed + state.data.arc * 1000, n.seed % 3 == 0, "battle")
 		"hook":
 			var h := state.hook_at_floor()
