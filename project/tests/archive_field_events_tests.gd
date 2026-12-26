@@ -14,6 +14,7 @@ const PAIRS := {
 	"ARCH_EVT_05": ["claude|torque", "claude|vig"],
 	"ARCH_EVT_06": ["draper|vig", "draper|torque"],
 	"ARCH_EVT_07": ["blitzo|claude", "blitzo|torque"],
+	"ARCH_EVT_08": ["torque|vig", "draper|vig"],
 }
 const LABELS := ["first", "second"]
 
@@ -55,8 +56,12 @@ func measure_schedule() -> void:
 			check(picks == (1 if floor < 4 else 0), "%s floor %d uses only existing event rooms" % [lead, floor + 1])
 			if floor < 4:
 				s.next_floor()
-	check(cases.size() == 7 and cases.has_all(PAIRS.keys()), "seven approved events are reachable across deterministic lead variants")
-	check(not Archive.EVENTS.has("ARCH_EVT_08"), "floor-five content is held without adding a node")
+	check(cases.size() == 8 and cases.has_all(PAIRS.keys()), "eight approved events are reachable across deterministic lead variants")
+	check(Archive.BY_FLOOR[3] == ["ARCH_EVT_07", "ARCH_EVT_08"], "floor-four node keeps 07 and gains seeded alternate 08")
+	if cases.has("ARCH_EVT_07") and cases.has("ARCH_EVT_08"):
+		check(cases["ARCH_EVT_07"].field.map == cases["ARCH_EVT_08"].field.map
+			and cases["ARCH_EVT_07"].field.at == cases["ARCH_EVT_08"].field.at,
+			"07 and 08 share the exact existing floor-four node")
 
 func check_choices() -> void:
 	for id in cases:
@@ -118,19 +123,18 @@ func reopen() -> bool:
 	check(false, "campaign opened")
 	return false
 
-func presentation() -> void:
-	if not cases.has("ARCH_EVT_01"):
+func presentation(id: String, choice: String, key: String) -> void:
+	if not cases.has(id):
 		return
-	var s := State.new(cases["ARCH_EVT_01"].duplicate(true))
-	var key := "claude|torque"
+	var s := State.new(cases[id].duplicate(true))
 	s.data.bonds[key] = 1
 	check(s.save(), "saved a fixture immediately before the Archive event")
-	var option: String = Archive.EVENTS.ARCH_EVT_01.options.first.label
+	var option: String = Archive.EVENTS[id].options[choice].label
 	for _restart in 2:
 		if not await reopen() or not await tap(["SKIP"]):
 			return
-		var choice := await first_button([option], Time.get_ticks_msec() + 10000)
-		check(choice != null and State.load_run().bonds[key] == 1, "cold close before choice reopens without paying")
+		var choice_button := await first_button([option], Time.get_ticks_msec() + 10000)
+		check(choice_button != null and State.load_run().bonds[key] == 1, "cold close before choice reopens without paying")
 	if not await tap([option]):
 		return
 	var card := await first_button(["Keep going"], Time.get_ticks_msec() + 10000)
@@ -144,7 +148,7 @@ func presentation() -> void:
 		return
 	var restored := await first_button(["SKIP"], Time.get_ticks_msec() + 10000)
 	check(restored != null and is_instance_valid(game.say_label)
-		and game.say_label.text == "Start with something you can verify.", "the selected reply itself resumes after a cold close")
+		and game.say_label.text == Archive.EVENTS[id].options[choice].reply[0].split(": ", false, 1)[1], "the selected reply itself resumes after a cold close")
 	if restored == null:
 		return
 	restored.pressed.emit()
@@ -165,6 +169,28 @@ func presentation() -> void:
 		return
 	check(await first_button(["MENU"], Time.get_ticks_msec() + 10000) != null, "another cold Continue opens the map")
 
+func legacy_floor_four() -> void:
+	if not cases.has("ARCH_EVT_08"):
+		return
+	# Model the pre-alternate save with an already selected 07 response on an 08 seed.
+	for stage in ["reward", "reply", "bond"]:
+		var s := State.new(cases["ARCH_EVT_08"].duplicate(true))
+		var key := "blitzo|claude"
+		var original: int = s.data.bonds[key]
+		var rank := s.add_bond("blitzo", "claude", 1)
+		s.mark_room_done(s.here().id)
+		s.data.field.archive_event = {"room": s.here().id, "id": "ARCH_EVT_07",
+			"choice": "first", "stage": stage, "rank": rank, "gained": true}
+		check(s.save(), "legacy floor-four 07 fixture saved")
+		var resumed := State.new(State.load_run())
+		check(resumed.pending_archive_event().get("id") == "ARCH_EVT_07"
+			and resumed.pending_archive_event().get("stage") == stage,
+			"legacy 07 " + stage + " stays 07 on new 08 seed")
+		check(not resumed.keep_archive_event(resumed.here(), "first")
+			and resumed.data.bonds[key] == original + 1, "legacy paid room cannot pay again")
+		resumed.complete_archive_event()
+		check(State.new(State.load_run()).pending_archive_event().is_empty(), "legacy 07 completes")
+
 func run() -> void:
 	State.save_path = "user://archive_field_events_test.cfg"
 	State.erase()
@@ -177,7 +203,10 @@ func run() -> void:
 		capped.data.bonds["claude|torque"] = D.BOND_POINTS[-1]
 		check(capped.keep_archive_event(capped.here(), "first") and not capped.pending_archive_event().get("gained", true)
 			and capped.data.bonds["claude|torque"] == D.BOND_POINTS[-1], "existing bond cap is preserved")
-	await presentation()
+	legacy_floor_four()
+	await presentation("ARCH_EVT_01", "first", "claude|torque")
+	await presentation("ARCH_EVT_08", "first", "torque|vig")
+	await presentation("ARCH_EVT_08", "second", "draper|vig")
 	State.erase()
 	print("ARCHIVE FIELD EVENTS PASS" if failures == 0 else "ARCHIVE FIELD EVENTS FAIL")
 	quit(0 if failures == 0 else 1)

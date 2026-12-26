@@ -550,6 +550,10 @@ func pending_archive_event() -> Dictionary:
 	if data.arc != 1 or not pending is Dictionary or pending.get("room", -1) != data.field.get("at", -2):
 		return {}
 	var id := archive_event_id(here())
+	# Before the alternate was added, every floor-four choice was Event 07.
+	# An already-earned reply must keep its original branch even on an 08 seed.
+	if id == "ARCH_EVT_08" and pending.get("id") == "ARCH_EVT_07" and here().id in data.field.get("done", []):
+		id = "ARCH_EVT_07"
 	if id == "" or pending.get("id") != id or not Archive.EVENTS[id].options.has(pending.get("choice")):
 		return {}
 	if (pending.get("stage") not in ["reward", "reply", "bond"] or not pending.get("rank") is int

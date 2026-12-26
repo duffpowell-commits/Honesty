@@ -4,7 +4,7 @@ const BY_FLOOR := [
 	["ARCH_EVT_01", "ARCH_EVT_02"],
 	["ARCH_EVT_03", "ARCH_EVT_04"],
 	["ARCH_EVT_05", "ARCH_EVT_06"],
-	["ARCH_EVT_07"],
+	["ARCH_EVT_07", "ARCH_EVT_08"],
 ]
 const EVENTS := {
 	"ARCH_EVT_01": {
@@ -116,6 +116,22 @@ const EVENTS := {
 				"label": "Tag it as unsafe",
 				"reply": ["Torque: Separate shelf. Rejected. Not for use.", "Blitzo: Does it need a sign?", "Torque: It needs a lid.", "Blitzo finds an empty box and writes 'NOT THE BUILD' on top."],
 				"pair": ["blitzo", "torque"],
+			},
+		},
+	},
+	"ARCH_EVT_08": {
+		"title": "The last line",
+		"intro": ["Vig: Here's the last page. It has an answer for everything except one question.", "Draper: What question?", "Vig: 'What happens next?'"],
+		"options": {
+			"first": {
+				"label": "Write what we know",
+				"reply": ["Torque: Don't fill it in for the sake of filling it in.", "Vig: 'We don't know yet.'", "Torque: That'll do.", "Vig closes the book. Nothing changes on the page."],
+				"pair": ["vig", "torque"],
+			},
+			"second": {
+				"label": "Leave room for an answer",
+				"reply": ["Draper: Give it a line. A nice long one.", "Vig: So someone can write an answer later?", "Draper: When we've got one worth writing.", "For once, the Archive leaves a space empty."],
+				"pair": ["vig", "draper"],
 			},
 		},
 	},
