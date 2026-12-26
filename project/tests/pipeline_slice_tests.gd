@@ -1,0 +1,74 @@
+extends SceneTree
+
+const State = preload("res://campaign/state.gd")
+const Campaign = preload("res://campaign/campaign.gd")
+const TEST_SAVE := "user://pipeline_slice_test.cfg"
+
+class DoorProbe extends Campaign:
+	var choice := "check"
+	var prompts := 0
+	var warnings := 0
+	var opening_phase := ""
+	var opening_enemy_ambush := false
+
+	func card(_title: String, _body: String, _buttons: Array, _auto_pick := "", _tone := Color.WHITE) -> String:
+		prompts += 1
+		return choice
+
+	func story(_steps: Array) -> void:
+		warnings += 1
+
+	func fight(foes: Array, seed: int, ambush: bool, _kind: String, teach := false, enemy_ambush := false) -> bool:
+		opening_enemy_ambush = enemy_ambush
+		opening_phase = state.new_battle(foes, seed, ambush, teach, enemy_ambush).phase
+		return true
+
+var failures := 0
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+func check(ok: bool, description: String) -> void:
+	print(("PASS  " if ok else "FAIL  ") + description)
+	if not ok:
+		failures += 1
+
+func _run() -> void:
+	var previous_save := State.save_path
+	State.save_path = TEST_SAVE
+	var probe := DoorProbe.new()
+	probe.add_child(probe.layer)
+	probe.layer.add_child(probe.screen)
+	probe.add_child(probe.music)
+	probe.state = State.new(State.fresh("vig"))
+	var state := probe.state
+	state.data.step = "field"
+	state.start_arc(0)
+	check(state.data.field.map.nodes.filter(state.pipeline_false_green).is_empty(), "Pipeline floor one keeps its normal rooms")
+	state.next_floor()
+	var rooms: Array = state.data.field.map.nodes.filter(state.pipeline_false_green)
+	check(rooms.size() == 1, "Pipeline floor two has exactly one false green light")
+	if rooms.size() == 1:
+		var room: Dictionary = rooms[0]
+		check(room.id in state.next_nodes(), "the marked room is reachable from the floor entry")
+		state.move_to(room.id)
+		await probe.resolve(room)
+		check(probe.prompts == 1 and probe.warnings == 1 and not probe.opening_enemy_ambush, "checking warns the crew and keeps normal initiative")
+		probe.choice = "enter"
+		await probe.resolve(room)
+		check(probe.prompts == 2 and probe.warnings == 1 and probe.opening_enemy_ambush and probe.opening_phase == "enemy", "rushing gives the enemies the opening")
+		state.data.stats.play = 3661.9
+		state.mark_won({"xp": 0, "cash": 0})
+		check(state.save(), "the normal campaign save accepts the won room")
+		probe.state = State.new(State.load_run())
+		check(probe.state.play_time_label() == "1:01:01", "the visible play time survives a save reload")
+		await probe.resolve(probe.state.here())
+		check(probe.prompts == 2 and not probe.opening_enemy_ambush, "a won room resumes without a second prompt or ambush")
+	state.start_arc(1)
+	state.next_floor()
+	check(state.data.field.map.nodes.filter(state.pipeline_false_green).is_empty(), "Archive floor two keeps its normal rooms")
+	probe.free()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SAVE))
+	State.save_path = previous_save
+	print("PIPELINE SLICE PASS" if failures == 0 else "PIPELINE SLICE FAIL")
+	quit(0 if failures == 0 else 1)
