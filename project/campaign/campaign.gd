@@ -55,6 +55,7 @@ var music_key := ""
 var players: Array = []
 var streams := {}
 var prefs := {"sound": true, "reduce": false}
+var archive_choice_large := false  # Event 08 reads the opening's Larger Text preference without rewriting it.
 var unsaved := false           # the last switch couldn't be written down
 var skipping := false
 var dialogue_skip_text := "SKIP"
@@ -100,6 +101,8 @@ func _load_prefs() -> void:
 		if old.load(old_prefs_path) == OK and old.get_value("accessibility", "reduce_motion", false) is bool:
 			prefs.reduce = old.get_value("accessibility", "reduce_motion", false)
 		return
+	var large = cfg.get_value("prefs", "large", false)
+	archive_choice_large = large is bool and large
 	for key in prefs:
 		var v = cfg.get_value("prefs", key, prefs[key])
 		if v is bool:          # a save is only a text file
@@ -240,23 +243,26 @@ func tap_button(text: String, rect: Rect2, id: String, color := UI.GOLD, size :=
 	return b
 
 ## A card with a title, a body and buttons: [[id, label], ...]. Returns the id tapped.
-func card(title: String, body: String, buttons: Array, auto_pick := "", tone := UI.GOLD) -> String:
+func card(title: String, body: String, buttons: Array, auto_pick := "", tone := UI.GOLD, choice_font_size := 0) -> String:
 	var ids := []
 	for b in buttons:
 		ids.append(b[0])
-	_draw_card(title, body, buttons, tone, true)
-	redraw = func(): _draw_card(title, body, buttons, tone, false)
+	_draw_card(title, body, buttons, tone, true, choice_font_size)
+	redraw = func(): _draw_card(title, body, buttons, tone, false, choice_font_size)
 	var id := await wait_for(ids, auto_pick)
 	UI.clear(screen)
 	return id
 
-func _draw_card(title: String, body: String, buttons: Array, tone: Color, animate: bool) -> void:
+func _draw_card(title: String, body: String, buttons: Array, tone: Color, animate: bool, choice_font_size := 0) -> void:
 	UI.clear(screen)
 	var dim := ColorRect.new()
 	dim.color = Color(0, 0, 0, 0.6)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	screen.add_child(dim)
+	if choice_font_size > 0:
+		_draw_archive_choice_card(title, buttons, tone, animate, choice_font_size)
+		return
 	if wide():
 		_draw_card_wide(title, body, buttons, tone, animate)
 		return
@@ -268,6 +274,33 @@ func _draw_card(title: String, body: String, buttons: Array, tone: Color, animat
 	for k in buttons.size():
 		var b: Array = buttons[k]
 		var btn := _card_button(b, Rect2(44, (H() - h) / 2 + h - 24 - (buttons.size() - k) * 78, W() - 88, 64), tone if k == 0 else UI.DIM)
+		if animate:
+			UI.slide_in(btn, Vector2(0, 40), 0.22, k * 0.05)
+	if animate:
+		UI.pop_in(p, 0.22)
+
+## Event 08 only: give both exact labels the full width of the card, wrap before sizing,
+## and reserve enough height for the wrapped text at the selected text size.
+func _draw_archive_choice_card(title: String, buttons: Array, tone: Color, animate: bool, font_size: int) -> void:
+	var pw := minf(W() - 48.0, 650.0)
+	var bw := pw - 48.0
+	var title_h := UI.SLANT.get_multiline_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, bw, 38).y
+	var bh := UI.MIN_TAP
+	for b in buttons:
+		bh = maxf(bh, UI.SLANT.get_multiline_string_size(b[1], HORIZONTAL_ALIGNMENT_CENTER, bw - 36.0, font_size).y + 24.0)
+	var h := 24.0 + title_h + 20.0 + buttons.size() * (bh + 12.0) - 12.0 + 24.0
+	var r := Rect2((W() - pw) / 2.0, (H() - h) / 2.0, pw, h)
+	var p := UI.panel(screen, r, Color(0.07, 0.06, 0.09, 0.96), 0.0, tone)
+	UI.label(p, title, Vector2(24, 24), 38, tone, UI.SLANT, bw)
+	var y := r.position.y + 24.0 + title_h + 20.0
+	for k in buttons.size():
+		var b: Array = buttons[k]
+		var rect := Rect2(r.position.x + 24.0, y, bw, bh)
+		var btn := tap_button(b[1], rect, b[0], tone if k == 0 else UI.DIM, font_size)
+		btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		btn.clip_text = false
+		btn.size = rect.size
+		y += bh + 12.0
 		if animate:
 			UI.slide_in(btn, Vector2(0, 40), 0.22, k * 0.05)
 	if animate:
@@ -1095,8 +1128,9 @@ func _archive_event(n: Dictionary, id: String) -> bool:
 		return true
 	var event: Dictionary = Archive.EVENTS[id]
 	await _archive_dialogue(event.intro)
+	var choice_font_size := (30 if archive_choice_large else 26) if id == "ARCH_EVT_08" else 0
 	var choice := await card(event.title, "", [["first", event.options.first.label],
-		["second", event.options.second.label]], "first")
+		["second", event.options.second.label]], "first", UI.GOLD, choice_font_size)
 	if not state.keep_archive_event(n, choice):
 		return false
 	await _resume_archive_event()
