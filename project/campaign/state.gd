@@ -254,11 +254,12 @@ func battle_opts(seed: int) -> Dictionary:
 	return {"difficulty": data.difficulty, "seed": seed, "hooks": data.field.get("hooks", {}), "base": data.base,
 		"known": data.known, "bonds": bond_ranks(), "items": data.items, "lead": data.lead}
 
-func new_battle(foes: Array, seed: int, ambush := false, teach := false) -> Core:
+func new_battle(foes: Array, seed: int, ambush := false, teach := false, enemy_ambush := false) -> Core:
 	var b := Core.new()
 	var o := battle_opts(seed)
 	o["ambush"] = ambush
 	o["teach"] = teach
+	o["enemy_ambush"] = enemy_ambush
 	b.setup(party(), foes, o)
 	return b
 
@@ -430,6 +431,14 @@ func next_floor() -> void:
 	data.field.map = make_floor(data.arc, f)
 	data.field.at = 0
 	data.field.visited = [0]
+
+## The right-hand green light on Pipeline floor 2 covers an existing fight.
+func pipeline_false_green(n: Dictionary) -> bool:
+	return data.arc == 0 and data.field.floor == 1 and n.kind == "battle" and n.row == 1 and n.x > 0.5
+
+func play_time_label() -> String:
+	var seconds := floori(maxf(0.0, float(data.stats.get("play", 0.0))))
+	return "%d:%02d:%02d" % [floori(seconds / 3600.0), floori(seconds / 60.0) % 60, seconds % 60]
 
 func node_level(n: Dictionary) -> int:
 	var arc: Dictionary = D.ARCS[data.arc]

@@ -348,7 +348,15 @@ const BONDS := {
 		["Draper: Everyone up.", "Vig: Dress code is victory."],
 	],
 	"blitzo|torque": [
-		["Torque: You stamp before you read.", "Blitzo: You read before you stamp. Between us we're one fox."],
+		["Torque: You stamp before you read.",
+			"Blitzo: You read before you stamp. Between us we're one fox.",
+			"Torque: Read the last line. It says the check ran. It doesn't say what it checked.",
+			"Blitzo: Then why is the ticket green?",
+			"Torque: Because nobody wrote down what green was supposed to mean.",
+			"Blitzo: Give me the ticket. I'll try the thing we promised the player.",
+			"Torque: Wait. Tell me what you expect to happen first.",
+			"Blitzo: The door opens. Nobody gets left behind. Like that?",
+			"Torque: Exactly like that. Now we have something to check."],
 		["Blitzo: Find me a bug.", "Torque: There are four in your lunch order."],
 		["Torque: That one was real. Good catch.", "Blitzo: Say it again, slower, I'm recording."],
 		["Blitzo: What if I find nothing?", "Torque: Then we've learned something. That's still a find."],
@@ -389,6 +397,13 @@ const BONDS := {
 		["Claude: Does it look right?", "Draper: It looks like you meant it. That's better."],
 		["Draper: Hold still.", "Claude: Measure twice, build once."],
 	],
+}
+
+const BLITZO_TORQUE_FIRST_REPLY := {
+	"read": ["Blitzo: Read it out loud. I'll stop you when it stops making sense.",
+		"Torque: Deal. And tell me if what I wrote isn't what you saw."],
+	"try": ["Torque: You take the door. I'll watch the crew.",
+		"Blitzo: Good. One of us ought to see who didn't make it."],
 }
 
 ## Lines the crew says when the lead takes a role, before the first fight of each arc, and on loss.

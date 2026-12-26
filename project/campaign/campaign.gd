@@ -801,7 +801,7 @@ func _draw_pick(title: String, pool: Array, animate: bool) -> void:
 
 ## Plays a fight in the studio, wherever the crew was, and goes back there after. On a loss: retry, drop to Safe Mode, or change the lineup. Returns
 ## false only if the player quits to the title. A fight that is already won here goes straight to its CLEAR card.
-func fight(foes: Array, seed: int, ambush: bool, kind: String, teach := false) -> bool:
+func fight(foes: Array, seed: int, ambush: bool, kind: String, teach := false, enemy_ambush := false) -> bool:
 	var snap := state.snapshot()
 	var tries := 0
 	var from := arena.place_now
@@ -818,7 +818,7 @@ func fight(foes: Array, seed: int, ambush: bool, kind: String, teach := false) -
 	while true:
 		play_music("boss" if kind in ["mid", "boss"] else "battle")
 		UI.clear(screen)
-		var b := state.new_battle(foes, seed + tries * 31, ambush, teach)
+		var b := state.new_battle(foes, seed + tries * 31, ambush, teach, enemy_ambush)
 		var view := BattleView.new()
 		view.core = b
 		view.arena = arena
@@ -927,6 +927,12 @@ func bond_scene(a: String, b: String, rank: int) -> void:
 	for line in lines[rank - 1]:
 		var sp := _speaker(line)
 		await _say(sp[0], sp[1])
+	if key == "blitzo|torque" and rank == 1:
+		var choice := await card("ONE MORE LOOK", "The ticket says ready. Who takes the next pass?",
+			[["read", "Read it together"], ["try", "Try it together"]], "read")
+		for line in Story.BLITZO_TORQUE_FIRST_REPLY[choice]:
+			var sp := _speaker(line)
+			await _say(sp[0], sp[1])
 	if not dual.is_empty() and rank == dual.rank:
 		await card("DUAL TECH UNLOCKED", "%s\n%s and %s can fight together when both are on the front line.\n\"%s\"" % [dual.name, D.FOX[a].name, D.FOX[b].name, dual.line], [["ok", "Nice"]])
 	elif not dual.is_empty() and rank == D.BOND_MAX:
@@ -969,6 +975,14 @@ func resolve(n: Dictionary) -> bool:
 	var arc: Dictionary = D.ARCS[state.data.arc]
 	match n.kind:
 		"battle":
+			if state.pipeline_false_green(n):
+				var rush := false
+				if state.won_here().is_empty():
+					rush = await card("GREEN LIGHT", "The sign says clear. Torque can check the room before the crew goes in.",
+						[["check", "Check the light"], ["enter", "Go straight in"]], "check", UI.GREEN) == "enter"
+					if not rush:
+						await story(["Torque: The lamp is green. The room isn't clear. Get ready."])
+				return await fight(state.node_foes(n), n.seed, false, "battle", false, rush)
 			return await fight(state.node_foes(n), n.seed + state.data.arc * 1000, n.seed % 3 == 0, "battle")
 		"hook":
 			var h := state.hook_at_floor()
@@ -1059,7 +1073,7 @@ func map_screen() -> int:
 	var auto_pick := "n%d" % _auto_next()
 	var id := await wait_for(ids, auto_pick)
 	if id == "menu":
-		var m := await card("MENU", "Field: %s\nLv %d crew · Budget %d%s" % [arc.field, state.data.foxes[state.data.lead].lv, state.data.cash,
+		var m := await card("MENU", "Field: %s\nLv %d crew · Budget %d\nPlay time %s%s" % [arc.field, state.data.foxes[state.data.lead].lv, state.data.cash, state.play_time_label(),
 				"\nNOT SAVED: the save file can’t be written." if State.unsaved
 					else "\nThis browser is slow to keep a save. Wait a few seconds before you close the tab." if State.slow_to_keep() else ""],
 			[["back", "Back to the map"], ["roles", "Roles and lineup"], ["items", "Items"], ["settings", "Settings"], ["title", "Save and quit to title"]])
@@ -1167,6 +1181,10 @@ func _draw_map() -> void:
 		var p: Vector2 = pos[n.id]
 		var icon: String = {"start": "o", "battle": "VS", "hook": "H", "rest": "Zz", "cache": "$", "event": "?", "stairs": "v", "mid": "!!", "boss": "!!!"}[n.kind]
 		var col: Color = {"battle": UI.CREAM, "hook": UI.CYAN, "rest": UI.GREEN, "cache": UI.GOLD, "event": Color("#c58cff"), "stairs": UI.DIM, "mid": UI.RED, "boss": UI.RED, "start": UI.DIM}[n.kind]
+		var false_green := state.pipeline_false_green(n)
+		if false_green:
+			icon = "?"
+			col = UI.GREEN
 		var can: bool = n.id in nexts
 		var here: bool = n.id == f.at
 		var sz := 74.0 if n.kind in ["mid", "boss"] else (62.0 if tall else 66.0)
@@ -1178,7 +1196,7 @@ func _draw_map() -> void:
 				var t := b.create_tween().set_loops()
 				t.tween_property(b, "scale", Vector2(1.08, 1.08), 0.5).set_trans(Tween.TRANS_SINE)
 				t.tween_property(b, "scale", Vector2.ONE, 0.5).set_trans(Tween.TRANS_SINE)
-			UI.label(screen, n.kind.capitalize() if n.kind != "mid" else "Mid-boss", p + Vector2(-60, sz / 2), 14, col, UI.BODY, 120, HORIZONTAL_ALIGNMENT_CENTER)
+			UI.label(screen, "Green light" if false_green else ("Mid-boss" if n.kind == "mid" else n.kind.capitalize()), p + Vector2(-60, sz / 2), 14, col, UI.BODY, 120, HORIZONTAL_ALIGNMENT_CENTER)
 		else:
 			var dot := UI.panel(screen, Rect2(p - Vector2(sz, sz) / 2.6, Vector2(sz, sz) / 1.3), Color(col, 0.55 if n.id in visited else 0.22), 0.0, UI.GOLD if here else Color(0, 0, 0, 0))
 			dot.add_theme_stylebox_override("panel", UI.style(Color(col, 0.55 if n.id in visited else 0.22), 0.0, UI.GOLD if here else Color(0, 0, 0, 0), int(sz / 2.6)))

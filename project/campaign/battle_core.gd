@@ -67,6 +67,9 @@ func setup(party: Array, foes: Array, opts := {}) -> void:
 	teach = opts.get("teach", false)
 	if teach:
 		_teach()
+	elif opts.get("enemy_ambush", false):
+		# The room catches the crew off guard. Keep each side's order and turn count.
+		queue = queue.filter(func(i): return units[i].side == 1) + queue.filter(func(i): return units[i].side == 0)
 	elif opts.get("ambush", false):
 		# The party gets a free first turn: every enemy waits until the next round.
 		queue = queue.filter(func(i): return units[i].side == 0)
