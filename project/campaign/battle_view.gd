@@ -775,8 +775,9 @@ func _act(e: Dictionary, ev: Array, k: int) -> void:
 		_float_text(u.name + " guards", UI.DIM)
 		await _wait(0.45)
 		return
+	var action_banner: Panel
 	if e.name != "Attack":
-		_banner(e.name, color)
+		action_banner = _banner(e.name, color)
 	var style := "melee"
 	if e.kind in ["heal", "buff", "item", "mark", "revive"] or (e.kind == "attack" and D.SKILL.get(e.get("skill", ""), {}).get("target", "") == "all"):
 		style = "cast"
@@ -784,11 +785,11 @@ func _act(e: Dictionary, ev: Array, k: int) -> void:
 		style = "cast"
 	if u.side == 0 and style == "melee" and not auto:
 		arena.shot_turn(who, 0.25)
-	await _land(e.who, hits, style, color)
+	await _land(e.who, hits, style, color, -1, action_banner)
 
 ## Plays a move's travel, then each of its results in time with the impact.
 ## A dual tech's `partner` comes at the same enemy from their own side.
-func _land(src: int, hits: Array, style: String, color := UI.GOLD, partner := -1) -> void:
+func _land(src: int, hits: Array, style: String, color := UI.GOLD, partner := -1, action_banner: Panel = null) -> void:
 	var who: String = keys[src]
 	var target := -1
 	for h in hits:
@@ -814,6 +815,8 @@ func _land(src: int, hits: Array, style: String, color := UI.GOLD, partner := -1
 	if target >= 0 and core.units[src].side == 0 and hits.size() == 1:
 		arena.shot_foe(keys[target], 0.15, who)
 	for h in hits:
+		if h.t == "hit" and h.get("down", false) and is_instance_valid(action_banner):
+			action_banner.hide()
 		_result(h, who)
 		await _wait(0.12 if hits.size() > 1 else 0.05)
 	await _wait(0.5)
@@ -872,7 +875,7 @@ func _result(h: Dictionary, by := "") -> void:
 # ---------------------------------------------------------------- cut-ins
 
 ## A band under the enemies' bars, over the back wall: in the middle of the screen it hid the enemies.
-func _banner(text: String, color: Color) -> void:
+func _banner(text: String, color: Color) -> Panel:
 	var p := UI.panel(over, Rect2(-20, H() * (0.165 if not wide() else 0.205), W() + 40, 64), Color(color, 0.92), -0.25)
 	var l := UI.label(p, text, Vector2(30, 6), 34, UI.INK if color.get_luminance() > 0.45 else UI.CREAM, UI.SLANT, W() - 20, HORIZONTAL_ALIGNMENT_CENTER)
 	l.add_theme_constant_override("outline_size", 0)
@@ -884,6 +887,7 @@ func _banner(text: String, color: Color) -> void:
 	else:
 		t.tween_property(p, "position:x", W() + 40, 0.2).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_IN)
 	t.tween_callback(p.queue_free)
+	return p
 
 func _float_text(text: String, color: Color) -> void:
 	var l := UI.label(over, text, Vector2(20, H() * 0.3), 26, color, UI.SLANT, W() - 40, HORIZONTAL_ALIGNMENT_CENTER)

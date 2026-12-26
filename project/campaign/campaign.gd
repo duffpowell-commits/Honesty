@@ -56,6 +56,7 @@ var streams := {}
 var prefs := {"sound": true, "reduce": false}
 var unsaved := false           # the last switch couldn't be written down
 var skipping := false
+var dialogue_skip_text := "SKIP"
 var said := 0                  # lines said without a gesture of their own, so small ones take turns
 var clock := 0.0
 var redraw := Callable()        # draws the screen being shown again, for the screen's new shape
@@ -232,8 +233,8 @@ func backdrop(alpha := 0.93) -> void:
 	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	screen.add_child(dim)
 
-func tap_button(text: String, rect: Rect2, id: String, color := UI.GOLD, size := 28, enabled := true) -> Button:
-	var b := UI.button(screen, text, rect, color, size, -0.18, enabled)
+func tap_button(text: String, rect: Rect2, id: String, color := UI.GOLD, size := 28, enabled := true, skew := -0.18) -> Button:
+	var b := UI.button(screen, text, rect, color, size, skew, enabled)
 	b.pressed.connect(func(): tapped.emit(id))
 	return b
 
@@ -490,6 +491,7 @@ func _draw_lead(animate: bool) -> void:
 	var h := (H() - 170) / 5.0
 	var top := 64.0 + note_h + 12.0
 	var cw := (W() - 32.0) / 5.0
+	var lead_card_skew := -0.06
 	for k in D.FOXES.size():
 		var id: String = D.FOXES[k]
 		var f: Dictionary = D.FOX[id]
@@ -506,19 +508,27 @@ func _draw_lead(animate: bool) -> void:
 		else:
 			# Sideways: five tall cards side by side, portrait on top.
 			var ch := H() - top - 12.0
-			var inner := cw - 30.0
-			var pic := minf(inner, ch * 0.36)
-			b = tap_button("", Rect2(16 + k * cw, top, cw - 10, ch), id, Color(f.color, 0.85), 20, true)
-			UI.portrait(b, id, Rect2((cw - 10 - pic) / 2.0, 8, pic, pic))
-			var y := pic + 14.0
-			UI.label(b, f.name, Vector2(10, y), 24, UI.INK, UI.SLANT, inner)
-			UI.label(b, f.title, Vector2(10, y + 30), 15, UI.INK, UI.SLANT, inner)
-			UI.label(b, "Strong: %s\nWeak to: %s" % [D.TYPE_NAMES[f.native], D.TYPE_NAMES[f.weak]], Vector2(10, y + 54), 14, UI.INK, UI.MONO, inner)
-			UI.label(b, f.blurb, Vector2(10, y + 96), 14, UI.INK, UI.BODY, inner)
+			var card_width := cw - 10.0
+			# Text stays inside both slanted edges, including the wrapped lines below the portrait.
+			var inset := ceilf(absf(lead_card_skew) * ch / 2.0) + 10.0
+			var inner := card_width - 2.0 * inset
+			var pic := minf(inner, ch * 0.32)
+			b = tap_button("", Rect2(16 + k * cw, top, card_width, ch), id, Color(f.color, 0.85), 20, true, lead_card_skew)
+			UI.portrait(b, id, Rect2((card_width - pic) / 2.0, 8, pic, pic))
+			var copy := VBoxContainer.new()
+			copy.position = Vector2(inset, pic + 14.0)
+			copy.size.x = inner
+			copy.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			copy.add_theme_constant_override("separation", 5)
+			b.add_child(copy)
+			var details := [[f.name, 24, UI.SLANT], [f.title, 15, UI.SLANT],
+				["Strong: %s\nWeak to: %s" % [D.TYPE_NAMES[f.native], D.TYPE_NAMES[f.weak]], 14, UI.MONO],
+				[f.blurb, 14, UI.BODY]]
+			for detail in details:
+				UI.label(copy, detail[0], Vector2.ZERO, detail[1], UI.INK, detail[2], inner)
 		# Dark text on a light card: no dark outline on any of it, or the small lines smear (Duff, Dec 18).
-		for c in b.get_children():
-			if c is Label:
-				c.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0))
+		for label in b.find_children("*", "Label", true, false):
+			label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0))
 		if animate:
 			UI.slide_in(b, Vector2(W(), 0) if tall else Vector2(0, H()), 0.25, k * 0.05)
 
@@ -716,7 +726,7 @@ func _draw_say(who: String, words: String, animate: bool) -> void:
 	next.add_theme_stylebox_override("hover", StyleBoxEmpty.new())
 	next.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	next.z_index = -1
-	tap_button("SKIP", skip_rect, "skip", UI.DIM, 22)
+	tap_button(dialogue_skip_text, skip_rect, "skip", UI.DIM, 18 if dialogue_skip_text == "TO CHOICE" else 22)
 	if animate:
 		UI.slide_in(p, Vector2(0, 40), 0.18)
 
@@ -927,12 +937,15 @@ func bond_scene(a: String, b: String, rank: int) -> void:
 	var preview_scene := key == "blitzo|torque" and rank == 1
 	if preview_scene:
 		skipping = false
+		dialogue_skip_text = "TO CHOICE"
 	for line in lines[rank - 1]:
 		if preview_scene and skipping:
 			break
 		var sp := _speaker(line)
 		await _say(sp[0], sp[1])
-	if preview_scene and not skipping:
+	if preview_scene:
+		dialogue_skip_text = "SKIP"
+		skipping = false
 		var choice := await card("ONE MORE LOOK", "The ticket says ready. Who takes the next pass?",
 			[["read", "Read it together"], ["try", "Try it together"]], "read")
 		for line in Story.BLITZO_TORQUE_FIRST_REPLY[choice]:

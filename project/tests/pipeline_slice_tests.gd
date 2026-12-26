@@ -27,6 +27,7 @@ class DoorProbe extends Campaign:
 class BondProbe extends DoorProbe:
 	var spoken := 0
 	var skip_at := 1
+	var captions: Array[String] = []
 
 	func _ready() -> void:
 		pass
@@ -35,6 +36,7 @@ class BondProbe extends DoorProbe:
 		pass
 
 	func _say(_who: String, _words: String) -> void:
+		captions.append(dialogue_skip_text)
 		spoken += 1
 		skipping = spoken == skip_at
 
@@ -90,8 +92,10 @@ func _run() -> void:
 	root.add_child(bond)
 	bond.choice = "read"
 	await bond.bond_scene("blitzo", "torque", 1)
-	check(bond.spoken == 1 and bond.prompts == 0, "skipping this bond scene bypasses its remaining dialogue and choice")
+	check(bond.prompts == 1 and bond.spoken == 1 + Story.BLITZO_TORQUE_FIRST_REPLY["read"].size(), "skipping the setup reaches the unanswered choice and plays its reply")
+	check(bond.captions == ["TO CHOICE", "SKIP", "SKIP"], "the setup and reply announce the scoped skip behavior")
 	bond.spoken = 0
+	bond.prompts = 0
 	bond.skip_at = Story.BONDS["blitzo|torque"][0].size() + 1
 	await bond.bond_scene("blitzo", "torque", 1)
 	check(bond.spoken == bond.skip_at and bond.prompts == 1, "skipping the reply ends the scene after the chosen reply's first line")
