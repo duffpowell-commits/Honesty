@@ -121,20 +121,28 @@ func paid(d: Dictionary) -> Array:
 		out.append([d.foxes[id].lv, d.foxes[id].xp])
 	return out
 
-func at_node(st, what: String, floor_i: int) -> void:
+func at_node(st, what: String, floor_i: int, legacy := false) -> void:
 	st.data.field.floor = floor_i
 	st.data.field.map = State.make_floor(0, floor_i)
 	st.data.field.done = [0]
+	if legacy:
+		# Recreate the stored fourth-floor map as it was before Pipeline grew.
+		for room in st.data.field.map.nodes:
+			if room.kind == "event" and room.row == 2:
+				room.kind = "cache"
+			elif room.kind == "stairs":
+				room.kind = "boss"
 	for n in st.data.field.map.nodes:
 		if n.kind == what:
 			st.data.field.at = n.id
 			return
+	ok(false, "fixture contains %s on floor %d" % [what, floor_i + 1])
 
 func _run() -> void:
 	State.save_path = "user://campaign_clear_card.cfg"
 	Campaign.autoplay = false
 	Engine.time_scale = 8.0
-	for k in ["the first fight", "a fight on the map", "a hook", "a mid-boss", "a boss", "a practice fight"]:
+	for k in ["the first fight", "a fight on the map", "a hook", "a mid-boss", "a boss", "a legacy fourth-floor boss", "a practice fight"]:
 		await one(k)
 	await bonds()
 	await refused()
@@ -163,7 +171,9 @@ func one(k: String) -> void:
 		"a mid-boss":
 			at_node(st, "mid", 2)
 		"a boss":
-			at_node(st, "boss", 3)
+			at_node(st, "boss", 4)
+		"a legacy fourth-floor boss":
+			at_node(st, "boss", 3, true)
 		"a practice fight":
 			st.start_days()
 			st.data.step = "days"
@@ -178,7 +188,11 @@ func one(k: String) -> void:
 			await press("SKIP")
 		"a hook":
 			await press("Fight for it")
-		"a mid-boss", "a boss":
+		"a mid-boss", "a boss", "a legacy fourth-floor boss":
+			if k == "a boss":
+				await wait_words("THE FINAL CHECK")
+				await press("Continue")
+				await press("SKIP")
 			await press("SKIP")
 			await press("Go")
 		"a practice fight":
@@ -211,7 +225,7 @@ func one(k: String) -> void:
 			while game.state.data.step != "arc_intro" and game.state.data.step != "field" and not stuck():
 				await process_frame
 			ok(game.state.data.arc == 0 and not game.state.data.field.is_empty(), "and on to the first arc")
-		"a boss":
+		"a boss", "a legacy fourth-floor boss":
 			await press("SKIP")
 			while game.state.data.step != "arc_outro" and not stuck():
 				await process_frame

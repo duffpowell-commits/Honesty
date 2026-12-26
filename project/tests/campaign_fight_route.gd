@@ -182,7 +182,13 @@ func _run() -> void:
 	f.map = State.make_floor(0, 3)
 	f.done = [0]
 	f.at = 0
+	await walk_to("stairs")
+	await press("SKIP")
+	await wait_map()
+	ok(game.state.data.field.floor == 4, "the fourth-floor stairs open floor five")
 	await walk_to("boss")
+	await press("Continue")
+	await press("SKIP")
 	await press("SKIP")
 	ok(at(D.ARCS[0].id), "the boss is met in %s" % D.ARCS[0].title)
 	await press("Go")

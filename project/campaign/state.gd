@@ -467,7 +467,7 @@ func mark_room_done(id: int) -> void:
 	if id not in data.field.done:
 		data.field.done.append(id)
 
-## Save the choice's reward together with the room completion. A reload cannot award it again.
+## Save the choice's reward, room completion and any earned scene together.
 func keep_pipeline_event(n: Dictionary, first: String, second: String) -> Dictionary:
 	if n.id in data.field.get("done", []):
 		return {"gained": false, "rank": -1}
@@ -475,8 +475,26 @@ func keep_pipeline_event(n: Dictionary, first: String, second: String) -> Dictio
 	var previous: int = data.bonds[key]
 	var rank := add_bond(first, second, 1)
 	mark_room_done(n.id)
+	if rank > 0:
+		data.field.pipeline_bond = {"room": n.id, "first": first, "second": second, "rank": rank}
 	save()
 	return {"gained": data.bonds[key] > previous, "rank": rank}
+
+## Only a saved event scene for the current room can be resumed.
+func pending_pipeline_bond() -> Dictionary:
+	var pending = data.field.get("pipeline_bond")
+	if data.arc != 0 or not pending is Dictionary or pending.get("room", -1) != data.field.get("at", -2):
+		return {}
+	var first = pending.get("first")
+	var second = pending.get("second")
+	var rank = pending.get("rank")
+	if not first in D.FOXES or not second in D.FOXES or first == second or not rank is int or rank < 1 or rank > D.BOND_MAX:
+		return {}
+	return pending
+
+func complete_pipeline_bond() -> void:
+	data.field.erase("pipeline_bond")
+	save()
 
 func play_time_label() -> String:
 	var seconds := floori(maxf(0.0, float(data.stats.get("play", 0.0))))

@@ -963,6 +963,7 @@ func bond_scene(a: String, b: String, rank: int) -> void:
 func field() -> bool:
 	_dress_arc()
 	while true:
+		await _resume_pipeline_bond()
 		var f: Dictionary = state.data.field
 		var n := state.here()
 		if not n.id in f.get("done", []):
@@ -1061,8 +1062,14 @@ func _pipeline_event(n: Dictionary, index: int) -> void:
 	if State.unsaved:
 		result += "\nNOT SAVED: the save file can’t be written."
 	await card(event.title, result, [["ok", "Keep going"]])
-	if reward.rank > 0:
-		await bond_scene(pair[0], pair[1], reward.rank)
+	await _resume_pipeline_bond()
+
+func _resume_pipeline_bond() -> void:
+	var pending := state.pending_pipeline_bond()
+	if pending.is_empty():
+		return
+	await bond_scene(pending.first, pending.second, pending.rank)
+	state.complete_pipeline_bond()
 
 ## The words before a big fight, and the last chance to change the lineup for it.
 func _before_boss(n: Dictionary) -> void:
