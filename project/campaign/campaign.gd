@@ -1002,6 +1002,8 @@ func resolve(n: Dictionary) -> bool:
 					if door == "check":
 						await story(["Torque: The lamp is green. The room isn't clear. We can move first."])
 				return await fight(state.node_foes(n), n.seed, false, "battle", false, opening)
+			if state.won_here().is_empty():
+				await _archive_cross_check(n)
 			return await fight(state.node_foes(n), n.seed + state.data.arc * 1000, n.seed % 3 == 0, "battle")
 		"hook":
 			var h := state.hook_at_floor()
@@ -1046,6 +1048,25 @@ func resolve(n: Dictionary) -> bool:
 		"stairs", "start":
 			pass
 	return true
+
+func _archive_cross_check(room: Dictionary) -> void:
+	var report := state.archive_report(room)
+	if report.is_empty():
+		return
+	var reader: String = D.FOX[state.data.roles.harness].name
+	var checker: String = D.FOX[state.data.roles.reviewer].name
+	var foe: String = D.ENEMY[report.id].name
+	var disputed: String = D.TYPE_NAMES[report.disputed]
+	var weakness: String = D.TYPE_NAMES[report.weakness]
+	var choice := await card("THE SHELF REPORT", "%s reads: %s is weak to %s. The shelf marks its answer certain." % [reader, foe, disputed],
+		[["check", "Ask %s to check" % checker], ["enter", "Go in"]], "check")
+	if choice != "check":
+		return
+	var kept := state.verify_archive_report(room.id, report)
+	var result := "%s checked a second source. %s isn't weak to %s. Use %s." % [checker, foe, disputed, weakness]
+	if not kept:
+		result += "\nNOT SAVED: the save file can’t be written."
+	await card("CROSS-CHECKED", result, [["go", "Go in"]])
 
 func _pipeline_event(n: Dictionary, index: int) -> void:
 	if n.id in state.data.field.get("done", []):

@@ -369,12 +369,19 @@ const FLOORS := [
 const PIPELINE_LAST_FLOOR := [
 	["start"], ["battle", "event"], ["battle", "cache"], ["event", "battle"], ["rest"], ["boss"],
 ]
+const ARCHIVE_LAST_FLOOR := [
+	["start"], ["battle", "cache"], ["rest", "battle"], ["battle", "battle"], ["rest"], ["boss"],
+]
 const PIPELINE_EVENT_AT_ROW := [{4: 0}, {2: 1}, {1: 2, 3: 3}, {1: 4, 2: 5}, {1: 6, 3: 7}]
 
 static func make_floor(arc: int, floor_i: int) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7919 * (arc + 1) + 104729 * (floor_i + 1)
-	var rows: Array = PIPELINE_LAST_FLOOR if arc == 0 and floor_i == FLOORS.size() else FLOORS[floor_i]
+	var rows: Array
+	if floor_i == FLOORS.size():
+		rows = PIPELINE_LAST_FLOOR if arc == 0 else ARCHIVE_LAST_FLOOR
+	else:
+		rows = FLOORS[floor_i]
 	var nodes := []
 	var row_ids := []
 	for r in rows.size():
@@ -409,8 +416,8 @@ static func make_floor(arc: int, floor_i: int) -> Dictionary:
 		for room in nodes:
 			if floor_i in [2, 3] and room.kind == "cache" and room.row in PIPELINE_EVENT_AT_ROW[floor_i]:
 				room.kind = "event"
-			elif floor_i == FLOORS.size() - 1 and room.kind == "boss":
-				room.kind = "stairs"
+	if arc in [0, 1] and floor_i == FLOORS.size() - 1:
+		nodes.back().kind = "stairs"
 	return {"arc": arc, "floor": floor_i, "nodes": nodes, "rows": rows.size()}
 
 func start_arc(arc: int) -> void:
@@ -443,9 +450,10 @@ func next_floor() -> void:
 	data.field.map = make_floor(data.arc, f)
 	data.field.at = 0
 	data.field.visited = [0]
+	data.field.erase("archive_checked")
 
 func field_floor_count() -> int:
-	if data.arc != 0:
+	if data.arc not in [0, 1]:
 		return FLOORS.size()
 	# Continue an already-generated four-floor map where it left off.
 	if data.field.floor == FLOORS.size() - 1 and data.field.map.nodes.back().kind == "boss":
@@ -455,6 +463,39 @@ func field_floor_count() -> int:
 ## The pilot's right-hand light stays put; the deeper floors mark their first battle.
 func pipeline_false_green(n: Dictionary) -> bool:
 	return data.arc == 0 and data.field.floor > 0 and n.kind == "battle" and n.row == 1 and (data.field.floor != 1 or n.x > 0.5)
+
+## A shelf can mislabel an untested attack. The report is separate from verified battle knowledge.
+func archive_report(n: Dictionary) -> Dictionary:
+	if data.arc != 1 or data.field.floor == 0 or n.kind != "battle" or n.row != 1 or n.id in data.field.get("archive_checked", []):
+		return {}
+	for foe in node_foes(n):
+		var id: String = foe[0]
+		var affinities: Dictionary = D.ENEMY[id].aff
+		var known: Dictionary = data.known.get(id, {})
+		var disputed := ""
+		var weakness := ""
+		for type in D.TYPES:
+			if type in known:
+				continue
+			if affinities.get(type, "") == "weak":
+				weakness = type
+			else:
+				disputed = type
+		if disputed != "" and weakness != "":
+			return {"id": id, "disputed": disputed, "weakness": weakness}
+	return {}
+
+func verify_archive_report(room_id: int, report: Dictionary) -> bool:
+	var id: String = report.id
+	if not data.known.has(id):
+		data.known[id] = {}
+	data.known[id][report.disputed] = true
+	data.known[id][report.weakness] = true
+	var checked: Array = data.field.get("archive_checked", [])
+	if room_id not in checked:
+		checked.append(room_id)
+	data.field["archive_checked"] = checked
+	return save()
 
 func pipeline_event_index(n: Dictionary) -> int:
 	if data.arc != 0 or n.kind != "event":
