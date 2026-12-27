@@ -995,6 +995,43 @@ func bond_scene(a: String, b: String, rank: int) -> void:
 
 # ---------------------------------------------------------------- the field
 
+func _history_notebook() -> void:
+	var picks := []
+	var facts := state.history_facts()
+	var page := 0
+	while true:
+		if picks.size() == 3:
+			var lines := []
+			for key in picks:
+				lines.append(("Floor hint · " if facts[key].hint else "") + facts[key].label)
+			var answer := await card("KEEP THESE NOTES?", "\n".join(lines) +
+				"\nRetries start with these three. New discoveries last one attempt.",
+				[["keep", "Keep notes"], ["reset", "Choose again"]])
+			if answer == "reset":
+				picks.clear()
+				continue
+			state.data.field.history_notes = picks.duplicate()
+			if not state.save():
+				await card("NOT SAVED", "Your notes are in memory. Continue will use your last successful save.",
+					[["ok", "Continue"]])
+			return
+		var options := state.history_choices(picks)
+		var keys := options.keys()
+		var buttons := []
+		for key in keys.slice(page, page + 3):
+			buttons.append([key, options[key].label.replace(" · ", "\n")])
+		if keys.size() > 3:
+			buttons.append(["more", "More notes"])
+		var hint: bool = options[keys[0]].hint
+		var body := "Floor hint · You haven't learned this yet." if hint else "Choose a fact you've learned."
+		body += "\nOnly these three notes carry into the next fight."
+		var pick := await card("HISTORY · NOTE %d/3" % (picks.size() + 1), body, buttons)
+		if pick == "more":
+			page = page + 3 if page + 3 < keys.size() else 0
+		else:
+			picks.append(pick)
+			page = 0
+
 func field() -> bool:
 	_dress_arc()
 	while true:
@@ -1002,6 +1039,9 @@ func field() -> bool:
 		await _resume_archive_event()
 		var f: Dictionary = state.data.field
 		var n := state.here()
+		if state.history_room() and (n.kind == "start" or n.id not in f.get("done", [])) \
+				and state.won_here().is_empty() and state.history_notes().is_empty():
+			await _history_notebook()
 		if not n.id in f.get("done", []):
 			var ok := await resolve(n)
 			if not ok:
@@ -1010,7 +1050,7 @@ func field() -> bool:
 				return true
 			state.mark_room_done(n.id)
 			if n.kind in ["stairs", "mid"]:
-				if n.kind == "stairs" and not (state.data.arc == 2 and f.floor == State.FLOORS.size() - 1):
+				if n.kind == "stairs" and not (state.data.arc in [2, 3] and f.floor == State.FLOORS.size() - 1):
 					var lines: Array = Story.ARC[state.data.arc].floor
 					await story([lines[state.data.field.floor % lines.size()]])
 				state.next_floor()
