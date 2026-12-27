@@ -59,6 +59,8 @@ func play(lead: String, diff: String, style: String, verbose: bool) -> Dictionar
 	for arc in D.ARCS.size():
 		out.arc = arc
 		s.start_arc(arc)
+		if arc == 4:
+			s.data.step = "field"  # Include the Scan checkpoint and opening order.
 		var hooks_restored := 0
 		while true:
 			var n := s.here()
@@ -122,7 +124,8 @@ func pick_next(s: State) -> int:
 func fight(s: State, foes: Array, seed: int, style: String, out: Dictionary, ambush: bool, teach := false, opening := "") -> bool:
 	var snap := s.snapshot()
 	for attempt in 6:
-		var b := s.new_battle(foes, seed + attempt * 31, ambush, teach, opening)
+		var kind: String = s.here().kind if s.data.arc == 4 and s.data.step == "field" else ""
+		var b := s.new_battle(foes, seed + attempt * 31, ambush, teach, opening, kind)
 		var steps := 0
 		while b.phase in ["input", "enemy"] and steps < 3000:
 			steps += 1

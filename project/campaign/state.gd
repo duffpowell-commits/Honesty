@@ -308,6 +308,21 @@ func history_notes() -> Dictionary:
 		seen.append(key)
 	return notes
 
+## Both routes end with an ordinary battle, rest, then stairs. A saved
+## fourth-floor boss map predates the rule and must not record a Scan.
+func foundry_scan_room() -> bool:
+	if data.step != "field" or data.arc != 4 or data.field.get("floor", -1) != FLOORS.size() - 1:
+		return false
+	var map: Dictionary = data.field.map
+	return map.nodes.back().kind == "stairs" and here().kind == "battle" and here().row == map.rows - 3
+
+func foundry_opening() -> String:
+	var scanned = data.field.get("foundry_scanned")
+	if not scanned is bool or data.step != "field" or data.arc != 4 \
+			or data.field.get("floor", -1) != FLOORS.size() or here().kind != "battle":
+		return ""
+	return "crew_first" if scanned else "enemies_first"
+
 func battle_opts(seed: int) -> Dictionary:
 	return {"difficulty": data.difficulty, "seed": seed, "hooks": data.field.get("hooks", {}), "base": data.base,
 		"known": data.known, "bonds": bond_ranks(), "items": data.items, "lead": data.lead}
@@ -322,11 +337,16 @@ func new_battle(foes: Array, seed: int, ambush := false, teach := false, opening
 		and data.field.get("floor", -1) == FLOORS.size() and here().kind == "battle"
 	if kind == "battle" and history_room() and here().kind == "battle":
 		o.known = history_notes()
+	if kind == "battle" and data.arc == 4 and data.field.get("floor", -1) == FLOORS.size():
+		o.opening = foundry_opening()
 	b.setup(party(), foes, o)
 	return b
 
 ## After a won fight: HP/SP back to the run, XP to everyone, cash. Returns the level-up news.
 func finish_battle(b: Core) -> Dictionary:
+	# Save the winning attempt's Scan with the same checkpoint as its rewards.
+	if b.phase == "won" and foundry_scan_room():
+		data.field.foundry_scanned = b.stats.scans > 0
 	var after := b.party_after()
 	for id in after:
 		data.foxes[id].hp = after[id].hp
@@ -442,7 +462,7 @@ static func make_floor(arc: int, floor_i: int) -> Dictionary:
 	rng.seed = 7919 * (arc + 1) + 104729 * (floor_i + 1)
 	var rows: Array
 	if floor_i == FLOORS.size():
-		rows = [PIPELINE_LAST_FLOOR, ARCHIVE_LAST_FLOOR, SHORT_LAST_FLOOR, SHORT_LAST_FLOOR][arc]
+		rows = [PIPELINE_LAST_FLOOR, ARCHIVE_LAST_FLOOR, SHORT_LAST_FLOOR, SHORT_LAST_FLOOR, SHORT_LAST_FLOOR][arc]
 	else:
 		rows = FLOORS[floor_i]
 	var nodes := []
@@ -479,7 +499,7 @@ static func make_floor(arc: int, floor_i: int) -> Dictionary:
 		for room in nodes:
 			if floor_i in [2, 3] and room.kind == "cache" and room.row in PIPELINE_EVENT_AT_ROW[floor_i]:
 				room.kind = "event"
-	if arc in [0, 1, 2, 3] and floor_i == FLOORS.size() - 1:
+	if floor_i == FLOORS.size() - 1:
 		nodes.back().kind = "stairs"
 	return {"arc": arc, "floor": floor_i, "nodes": nodes, "rows": rows.size()}
 
@@ -516,8 +536,6 @@ func next_floor() -> void:
 	data.field.erase("archive_checked")
 
 func field_floor_count() -> int:
-	if data.arc not in [0, 1, 2, 3]:
-		return FLOORS.size()
 	# Continue an already-generated four-floor map where it left off.
 	if data.field.floor == FLOORS.size() - 1 and data.field.map.nodes.back().kind == "boss":
 		return FLOORS.size()
