@@ -6,7 +6,7 @@ class Door extends Campaign:
 	var choice := "check"
 	var opening := {}
 
-	func card(_title: String, _body: String, _buttons: Array, _auto_pick := "", _tone := Color.WHITE) -> String:
+	func card(_title: String, _body: String, _buttons: Array, _auto_pick := "", _tone := Color.WHITE, _choice_font_size := 0) -> String:
 		return choice
 
 	func story(_steps: Array) -> void:

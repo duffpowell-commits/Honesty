@@ -9,7 +9,7 @@ class FieldProbe extends Campaign:
 	var cards: Array[String] = []
 	var battle_args := []
 
-	func card(title: String, body: String, buttons: Array, _auto_pick := "", _tone := Color.WHITE) -> String:
+	func card(title: String, body: String, buttons: Array, _auto_pick := "", _tone := Color.WHITE, _choice_font_size := 0) -> String:
 		cards.append(title + " " + body)
 		if choose_check and title == "THE SHELF REPORT":
 			return "check"
