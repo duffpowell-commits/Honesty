@@ -862,7 +862,7 @@ func fight(foes: Array, seed: int, ambush: bool, kind: String, teach := false, o
 	while true:
 		play_music("boss" if kind in ["mid", "boss"] else "battle")
 		UI.clear(screen)
-		var b := state.new_battle(foes, seed + tries * 31, ambush, teach, opening)
+		var b := state.new_battle(foes, seed + tries * 31, ambush, teach, opening, kind)
 		var view := BattleView.new()
 		view.core = b
 		view.arena = arena
@@ -871,6 +871,7 @@ func fight(foes: Array, seed: int, ambush: bool, kind: String, teach := false, o
 		view.show_menus = demo_menus
 		view.lead = state.data.lead
 		view.legend = state.data.arc == 0
+		view.dashboard_large_text = archive_choice_large
 		screen.add_child(view)
 		var won: bool = await view.run()
 		view.queue_free()
@@ -1009,7 +1010,7 @@ func field() -> bool:
 				return true
 			state.mark_room_done(n.id)
 			if n.kind in ["stairs", "mid"]:
-				if n.kind == "stairs":
+				if n.kind == "stairs" and not (state.data.arc == 2 and f.floor == State.FLOORS.size() - 1):
 					var lines: Array = Story.ARC[state.data.arc].floor
 					await story([lines[state.data.field.floor % lines.size()]])
 				state.next_floor()

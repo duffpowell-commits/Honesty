@@ -255,12 +255,14 @@ func battle_opts(seed: int) -> Dictionary:
 	return {"difficulty": data.difficulty, "seed": seed, "hooks": data.field.get("hooks", {}), "base": data.base,
 		"known": data.known, "bonds": bond_ranks(), "items": data.items, "lead": data.lead}
 
-func new_battle(foes: Array, seed: int, ambush := false, teach := false, opening := "") -> Core:
+func new_battle(foes: Array, seed: int, ambush := false, teach := false, opening := "", kind := "") -> Core:
 	var b := Core.new()
 	var o := battle_opts(seed)
 	o["ambush"] = ambush
 	o["teach"] = teach
 	o["opening"] = opening
+	o["dashboard_baton"] = kind == "battle" and data.step == "field" and data.arc == 2 \
+		and data.field.get("floor", -1) == FLOORS.size() and here().kind == "battle"
 	b.setup(party(), foes, o)
 	return b
 
@@ -373,6 +375,7 @@ const PIPELINE_LAST_FLOOR := [
 const ARCHIVE_LAST_FLOOR := [
 	["start"], ["battle", "cache"], ["rest", "battle"], ["battle", "battle"], ["rest"], ["boss"],
 ]
+const DASHBOARD_LAST_FLOOR := [["start"], ["battle"], ["boss"]]
 const PIPELINE_EVENT_AT_ROW := [{4: 0}, {2: 1}, {1: 2, 3: 3}, {1: 4, 2: 5}, {1: 6, 3: 7}]
 
 static func make_floor(arc: int, floor_i: int) -> Dictionary:
@@ -380,7 +383,7 @@ static func make_floor(arc: int, floor_i: int) -> Dictionary:
 	rng.seed = 7919 * (arc + 1) + 104729 * (floor_i + 1)
 	var rows: Array
 	if floor_i == FLOORS.size():
-		rows = PIPELINE_LAST_FLOOR if arc == 0 else ARCHIVE_LAST_FLOOR
+		rows = [PIPELINE_LAST_FLOOR, ARCHIVE_LAST_FLOOR, DASHBOARD_LAST_FLOOR][arc]
 	else:
 		rows = FLOORS[floor_i]
 	var nodes := []
@@ -417,7 +420,7 @@ static func make_floor(arc: int, floor_i: int) -> Dictionary:
 		for room in nodes:
 			if floor_i in [2, 3] and room.kind == "cache" and room.row in PIPELINE_EVENT_AT_ROW[floor_i]:
 				room.kind = "event"
-	if arc in [0, 1] and floor_i == FLOORS.size() - 1:
+	if arc in [0, 1, 2] and floor_i == FLOORS.size() - 1:
 		nodes.back().kind = "stairs"
 	return {"arc": arc, "floor": floor_i, "nodes": nodes, "rows": rows.size()}
 
@@ -454,7 +457,7 @@ func next_floor() -> void:
 	data.field.erase("archive_checked")
 
 func field_floor_count() -> int:
-	if data.arc not in [0, 1]:
+	if data.arc not in [0, 1, 2]:
 		return FLOORS.size()
 	# Continue an already-generated four-floor map where it left off.
 	if data.field.floor == FLOORS.size() - 1 and data.field.map.nodes.back().kind == "boss":

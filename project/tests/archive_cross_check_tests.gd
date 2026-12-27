@@ -78,7 +78,8 @@ func run() -> void:
 	var boss: Dictionary = saved.data.field.map.nodes.back()
 	check(saved.field_floor_count() == 5 and boss.kind == "boss" and saved.node_foes(boss).map(func(foe): return foe[0]) == D.ARCS[1].pair,
 		"floor five ends with the existing Narrators duo")
-	check(State.make_floor(2, 3).nodes.back().kind == "boss", "later arcs keep their existing maps")
+	check(State.make_floor(3, 3).nodes.back().kind == "boss" and State.make_floor(4, 3).nodes.back().kind == "boss",
+		"History and Foundry keep their existing maps")
 	State.erase()
 	print("ARCHIVE CROSS CHECK PASS" if failures == 0 else "ARCHIVE CROSS CHECK FAIL")
 	quit(0 if failures == 0 else 1)
