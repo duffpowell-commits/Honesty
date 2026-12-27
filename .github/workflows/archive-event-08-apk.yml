@@ -1,0 +1,156 @@
+name: Total Foxup Archive 08 private APK review
+# Export only: frozen source, existing Android preset + studio signer, no plaintext APK artifact.
+on:
+  push:
+    branches: [gpt/archive-event-08-apk]
+
+permissions:
+  contents: read
+
+env:
+  GODOT_VERSION: 4.8-stable
+  SOURCE_HEAD: 12377aac63c0e96443f153c6578731d61ae1add5
+  APK: Total-Foxup-Archive-08-review.apk
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Verify exact frozen parent and tooling-only diff
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = "$SOURCE_HEAD"
+          test "$(git diff --name-only "$SOURCE_HEAD" HEAD)" = ".github/workflows/archive-event-08-apk.yml"
+          grep -q '^config/features=.*"4\.8"' project/project.godot
+          grep -q '^name="Android"$' project/export_presets.cfg
+          bash project/tools/stamp_build.sh
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Install Godot and matching export templates
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 5 --retry-all-errors -o godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip"
+          unzip -q godot.zip
+          sudo install "Godot_v${GODOT_VERSION}_linux.x86_64" /usr/local/bin/godot
+          godot --version | grep '^4\.8\.stable'
+          curl -fsSL --retry 5 --retry-all-errors -o tpl.tpz "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_export_templates.tpz"
+          unzip -q tpl.tpz -d export-templates
+          mkdir -p "$HOME/.local/share/godot/export_templates"
+          mv export-templates/templates "$HOME/.local/share/godot/export_templates/${GODOT_VERSION/-/.}"
+      - name: Unlock existing pinned studio signer (fail closed)
+        env:
+          KEYSTONE_PASS: ${{ secrets.KEYSTONE_PASS }}
+        run: |
+          set -euo pipefail
+          bash signing/unlock.sh
+          test -s debug.keystore
+          mkdir -p "$HOME/.config/godot"
+          cat > "$HOME/.config/godot/editor_settings-4.8.tres" <<TRES
+          [gd_resource type="EditorSettings" format=3]
+          [resource]
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          export/android/java_sdk_path = "$JAVA_HOME"
+          export/android/debug_keystore = "$GITHUB_WORKSPACE/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          TRES
+          cp "$HOME/.config/godot/editor_settings-4.8.tres" "$HOME/.config/godot/editor_settings-4.tres"
+      - name: Import frozen source
+        run: |
+          set -euo pipefail
+          timeout 600 godot --headless --path project --import 2>&1 | tee "$RUNNER_TEMP/import.log"
+          if grep -E 'SCRIPT ERROR|Parse Error' "$RUNNER_TEMP/import.log"; then
+            echo "::error::Game script import error; stop without changing game code."
+            exit 1
+          fi
+      - name: Export debug APK
+        env:
+          GODOT_ANDROID_KEYSTORE_DEBUG_PATH: ${{ github.workspace }}/debug.keystore
+          GODOT_ANDROID_KEYSTORE_DEBUG_USER: androiddebugkey
+          GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/review"
+          godot --headless --path project --export-debug Android "$RUNNER_TEMP/review/$APK" 2>&1 | tee "$RUNNER_TEMP/export.log"
+          if grep -E 'SCRIPT ERROR|Parse Error' "$RUNNER_TEMP/export.log"; then
+            echo "::error::Game script export error; stop without changing game code."
+            exit 1
+          fi
+          test -s "$RUNNER_TEMP/review/$APK"
+      - name: Verify APK signer and package identity
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/review"
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
+          "${BT}apksigner" verify --print-certs "$APK" | tee "$RUNNER_TEMP/cert.txt"
+          digest=$(tr -d ':[:space:]' < "$GITHUB_WORKSPACE/signing/keystone.sha256")
+          grep -i 'certificate SHA-256 digest:' "$RUNNER_TEMP/cert.txt" | sed 's/.*digest: //' | sort -u > "$RUNNER_TEMP/digests.txt"
+          test "$(wc -l < "$RUNNER_TEMP/digests.txt")" = 1
+          grep -ix "$digest" "$RUNNER_TEMP/digests.txt"
+          "${BT}aapt2" dump badging "$APK" > "$RUNNER_TEMP/badging.txt"
+          grep -E "^package: .*name='com.studio3idfox.slopwars'.*versionCode='1'" "$RUNNER_TEMP/badging.txt"
+          bash "$GITHUB_WORKSPACE/project/tools/check_apk_orientation.sh" "$RUNNER_TEMP/review/$APK" "${BT}aapt2"
+          sha256sum "$APK" | tee SHA256SUMS
+          {
+            echo "Frozen game source: $SOURCE_HEAD"
+            echo "Review branch head: $GITHUB_SHA"
+            echo "Engine: $(godot --version)"
+            echo "APK bytes: $(stat -c %s "$APK")"
+            echo "Import, debug export, signature, package and orientation verification: PASS"
+            echo "Actions run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            cat SHA256SUMS
+          } > DELIVERY.txt
+      - name: Encrypt transfer envelope before any upload
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          cat > recipient.pem <<'CERT'
+          -----BEGIN CERTIFICATE-----
+          MIIELzCCApegAwIBAgIUM/MpM72bq7lAdAci71Kwc7eDjOEwDQYJKoZIhvcNAQEL
+          BQAwJzElMCMGA1UEAwwcVG90YWwgRm94dXAgUmV2aWV3IFRyYW5zcG9ydDAeFw0y
+          NjEyMjcyMDU2MDRaFw0yNzAxMDMyMDU2MDRaMCcxJTAjBgNVBAMMHFRvdGFsIEZv
+          eHVwIFJldmlldyBUcmFuc3BvcnQwggGiMA0GCSqGSIb3DQEBAQUAA4IBjwAwggGK
+          AoIBgQC5dR+Dy1A2owisHH7BOSPysAS0No2+GbNPUqN2UPFteNuVjbcCY+OgRUAU
+          Y7lpabhai78AF6yZa+lpHvku5HeZUdxmm1jSqqYQJEC91thnAeylpNiuPWDUZPBX
+          pNXMpGdk1f/s+x7CzCDLNYrRg/DJ0Lr27w5a4/PBIgXhUf2wPaVHelEMtgXBaYo5
+          dvHEubNNUrOfFf/X1b41ekLG3CjI86L8uMOiELdi2Evu7fuBp8IlM/sgURyAIO2i
+          cF02k8Li61b0vECyPfy3ycXftCoY9/Ojp1oSCxIQXIbtHviToZyfD9qapPoByNiS
+          rsei6pC8QHLcqhvqhT4j9o8O2I/CuJ01GS9gCHF2O1kRRJhvoC11ohsIrTg2rzQU
+          wpd7BhEcPYL3Evw2M9EvQAjIFeKasplJzZ2kwvWpGe4nd0nxLgve5TcgFJuml5CU
+          wR73wI9LsawwlJqOddmCYKXPoaqRDABEe8hR71YVv/6gY7JBkQhGOOFZz66q6f4w
+          AYCzTWUCAwEAAaNTMFEwHQYDVR0OBBYEFMjElFQjN8Cp4zdf3qsuATOYm0aeMB8G
+          A1UdIwQYMBaAFMjElFQjN8Cp4zdf3qsuATOYm0aeMA8GA1UdEwEB/wQFMAMBAf8w
+          DQYJKoZIhvcNAQELBQADggGBADwqsOIMKtOUcYJ8VgASiBAUwbGKOKt56a/iML54
+          5Mq0dJmXyURx+dUiVKVHg/vBGjioUp/xo4ZFjTmy7nVi7ibk85sv2zKNdo8COAGQ
+          QGY0K+CS5VfQzPEscHQI3oKXKbeoQvet/IbGZcQ7vIiGgp09XBV6mDjAxOWUzRJ5
+          7TPPuOSO6Cvbev3oIs4EwI4HyRifW1lHYQyaSwwN9BbKxHBR0szWu3WWDIUMqZ+l
+          Zw8nDX3oUHiIaPZrlnFh2gt6ogKd+Mt8HpD8eE3KDevxPuG0JcAD29HcdsxIADSU
+          chuJ27lYRTp1wvG3Y35Jx0CpOiivxKHOX6L7cO4+t1gaEqvazLgr0gubGlZlZ9hu
+          TVsNTRsELhFX5JvZdc/tB2FY/f6Sz0bP9t02rI5RIoJxl8uemJnulO0pVy5XuZXL
+          6xKzZCAsjnhcCMLTADLpUN45ZMtvJ23FxtbhlrRXul1QxxBB5NPdhIp0h5RIDH8S
+          F6DXrzLjZngJ6QLjPLfsjAvPGA==
+          -----END CERTIFICATE-----
+          CERT
+          tar -C review -cf review.tar "$APK" SHA256SUMS DELIVERY.txt
+          openssl cms -encrypt -binary -aes-256-gcm -in review.tar -outform DER -out review.cms recipient.pem
+          test -s review.cms
+          rm -f review.tar "review/$APK"
+      - name: Remove unlocked signer and local plaintext
+        if: always()
+        run: |
+          rm -f "$GITHUB_WORKSPACE/debug.keystore" "$RUNNER_TEMP/review.tar" "$RUNNER_TEMP/review/$APK"
+      - name: Upload encrypted transit envelope only
+        uses: actions/upload-artifact@v4
+        with:
+          name: foxup-review-encrypted-transfer
+          path: ${{ runner.temp }}/review.cms
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
