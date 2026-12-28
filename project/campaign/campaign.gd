@@ -313,8 +313,15 @@ func _body_height(body: String, width: float) -> float:
 	var tall := UI.BODY.get_multiline_string_size(body, HORIZONTAL_ALIGNMENT_LEFT, width, 21).y
 	return tall + 3.0 * maxf(0.0, roundf(tall / UI.BODY.get_height(21)) - 1.0)
 
+## How wide a card's button has to be for its words to stay on one line, full size.
+func _answer_width(words: String) -> float:
+	return UI.SLANT.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x + 36.0
+
+func _two_lines(words: String, width: float) -> bool:
+	return "\n" in words or words.length() > 30 or _answer_width(words) > width
+
 func _card_button(b: Array, rect: Rect2, color: Color) -> Button:
-	var two_lines: bool = "\n" in b[1] or b[1].length() > 30
+	var two_lines := _two_lines(b[1], rect.size.x)
 	var btn := tap_button(b[1], rect, b[0], color, 18 if two_lines else 26)
 	if two_lines:
 		btn.clip_text = false
@@ -326,18 +333,18 @@ func _card_button(b: Array, rect: Rect2, color: Color) -> Button:
 func _draw_card_wide(title: String, body: String, buttons: Array, tone: Color, animate: bool) -> void:
 	var n := buttons.size()
 	# Two-line labels (the studio upgrades) get wider buttons, and every row is as tall as its tallest
-	# wrapped label, so a wrapped button can't grow into the one under it.
-	var two_any := false
+	# wrapped label, so a wrapped button can't grow into the one under it. A long answer on one line widens
+	# them all just enough to be read whole ("Change the lineup, then retry"); where there's no room it wraps.
+	var bw := 300.0
 	for b in buttons:
-		two_any = two_any or "\n" in b[1] or b[1].length() > 30
-	var bw := 380.0 if two_any else 300.0
+		bw = maxf(bw, 380.0 if _two_lines(b[1], 410.0) else _answer_width(b[1]))
 	var cols := 1
 	var bh := 64.0
 	var step := 74.0
 	for attempt in 3:
 		bh = 64.0
 		for b in buttons:
-			var two: bool = "\n" in b[1] or b[1].length() > 30
+			var two := _two_lines(b[1], bw)
 			bh = maxf(bh, UI.SLANT.get_multiline_string_size(b[1], HORIZONTAL_ALIGNMENT_LEFT, bw - 36.0, 18 if two else 26).y + 20.0)
 		step = bh + 10.0
 		cols = maxi(1, ceili(n / float(maxi(1, int((H() - 50.0) / step)))))
