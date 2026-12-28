@@ -15,7 +15,7 @@ class FieldProbe extends Campaign:
 	func _dress_arc() -> void:
 		pass
 
-	func card(title: String, body: String, buttons: Array, _auto_pick := "", _tone := Color.WHITE) -> String:
+	func card(title: String, body: String, buttons: Array, _auto_pick := "", _tone := Color.WHITE, _choice_font_size := 0) -> String:
 		outcomes.append([title, body])
 		if buttons[0][0] == "first":
 			return event_choice

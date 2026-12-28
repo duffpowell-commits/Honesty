@@ -251,21 +251,102 @@ func party() -> Array:
 
 # ---------------------------------------------------------------- battles
 
+## Only the ordinary room on History's final floor uses a private notebook.
+func history_room() -> bool:
+	return data.step == "field" and data.arc == 3 and data.field.get("floor", -1) == FLOORS.size() \
+		and here().kind in ["start", "battle"]
+
+func history_facts() -> Dictionary:
+	var facts := {}
+	for foe in node_foes(node(1)):
+		var id: String = foe[0]
+		var learned = data.known.get(id, {})
+		for type in D.TYPES:
+			var key: String = id + "/" + type
+			var affinity: String = D.ENEMY[id].aff.get(type, "normal")
+			facts[key] = {"id": id, "type": type, "label": "%s · %s: %s" % [
+				D.ENEMY[id].name, D.TYPE_NAMES[type], affinity],
+				"priority": 0 if affinity == "weak" else (2 if affinity == "normal" else 1),
+				"hint": not (learned is Dictionary and learned.get(type) == true)}
+	return facts
+
+## Offer hints only once all relevant learned facts have been selected.
+func history_choices(picks: Array) -> Dictionary:
+	var facts := history_facts()
+	var choices := {}
+	var hints := {}
+	for key in facts:
+		if key in picks:
+			continue
+		if facts[key].hint:
+			hints[key] = facts[key]
+		else:
+			choices[key] = facts[key]
+	if not choices.is_empty():
+		return choices
+	# Reveal only the missing facts. Prefer a weakness over a neutral match.
+	var keys := hints.keys()
+	keys.sort_custom(func(a, b): return hints[a].priority < hints[b].priority)
+	for key in keys.slice(0, 3 - picks.size()):
+		choices[key] = hints[key]
+	return choices
+
+func history_notes() -> Dictionary:
+	var picks = data.field.get("history_notes")
+	if not picks is Array or picks.size() != 3:
+		return {}
+	var notes := {}
+	var seen := []
+	for key in picks:
+		var facts := history_choices(seen)
+		if not key is String or not facts.has(key):
+			return {}
+		var fact: Dictionary = facts[key]
+		if not notes.has(fact.id):
+			notes[fact.id] = {}
+		notes[fact.id][fact.type] = true
+		seen.append(key)
+	return notes
+
+## Both routes end with an ordinary battle, rest, then stairs. A saved
+## fourth-floor boss map predates the rule and must not record a Scan.
+func foundry_scan_room() -> bool:
+	if data.step != "field" or data.arc != 4 or data.field.get("floor", -1) != FLOORS.size() - 1:
+		return false
+	var map: Dictionary = data.field.map
+	return map.nodes.back().kind == "stairs" and here().kind == "battle" and here().row == map.rows - 3
+
+func foundry_opening() -> String:
+	var scanned = data.field.get("foundry_scanned")
+	if not scanned is bool or data.step != "field" or data.arc != 4 \
+			or data.field.get("floor", -1) != FLOORS.size() or here().kind != "battle":
+		return ""
+	return "crew_first" if scanned else "enemies_first"
+
 func battle_opts(seed: int) -> Dictionary:
 	return {"difficulty": data.difficulty, "seed": seed, "hooks": data.field.get("hooks", {}), "base": data.base,
 		"known": data.known, "bonds": bond_ranks(), "items": data.items, "lead": data.lead}
 
-func new_battle(foes: Array, seed: int, ambush := false, teach := false, opening := "") -> Core:
+func new_battle(foes: Array, seed: int, ambush := false, teach := false, opening := "", kind := "") -> Core:
 	var b := Core.new()
 	var o := battle_opts(seed)
 	o["ambush"] = ambush
 	o["teach"] = teach
 	o["opening"] = opening
+	o["dashboard_baton"] = kind == "battle" and data.step == "field" and data.arc == 2 \
+		and data.field.get("floor", -1) == FLOORS.size() and here().kind == "battle"
+	if kind == "battle" and history_room() and here().kind == "battle":
+		o.known = history_notes()
+	if kind == "battle" and data.arc == 4 and data.field.get("floor", -1) == FLOORS.size():
+		o.opening = foundry_opening()
 	b.setup(party(), foes, o)
 	return b
 
 ## After a won fight: HP/SP back to the run, XP to everyone, cash. Returns the level-up news.
 func finish_battle(b: Core) -> Dictionary:
+	# Save the winning attempt's Scan with the same checkpoint as its rewards.
+	if b.phase == "won" and foundry_scan_room():
+		data.field.foundry_scanned = b.stats.scans > 0
 	var after := b.party_after()
 	for id in after:
 		data.foxes[id].hp = after[id].hp
@@ -373,6 +454,7 @@ const PIPELINE_LAST_FLOOR := [
 const ARCHIVE_LAST_FLOOR := [
 	["start"], ["battle", "cache"], ["rest", "battle"], ["battle", "battle"], ["rest"], ["boss"],
 ]
+const SHORT_LAST_FLOOR := [["start"], ["battle"], ["boss"]]
 const PIPELINE_EVENT_AT_ROW := [{4: 0}, {2: 1}, {1: 2, 3: 3}, {1: 4, 2: 5}, {1: 6, 3: 7}]
 
 static func make_floor(arc: int, floor_i: int) -> Dictionary:
@@ -380,7 +462,7 @@ static func make_floor(arc: int, floor_i: int) -> Dictionary:
 	rng.seed = 7919 * (arc + 1) + 104729 * (floor_i + 1)
 	var rows: Array
 	if floor_i == FLOORS.size():
-		rows = PIPELINE_LAST_FLOOR if arc == 0 else ARCHIVE_LAST_FLOOR
+		rows = [PIPELINE_LAST_FLOOR, ARCHIVE_LAST_FLOOR, SHORT_LAST_FLOOR, SHORT_LAST_FLOOR, SHORT_LAST_FLOOR][arc]
 	else:
 		rows = FLOORS[floor_i]
 	var nodes := []
@@ -417,7 +499,7 @@ static func make_floor(arc: int, floor_i: int) -> Dictionary:
 		for room in nodes:
 			if floor_i in [2, 3] and room.kind == "cache" and room.row in PIPELINE_EVENT_AT_ROW[floor_i]:
 				room.kind = "event"
-	if arc in [0, 1] and floor_i == FLOORS.size() - 1:
+	if floor_i == FLOORS.size() - 1:
 		nodes.back().kind = "stairs"
 	return {"arc": arc, "floor": floor_i, "nodes": nodes, "rows": rows.size()}
 
@@ -454,8 +536,6 @@ func next_floor() -> void:
 	data.field.erase("archive_checked")
 
 func field_floor_count() -> int:
-	if data.arc not in [0, 1]:
-		return FLOORS.size()
 	# Continue an already-generated four-floor map where it left off.
 	if data.field.floor == FLOORS.size() - 1 and data.field.map.nodes.back().kind == "boss":
 		return FLOORS.size()

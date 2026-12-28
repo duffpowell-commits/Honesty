@@ -44,7 +44,7 @@ func _run() -> void:
 		check(narrators.kind == "boss" and state.node_foes(narrators).map(func(foe): return foe[0]) == D.ARCS[1].pair,
 			"the Narrators close Archive floor five")
 	for arc in range(2, D.ARCS.size()):
-		check(State.make_floor(arc, 3).nodes.back().kind == "boss", "later arc %d keeps its fourth-floor boss" % (arc + 1))
+		check(State.make_floor(arc, 3).nodes.back().kind == "stairs", "arc %d leads to floor five" % (arc + 1))
 	var supporting := 0
 	for seed in 8:
 		var fight := state.new_battle([["greenlight", 8], ["rubberstamp", 8]], seed)

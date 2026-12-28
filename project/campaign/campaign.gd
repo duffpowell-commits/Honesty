@@ -843,6 +843,17 @@ func _draw_pick(title: String, pool: Array, animate: bool) -> void:
 
 # ---------------------------------------------------------------- fights
 
+func _foundry_notice() -> void:
+	if state.foundry_scan_room():
+		await card("FOUNDRY · FLOOR 4", "Use the Reviewer’s Scan in this fight to act first on floor 5. Without a Scan, the enemies act first.",
+			[["go", "Fight"]])
+		return
+	match state.foundry_opening():
+		"crew_first":
+			await card("FOUNDRY · FLOOR 5", "You used Scan in the last fight. One fox acts first, then normal turn order resumes.", [["go", "Fight"]])
+		"enemies_first":
+			await card("FOUNDRY · FLOOR 5", "You won the last fight without Scan. The enemies act first this round.", [["go", "Fight"]])
+
 ## Plays a fight in the studio, wherever the crew was, and goes back there after. On a loss: retry, drop to Safe Mode, or change the lineup. Returns
 ## false only if the player quits to the title. A fight that is already won here goes straight to its CLEAR card.
 func fight(foes: Array, seed: int, ambush: bool, kind: String, teach := false, opening := "") -> bool:
@@ -860,9 +871,11 @@ func fight(foes: Array, seed: int, ambush: bool, kind: String, teach := false, o
 		await _won(already, from)
 		return true
 	while true:
+		if kind == "battle" and state.data.arc == 4:
+			await _foundry_notice()
 		play_music("boss" if kind in ["mid", "boss"] else "battle")
 		UI.clear(screen)
-		var b := state.new_battle(foes, seed + tries * 31, ambush, teach, opening)
+		var b := state.new_battle(foes, seed + tries * 31, ambush, teach, opening, kind)
 		var view := BattleView.new()
 		view.core = b
 		view.arena = arena
@@ -871,6 +884,7 @@ func fight(foes: Array, seed: int, ambush: bool, kind: String, teach := false, o
 		view.show_menus = demo_menus
 		view.lead = state.data.lead
 		view.legend = state.data.arc == 0
+		view.dashboard_large_text = archive_choice_large
 		screen.add_child(view)
 		var won: bool = await view.run()
 		view.queue_free()
@@ -994,6 +1008,43 @@ func bond_scene(a: String, b: String, rank: int) -> void:
 
 # ---------------------------------------------------------------- the field
 
+func _history_notebook() -> void:
+	var picks := []
+	var facts := state.history_facts()
+	var page := 0
+	while true:
+		if picks.size() == 3:
+			var lines := []
+			for key in picks:
+				lines.append(("Floor hint · " if facts[key].hint else "") + facts[key].label)
+			var answer := await card("KEEP THESE NOTES?", "\n".join(lines) +
+				"\nRetries start with these three. New discoveries last one attempt.",
+				[["keep", "Keep notes"], ["reset", "Choose again"]])
+			if answer == "reset":
+				picks.clear()
+				continue
+			state.data.field.history_notes = picks.duplicate()
+			if not state.save():
+				await card("NOT SAVED", "Your notes are in memory. Continue will use your last successful save.",
+					[["ok", "Continue"]])
+			return
+		var options := state.history_choices(picks)
+		var keys := options.keys()
+		var buttons := []
+		for key in keys.slice(page, page + 3):
+			buttons.append([key, options[key].label.replace(" · ", "\n")])
+		if keys.size() > 3:
+			buttons.append(["more", "More notes"])
+		var hint: bool = options[keys[0]].hint
+		var body := "Floor hint · You haven't learned this yet." if hint else "Choose a fact you've learned."
+		body += "\nOnly these three notes carry into the next fight."
+		var pick := await card("HISTORY · NOTE %d/3" % (picks.size() + 1), body, buttons)
+		if pick == "more":
+			page = page + 3 if page + 3 < keys.size() else 0
+		else:
+			picks.append(pick)
+			page = 0
+
 func field() -> bool:
 	_dress_arc()
 	while true:
@@ -1001,6 +1052,9 @@ func field() -> bool:
 		await _resume_archive_event()
 		var f: Dictionary = state.data.field
 		var n := state.here()
+		if state.history_room() and (n.kind == "start" or n.id not in f.get("done", [])) \
+				and state.won_here().is_empty() and state.history_notes().is_empty():
+			await _history_notebook()
 		if not n.id in f.get("done", []):
 			var ok := await resolve(n)
 			if not ok:
@@ -1009,7 +1063,7 @@ func field() -> bool:
 				return true
 			state.mark_room_done(n.id)
 			if n.kind in ["stairs", "mid"]:
-				if n.kind == "stairs":
+				if n.kind == "stairs" and not (state.data.arc in [2, 3, 4] and f.floor == State.FLOORS.size() - 1):
 					var lines: Array = Story.ARC[state.data.arc].floor
 					await story([lines[state.data.field.floor % lines.size()]])
 				state.next_floor()

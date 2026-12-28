@@ -9,7 +9,7 @@ class FieldProbe extends Campaign:
 	var cards: Array[String] = []
 	var battle_args := []
 
-	func card(title: String, body: String, buttons: Array, _auto_pick := "", _tone := Color.WHITE) -> String:
+	func card(title: String, body: String, buttons: Array, _auto_pick := "", _tone := Color.WHITE, _choice_font_size := 0) -> String:
 		cards.append(title + " " + body)
 		if choose_check and title == "THE SHELF REPORT":
 			return "check"
@@ -78,7 +78,8 @@ func run() -> void:
 	var boss: Dictionary = saved.data.field.map.nodes.back()
 	check(saved.field_floor_count() == 5 and boss.kind == "boss" and saved.node_foes(boss).map(func(foe): return foe[0]) == D.ARCS[1].pair,
 		"floor five ends with the existing Narrators duo")
-	check(State.make_floor(2, 3).nodes.back().kind == "boss", "later arcs keep their existing maps")
+	check(State.make_floor(4, 3).nodes.back().kind == "stairs",
+		"Foundry now leads to its own fifth floor")
 	State.erase()
 	print("ARCHIVE CROSS CHECK PASS" if failures == 0 else "ARCHIVE CROSS CHECK FAIL")
 	quit(0 if failures == 0 else 1)

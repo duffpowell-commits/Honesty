@@ -15,6 +15,12 @@ extends RefCounted
 
 const D = preload("res://campaign/data.gd")
 
+const DASHBOARD_BATON_LIMIT := 2
+const DASHBOARD_DEF_TURNS: int = D.SKILL["e_guard"]["turns"]
+
+var dashboard_baton := false
+var dashboard_def_used := false
+
 var units: Array = []          # Dictionaries; see _fox_unit / _enemy_unit
 var front: Array = []          # unit indices on the player's front line, in role order
 var bench := -1                # the Harness unit, or -1
@@ -43,6 +49,7 @@ var items := {}                # item -> count (shared with the run; the view wr
 ## party: [{id, lv, hp, sp, role, mhp, msp, atk, def, agi, skills}] from the run (state.gd builds it),
 ## role "harness" for the bench. foes: [[enemy id, level], ...].
 func setup(party: Array, foes: Array, opts := {}) -> void:
+	dashboard_baton = opts.get("dashboard_baton", false)
 	diff = opts.get("difficulty", "normal")
 	lead = opts.get("lead", "")
 	rng.seed = opts.get("seed", 1)
@@ -317,6 +324,9 @@ func _next() -> void:
 		u.guard = false
 		phase = "input" if u.side == 0 else "enemy"
 		events.append({"t": "turn", "who": i})
+		if phase == "enemy" and dashboard_baton and not dashboard_def_used and stats.batons >= DASHBOARD_BATON_LIMIT:
+			dashboard_def_used = true
+			_buff(i, "def", 1, DASHBOARD_DEF_TURNS)
 		return
 
 func _front_alive() -> Array:
@@ -396,7 +406,7 @@ func act(a: Dictionary) -> Array:
 ## (a downed fox spends its next turn getting up), or already in this chain; and never to the
 ## Harness from the lead, because the swap would bench the lead.
 func can_baton(to: int) -> bool:
-	if not extra or to < 0 or to == cur or to in chain:
+	if not extra or to < 0 or to >= units.size() or to == cur or to in chain:
 		return false
 	var u: Dictionary = units[to]
 	if u.side != 0 or u.ko or u.down:

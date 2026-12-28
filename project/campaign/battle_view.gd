@@ -27,7 +27,8 @@ var menu := Control.new()      # commands
 var over := Control.new()      # target buttons, cut-ins, banners
 var intel: Label               # the warning about a big move, under the enemies' bars
 var menu_mode := "main"
-var pending := {}              # the action being built (skill picked, waiting for a target)
+var pending := {}              # a Baton Pass awaiting Dashboard confirmation
+var dashboard_large_text := false
 var lead := ""                 # who leads the run (the cards show the job alone: "ORCH LEAD" ran into the next one)
 var legend := false            # the first arc: INFO is gold, so a new player finds it
 var show_menus := false        # autoplay still draws the command menu for a moment (screenshots)
@@ -223,6 +224,10 @@ func _draw_top() -> void:
 		UI.bar(top, Rect2(x + 14, y + 33, bar_w, 9), float(u.hp) / u.mhp, UI.RED)
 	intel = UI.label(top, _warning(), Vector2(W() * 0.2 if wide() else 14.0, all.end.y + 14.0), 18, UI.GOLD, UI.BODY,
 		W() * 0.6 if wide() else W() - 28.0, HORIZONTAL_ALIGNMENT_CENTER)
+	if core.dashboard_baton:
+		var progress := "BATON PASSES %d/%d" % [mini(core.stats.batons, Core.DASHBOARD_BATON_LIMIT), Core.DASHBOARD_BATON_LIMIT]
+		var px := 22 if dashboard_large_text else 18
+		UI.label(top, progress, Vector2(12, all.end.y + 42), px, UI.GOLD, UI.BODY, W() - 24, HORIZONTAL_ALIGNMENT_CENTER)
 
 func _hide_top() -> void:
 	top.hide()
@@ -314,6 +319,9 @@ func _show_menu(mode: String) -> void:
 	if mode == "info":
 		_info()
 		return
+	if mode == "dashboard_confirm":
+		_dashboard_baton_confirm()
+		return
 	var u: Dictionary = core.units[core.cur]
 	arena.select(keys[core.cur], true, D.FOX[u.id].color)
 	arena.shot_turn(keys[core.cur])
@@ -382,7 +390,7 @@ func _show_menu(mode: String) -> void:
 							var swap: bool = a.to == core.bench
 							rows.append(["→ " + to.name + ("  (swap in)" if swap else ""), UI.CYAN, true,
 								"Takes the One More, hits %d%% harder.%s" % [int((D.BATON_BOOST[mini(core.chain.size(), 3)] - 1.0) * 100), " Swaps into %s's role." % u.name if swap else ""],
-								func(): chosen.emit(a)])
+								func(): _pick_baton(a)])
 			if wide():
 				_list_wide(rows)
 				return
@@ -395,6 +403,35 @@ func _show_menu(mode: String) -> void:
 				UI.slide_in(b, Vector2(0, 30), 0.2, k * 0.03)
 			var back := UI.button(menu, "BACK", Rect2(W() - 180, H() - 150 - 4, 160, 60), UI.DIM, 24)
 			back.pressed.connect(func(): _show_menu("main"))
+
+func _pick_baton(action: Dictionary) -> void:
+	if not core.can_baton(action.to):
+		return
+	if core.dashboard_baton and core.stats.batons == Core.DASHBOARD_BATON_LIMIT - 1:
+		pending = action
+		_show_menu("dashboard_confirm")
+	else:
+		chosen.emit(action)
+
+func _dashboard_baton_confirm() -> void:
+	var width := minf(480.0, W() - 32.0)
+	var rect := Rect2((W() - width) / 2.0, (H() - 208.0) / 2.0, width, 208)
+	var panel := UI.panel(menu, rect, Color(0.07, 0.05, 0.09, 0.98), 0.0, UI.GOLD)
+	var px := 28 if dashboard_large_text else 23
+	UI.label(panel, "SECOND BATON PASS", Vector2(20, 10), px, UI.GOLD, UI.SLANT, width - 40, HORIZONTAL_ALIGNMENT_CENTER)
+	var warning := "The next enemy to act gets DEF Up for %d of its turns." % Core.DASHBOARD_DEF_TURNS
+	UI.label(panel, warning, Vector2(20, 54), px, UI.CREAM, UI.BODY, width - 40, HORIZONTAL_ALIGNMENT_CENTER)
+	var button_width := (width - 52.0) / 2.0
+	var back := UI.button(panel, "BACK", Rect2(20, 130, button_width, 66), QUIET, px, 0.0)
+	var confirm := UI.button(panel, "PASS BATON", Rect2(width - 20 - button_width, 130, button_width, 66), UI.CYAN, px, 0.0)
+	back.pressed.connect(func():
+		pending = {}
+		_show_menu("baton"))
+	confirm.pressed.connect(func():
+		var action := pending
+		pending = {}
+		if not action.is_empty() and core.can_baton(action.to):
+			chosen.emit(action))
 
 const QUIET := Color(0.25, 0.2, 0.31, 0.95)      # the commands you need less often
 
@@ -679,6 +716,8 @@ func _present(ev: Array) -> void:
 					arena.hem_in(null, who)
 					arena.shot_foe(who, 0.4)
 					await _wait(0.35)
+			"buff":
+				_result(e)
 			"stand":
 				arena.stand_up(keys[e.who])
 				_float_text(core.units[e.who].name + " gets up", UI.DIM)
