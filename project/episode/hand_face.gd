@@ -2,10 +2,10 @@ extends RefCounted
 ## One per visible hand rig. VigMover alone owns third_blink.
 const KEYS := ["jaw_open","bare","smile","frown","snarl","brow_up","brow_down","brow_sad","blink"]
 const MOODS := {
-	"happy": {"smile":0.40,"brow_up":0.22},
-	"angry": {"bare":0.13,"snarl":0.16,"brow_down":0.44},
-	"worried": {"frown":0.24,"brow_sad":0.45},
-	"smug": {"smile":0.25,"brow_down":0.12},
+	"happy": {"smile":0.80,"brow_up":0.60},
+	"angry": {"bare":0.35,"snarl":0.45,"brow_down":0.95},
+	"worried": {"frown":0.65,"brow_sad":1.0,"brow_up":0.25},
+	"smug": {"smile":0.60,"brow_down":0.25,"blink":0.0},
 }
 var mesh: MeshInstance3D
 var slots := {}

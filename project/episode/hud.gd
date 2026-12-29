@@ -12,11 +12,12 @@ const Rules = preload("res://episode/rules.gd")
 const Kit = preload("res://episode/kit.gd")
 const Voice = preload("res://voice.gd")
 const Licenses = preload("res://licenses.gd")
+const Plate = preload("res://skin/plate.gd")
 const INK := Color("#141219")
 const CHAR := Color("#211f29")
 const GOLD := Color("#f2bf73")
 const CREAM := Color("#f7f2df")
-const DIM := Color("#a79fb3")
+const DIM := Color("#b9a792")
 const RED := Color("#ff6a5c")
 const GREEN := Color("#8fe3b4")
 const FABLE := Color("#3fe6ff")
@@ -851,17 +852,29 @@ static func build_id() -> String:
 
 func _panel(r: Rect2, fill := Color(CHAR, 0.92), edge := Color(GOLD, 0.55), radius := 10.0) -> Panel:
 	var p := Panel.new()
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = fill
-	sb.border_color = edge
-	sb.set_border_width_all(maxi(1, int(1.5 * k)) if radius > 0 else 0)
-	sb.set_corner_radius_all(int(radius * k))
-	p.add_theme_stylebox_override("panel", sb)
+	if radius > 0 and fill.v > 0.3:         # a lit Focus pip, a fox's colour beside his line
+		var pip := Plate.make(fill, 0.0, Color(0, 0, 0, 0), radius * k * 0.7)
+		pip.trim = maxf(1.0, 0.9 * k)
+		p.add_theme_stylebox_override("panel", pip)
+	elif radius > 0:
+		p.add_theme_stylebox_override("panel", _board(fill.a, edge, radius))
+	else:                                   # the shade behind a card, not a thing
+		var shade := StyleBoxFlat.new()
+		shade.bg_color = Color(0.07, 0.045, 0.03, fill.a) if fill.v < 0.12 else fill
+		p.add_theme_stylebox_override("panel", shade)
 	p.position = r.position
 	p.size = r.size
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_child(p)
 	return p
+
+## A walnut board with a brass edge; `edge` in any other colour is let in beside the brass (whose line it is).
+func _board(alpha: float, edge: Color, radius: float) -> StyleBox:
+	var b := Plate.make(Color(0.07, 0.05, 0.09, alpha), 0.0, Color(edge, 1.0), radius * k * 0.7)
+	b.color = Color(Plate.BOARD, maxf(alpha, 0.94))
+	b.edge = Color(Plate.EDGE, clampf(edge.a + 0.35, 0.0, 1.0))
+	b.trim = maxf(1.5, 1.6 * k)
+	return b
 
 ## Font size on screen: the layout's scale, and the player's "larger text" on everything.
 func _px(px: int) -> float:
@@ -913,16 +926,15 @@ func _button(r: Rect2, title: String, sub: String, tint_i: int, enabled: bool, a
 	if tint_i == 3 and rules != null and rules.fable:
 		tint = FABLE
 	for state in ["normal", "hover", "pressed", "disabled"]:
-		var sb := StyleBoxFlat.new()
-		sb.bg_color = {"normal": Color(CHAR, 0.96), "hover": Color("#2c2936"), "pressed": Color("#4a3f2c"), "disabled": Color(INK, 0.9)}[state]
-		sb.border_color = tint if enabled else Color(tint, 0.3)
-		sb.set_border_width_all(maxi(1, int(1.5 * k)))
-		sb.border_width_left = int(6 * k)
+		var sb := _board(1.0, GOLD, 9.0)
+		sb.color = {"normal": Color("#5c3a24"), "hover": Color("#5c3a24"), "pressed": Color("#4a2e1c"), "disabled": Color("#2a1c15")}[state]
+		sb.sunk = state == "pressed"
+		sb.tab = tint if enabled else Color(tint.darkened(0.55), 1.0)
+		sb.edge = Color(Plate.EDGE, 1.0 if enabled else 0.35)
 		if enabled and key == guide.get("key", "") and key != "":
-			sb.border_color = GOLD
-			sb.set_border_width_all(maxi(3, roundi(3 * k)))
-			sb.bg_color = Color("#392e21")
-		sb.set_corner_radius_all(int(9 * k))
+			sb.color = Color("#8a5a32")
+			sb.inlay = Color("#ffcf6b")
+			sb.trim = maxf(3.0, 3.0 * k)
 		b.add_theme_stylebox_override(state, sb)
 	b.pressed.connect(action)
 	box.add_child(b)

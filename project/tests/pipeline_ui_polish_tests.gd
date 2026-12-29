@@ -65,7 +65,7 @@ func _run() -> void:
 			if not card is Button:
 				continue
 			cards += 1
-			var style := card.get_theme_stylebox("normal") as StyleBoxFlat
+			var style: StyleBox = card.get_theme_stylebox("normal")
 			var safe_x: float = absf(style.skew.x) * card.size.y / 2.0 + 6.0
 			var labels: Array[Node] = card.find_children("*", "Label", true, false)
 			var ok := labels.size() == (4 if canvas.x > canvas.y else 3)

@@ -15,6 +15,7 @@ const Opening = preload("res://episode/episode.gd")
 const Story = preload("res://campaign/story.gd")
 const Archive = preload("res://campaign/archive_events.gd")
 const Arena = preload("res://campaign/arena.gd")
+const Moods = preload("res://campaign/moods.gd")
 const BattleView = preload("res://campaign/battle_view.gd")
 const Auto = preload("res://campaign/autoplayer.gd")
 const Acting = preload("res://episode/acting.gd")
@@ -231,11 +232,14 @@ func screen_ready(what: String) -> void:
 		await check_screen.call(self, what)
 
 func backdrop(alpha := 0.93) -> void:
-	var dim := ColorRect.new()
-	dim.color = Color(0.05, 0.04, 0.07, alpha)
-	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	screen.add_child(dim)
+	var wall := TextureRect.new()      # the studio's dark panelling
+	wall.texture = UI.Plate.WALNUT
+	wall.stretch_mode = TextureRect.STRETCH_TILE
+	wall.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+	wall.modulate = Color(0.15, 0.095, 0.07, alpha)
+	wall.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	wall.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	screen.add_child(wall)
 
 func tap_button(text: String, rect: Rect2, id: String, color := UI.GOLD, size := 28, enabled := true, skew := -0.18) -> Button:
 	var b := UI.button(screen, text, rect, color, size, skew, enabled)
@@ -489,7 +493,7 @@ func _title(loaded: Dictionary) -> void:
 func _draw_title(has_save: bool) -> void:
 	UI.clear(screen)
 	if not wide():
-		UI.label(screen, "TOTAL FOXUP", Vector2(0, 70), 72, UI.GOLD, UI.SLANT, W(), HORIZONTAL_ALIGNMENT_CENTER)
+		UI.logo(screen, W() / 2.0, 24, minf(W() - 40.0, 420.0))
 		UI.label(screen, "THE FULL AUTOMATION", Vector2(0, 160), 30, UI.CREAM, UI.SLANT, W(), HORIZONTAL_ALIGNMENT_CENTER)
 		UI.label(screen, "A campaign in five arcs", Vector2(0, 204), 18, UI.DIM, UI.BODY, W(), HORIZONTAL_ALIGNMENT_CENTER)
 		var y := H() - 330
@@ -500,7 +504,7 @@ func _draw_title(has_save: bool) -> void:
 		tap_button("PROLOGUE: THE MORNING", Rect2(60, y + 78, W() - 120, 64), "prologue", UI.DIM, 24)
 		return
 	# Sideways: the name across the top, the crew in the middle, the buttons in a row along the bottom.
-	UI.label(screen, "TOTAL FOXUP", Vector2(0, 18), 64, UI.GOLD, UI.SLANT, W(), HORIZONTAL_ALIGNMENT_CENTER)
+	UI.logo(screen, W() / 2.0, 2, 268)
 	UI.label(screen, "THE FULL AUTOMATION", Vector2(0, 96), 28, UI.CREAM, UI.SLANT, W(), HORIZONTAL_ALIGNMENT_CENTER)
 	UI.label(screen, "A campaign in five arcs", Vector2(0, 136), 17, UI.DIM, UI.BODY, W(), HORIZONTAL_ALIGNMENT_CENTER)
 	var row := [["new", "NEW CAMPAIGN", UI.CREAM if has_save else UI.GOLD, 28], ["prologue", "PROLOGUE: THE MORNING", UI.DIM, 20]]
@@ -537,15 +541,16 @@ func _draw_lead(animate: bool) -> void:
 		var id: String = D.FOXES[k]
 		var f: Dictionary = D.FOX[id]
 		var b: Button
+		var ink: Color = UI.style(Color(f.color, 0.95)).ink()
 		if tall:
 			var y := 150 + k * h
-			b = tap_button("", Rect2(16, y, W() - 32, h - 10), id, Color(f.color, 0.85), 20, true)
+			b = tap_button("", Rect2(16, y, W() - 32, h - 10), id, Color(f.color, 0.95), 20, true)
 			UI.portrait(b, id, Rect2(10, 8, h - 26, h - 26))
-			UI.label(b, f.name + " · " + f.title, Vector2(h, 6), 26, UI.INK, UI.SLANT, W() - h - 60)
+			UI.label(b, f.name + " · " + f.title, Vector2(h, 6), 26, ink, UI.SLANT, W() - h - 60)
 			# Strong and weak on their own lines: on one line the mono text wrapped under the blurb
 			# and the two overlapped on a phone (Duff, Dec 18).
-			UI.label(b, "Strong: %s\nWeak to: %s" % [D.TYPE_NAMES[f.native], D.TYPE_NAMES[f.weak]], Vector2(h, 40), 16, UI.INK, UI.MONO, W() - h - 60)
-			UI.label(b, f.blurb, Vector2(h, 86), 15, UI.INK, UI.BODY, W() - h - 60)
+			UI.label(b, "Strong: %s\nWeak to: %s" % [D.TYPE_NAMES[f.native], D.TYPE_NAMES[f.weak]], Vector2(h, 40), 16, ink, UI.MONO, W() - h - 60)
+			UI.label(b, f.blurb, Vector2(h, 86), 15, ink, UI.BODY, W() - h - 60)
 		else:
 			# Sideways: five tall cards side by side, portrait on top.
 			var ch := H() - top - 12.0
@@ -554,7 +559,7 @@ func _draw_lead(animate: bool) -> void:
 			var inset := ceilf(absf(lead_card_skew) * ch / 2.0) + 10.0
 			var inner := card_width - 2.0 * inset
 			var pic := minf(inner, ch * 0.32)
-			b = tap_button("", Rect2(16 + k * cw, top, card_width, ch), id, Color(f.color, 0.85), 20, true, lead_card_skew)
+			b = tap_button("", Rect2(16 + k * cw, top, card_width, ch), id, Color(f.color, 0.95), 20, true, lead_card_skew)
 			UI.portrait(b, id, Rect2((card_width - pic) / 2.0, 8, pic, pic))
 			var copy := VBoxContainer.new()
 			copy.position = Vector2(inset, pic + 14.0)
@@ -566,7 +571,7 @@ func _draw_lead(animate: bool) -> void:
 				["Strong: %s\nWeak to: %s" % [D.TYPE_NAMES[f.native], D.TYPE_NAMES[f.weak]], 14, UI.MONO],
 				[f.blurb, 14, UI.BODY]]
 			for detail in details:
-				UI.label(copy, detail[0], Vector2.ZERO, detail[1], UI.INK, detail[2], inner)
+				UI.label(copy, detail[0], Vector2.ZERO, detail[1], ink, detail[2], inner)
 		# Dark text on a light card: no dark outline on any of it, or the small lines smear (Duff, Dec 18).
 		for label in b.find_children("*", "Label", true, false):
 			label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0))
@@ -683,19 +688,8 @@ func _gesture_for(words: String) -> String:
 	said += 1
 	return Acting.for_line(w, said)
 
-## A mood for the line, so ears, head and (on rigs that have them) brows react. The approved fox
-## rigs have no face bones, so on them this moves the ears and head only.
 func _mood_for(words: String) -> String:
-	var w := words.to_lower()
-	if w.ends_with("?") or "panic" in w or "worse" in w or "blind" in w:
-		return "worried"
-	if w.ends_with("!") or "we go" in w or "get them" in w:
-		return "angry"
-	if "record" in w or "criminal" in w or "nobody" in w:
-		return "smug"
-	if "thank" in w or "nice" in w or "good" in w:
-		return "happy"
-	return "calm"   # not in Acting.MOODS: clears the last line's mood instead of keeping it
+	return Moods.of(words)
 
 func _say(who: String, words: String) -> void:
 	UI.clear(screen)
@@ -753,9 +747,9 @@ func _draw_say(who: String, words: String, animate: bool) -> void:
 	var p := UI.panel(screen, box, Color(0.06, 0.05, 0.08, 0.94), 0.0, UI.color_of(who) if who != "" else UI.DIM)
 	if who != "" and who != "crew":
 		UI.portrait(p, who, Rect2(14, -64, 110, 110), _mood_for(words))
-		UI.label(p, UI.name_of(who), Vector2(136, -44), 30, UI.color_of(who), UI.SLANT)
+		UI.nameplate(p, UI.name_of(who), Vector2(142, -42), 28, UI.color_of(who))
 	elif who == "crew":
-		UI.label(p, "Everyone", Vector2(20, -44), 30, UI.GOLD, UI.SLANT)
+		UI.nameplate(p, "Everyone", Vector2(26, -42), 28, UI.GOLD)
 	var text: Rect2 = lay.text
 	var l := UI.label(p, words, text.position - box.position, UI.SAY_SIZE, UI.CREAM if who != "" else UI.GOLD, UI.BODY, text.size.x)
 	say_label = l
@@ -817,7 +811,7 @@ func _draw_roles(note: String) -> void:
 		var who: String = state.data.roles[r]
 		var cell := Rect2(16, top + k * h, cw, h - 10) if tall else Rect2(16 + (k / 3) * cw, top + (k % 3) * h, cw - 10, h - 10)
 		var tw := cell.size.x - h - 18
-		var b := tap_button("", cell, "role:" + r, Color(role.color, 0.25), 18)
+		var b := tap_button("", cell, "role:" + r, role.color.darkened(0.62), 18)
 		UI.portrait(b, who, Rect2(10, 8, h - 28, h - 28))
 		UI.label(b, role.name.to_upper() + " · " + D.FOX[who].name + " Lv %d" % state.data.foxes[who].lv, Vector2(h, 4), 19, role.color, UI.SLANT, tw)
 		UI.label(b, role.text, Vector2(h, 34), 14, UI.CREAM, UI.BODY, tw)
@@ -848,10 +842,11 @@ func _draw_pick(title: String, pool: Array, animate: bool) -> void:
 	for k in pool.size():
 		var id: String = pool[k]
 		var cell := Rect2(16, top + k * h, cw, h - 10) if tall else Rect2(16 + (k / rows) * cw, top + (k % rows) * h, cw - 10, h - 10)
-		var b := tap_button("", cell, id, Color(D.FOX[id].color, 0.8), 20)
+		var b := tap_button("", cell, id, Color(D.FOX[id].color, 0.95), 20)
+		var ink: Color = UI.style(Color(D.FOX[id].color, 0.95)).ink()
 		UI.portrait(b, id, Rect2(8, 6, h - 22, h - 22))
-		UI.label(b, "%s  Lv %d  ·  %s" % [D.FOX[id].name, state.data.foxes[id].lv, D.ROLE.get(state.role_of(id), {"name": "-"}).name], Vector2(h, 10), 24, UI.INK, UI.SLANT, cell.size.x - h - 18)
-		UI.label(b, "HP %d/%d  SP %d/%d" % [state.hp_of(id), state.stats_of(id).mhp, state.sp_of(id), state.stats_of(id).msp], Vector2(h, 46), 16, UI.INK, UI.MONO)
+		UI.label(b, "%s  Lv %d  ·  %s" % [D.FOX[id].name, state.data.foxes[id].lv, D.ROLE.get(state.role_of(id), {"name": "-"}).name], Vector2(h, 10), 24, ink, UI.SLANT, cell.size.x - h - 18)
+		UI.label(b, "HP %d/%d  SP %d/%d" % [state.hp_of(id), state.stats_of(id).mhp, state.sp_of(id), state.stats_of(id).msp], Vector2(h, 46), 16, ink, UI.MONO)
 		if animate:
 			UI.slide_in(b, Vector2(W(), 0), 0.2, k * 0.04)
 
@@ -1399,18 +1394,21 @@ func _draw_map() -> void:
 	var nexts: Array = state.next_nodes()
 	for n in map.nodes:
 		var p: Vector2 = pos[n.id]
-		var icon: String = {"start": "o", "battle": "VS", "hook": "H", "rest": "Zz", "cache": "$", "event": "?", "stairs": "v", "mid": "!!", "boss": "!!!"}[n.kind]
+		var icon: String = n.kind
 		var col: Color = {"battle": UI.CREAM, "hook": UI.CYAN, "rest": UI.GREEN, "cache": UI.GOLD, "event": Color("#c58cff"), "stairs": UI.DIM, "mid": UI.RED, "boss": UI.RED, "start": UI.DIM}[n.kind]
 		var false_green := state.pipeline_false_green(n)
 		if false_green:
-			icon = "?"
+			icon = "light"
 			col = UI.GREEN
 		var can: bool = n.id in nexts
 		var here: bool = n.id == f.at
 		var sz := 74.0 if n.kind in ["mid", "boss"] else (62.0 if tall else 66.0)
 		if can:
-			var b := tap_button(icon, Rect2(p - Vector2(sz, sz) / 2, Vector2(sz, sz)), "n%d" % n.id, col, 30, true)
-			b.add_theme_stylebox_override("normal", UI.style(col, 0.0, UI.CREAM, int(sz / 2)))
+			var b := tap_button("", Rect2(p - Vector2(sz, sz) / 2, Vector2(sz, sz)), "n%d" % n.id, col, 30, true)
+			b.set_meta("label", n.kind.capitalize())
+			for look in ["normal", "hover", "pressed"]:
+				b.add_theme_stylebox_override(look, _medallion(col, sz, true, look == "pressed"))
+			_map_icon(b, icon, sz)
 			UI.pop_in(b, 0.25)
 			if not prefs.reduce:
 				var t := b.create_tween().set_loops()
@@ -1418,14 +1416,37 @@ func _draw_map() -> void:
 				t.tween_property(b, "scale", Vector2.ONE, 0.5).set_trans(Tween.TRANS_SINE)
 			UI.label(screen, "Green light" if false_green else ("Mid-boss" if n.kind == "mid" else n.kind.capitalize()), p + Vector2(-60, sz / 2), 14, col, UI.BODY, 120, HORIZONTAL_ALIGNMENT_CENTER)
 		else:
-			var dot := UI.panel(screen, Rect2(p - Vector2(sz, sz) / 2.6, Vector2(sz, sz) / 1.3), Color(col, 0.55 if n.id in visited else 0.22), 0.0, UI.GOLD if here else Color(0, 0, 0, 0))
-			dot.add_theme_stylebox_override("panel", UI.style(Color(col, 0.55 if n.id in visited else 0.22), 0.0, UI.GOLD if here else Color(0, 0, 0, 0), int(sz / 2.6)))
-			UI.label(screen, icon, p - Vector2(20, 18), 26, Color(UI.INK, 0.8), UI.BODY, 40, HORIZONTAL_ALIGNMENT_CENTER)
+			var small := sz / 1.3
+			var dot := UI.panel(screen, Rect2(p - Vector2(small, small) / 2, Vector2(small, small)), UI.INK)
+			dot.add_theme_stylebox_override("panel", _medallion(UI.GOLD if here else col, small, here))
+			_map_icon(dot, icon, small)
+			# Not yet, or been there: the brass is dull. (Dimmed, not see-through: the lines run under it.)
+			dot.modulate = Color.WHITE if here else (Color(0.62, 0.58, 0.55) if n.id in visited else Color(0.42, 0.39, 0.38))
 	tap_button("MENU", Rect2(16, H() - 84, 150, 64), "menu", UI.DIM, 24)
 	if tall:
 		UI.label(screen, "Tap a glowing node", Vector2(180, H() - 64), 18, UI.DIM, UI.BODY)
 	else:
 		UI.label(screen, "Tap a glowing node", Vector2(16, H() - 112), 18, UI.DIM, UI.BODY, side - 28)
+
+## A room on the floor's map: a round walnut medallion with a brass rim and the room's own colour let into it.
+func _medallion(col: Color, size: float, lit: bool, held := false) -> StyleBox:
+	var m := UI.style(Color(0.10, 0.07, 0.05, 1.0), 0.0, col, int(size / 2.0))
+	m.color = Color("#4a2f20").lerp(col, 0.16)
+	m.inlay = col if lit else col.darkened(0.25)
+	m.trim = 3.5
+	m.sunk = held
+	return m
+
+func _map_icon(on: Control, name: String, size: float) -> void:
+	var t := TextureRect.new()
+	t.texture = load("res://skin/icons/%s.png" % name)
+	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	t.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	t.size = Vector2(size, size) * 0.68
+	t.position = Vector2(size, size) * 0.16
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	on.add_child(t)
 
 func _auto_next() -> int:
 	var opts: Array = state.next_nodes()

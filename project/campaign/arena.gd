@@ -798,7 +798,7 @@ func _stars(a: Dictionary, on: bool) -> void:
 	s.position = Vector3(0, a.height + 0.15 if a.kind == "fox" else a.height * 0.6, 0)      # over an enemy that is lying down
 	for k in 4:
 		var ang := TAU * k / 4.0
-		Kit.ball(s, 0.06, Vector3(cos(ang) * 0.3, 0, sin(ang) * 0.3), Color("#ffe27a"), 2.0)
+		Kit.star(s, 0.11, Vector3(cos(ang) * 0.32, 0, sin(ang) * 0.32)).rotation.y = -ang + PI / 2.0
 	a.stars = s
 
 func knock_out(key: String) -> void:
