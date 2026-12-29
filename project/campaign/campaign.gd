@@ -1420,8 +1420,8 @@ func _draw_map() -> void:
 			var dot := UI.panel(screen, Rect2(p - Vector2(small, small) / 2, Vector2(small, small)), UI.INK)
 			dot.add_theme_stylebox_override("panel", _medallion(UI.GOLD if here else col, small, here))
 			_map_icon(dot, icon, small)
-			# Not yet, or been there: the brass is dull. (Dimmed, not see-through: the lines run under it.)
-			dot.modulate = Color.WHITE if here else (Color(0.62, 0.58, 0.55) if n.id in visited else Color(0.42, 0.39, 0.38))
+			# Not yet, or been there (duller still): (Dimmed, not see-through: the lines run under it.)
+			dot.modulate = Color.WHITE if here else (Color(0.52, 0.48, 0.46) if n.id in visited else Color(0.70, 0.66, 0.64))
 	tap_button("MENU", Rect2(16, H() - 84, 150, 64), "menu", UI.DIM, 24)
 	if tall:
 		UI.label(screen, "Tap a glowing node", Vector2(180, H() - 64), 18, UI.DIM, UI.BODY)

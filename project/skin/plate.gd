@@ -62,7 +62,7 @@ static func make(asked: Color, slant := 0.0, border := Color(0, 0, 0, 0), corner
 
 ## Letters that read on it.
 func ink() -> Color:
-	return Color("#1d120b") if material != "walnut" and color.get_luminance() > 0.38 else Color("#f7f2df")
+	return Color("#1d120b") if material != "walnut" and color.get_luminance() > 0.45 else Color("#f7f2df")
 
 func _get_draw_rect(rect: Rect2) -> Rect2:
 	return rect.grow(6.0).grow_individual(absf(skew.x) * rect.size.y / 2.0, 0, absf(skew.x) * rect.size.y / 2.0, 0)

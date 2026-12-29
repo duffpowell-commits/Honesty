@@ -72,6 +72,9 @@ static func button(parent: Node, text: String, rect: Rect2, color := GOLD, size 
 	b.add_theme_font_override("font", SLANT)
 	b.add_theme_font_size_override("font_size", size)
 	var plate := style(color, skew)
+	if rect.size.x < 90.0:      # INFO, upright: the words need the room more than the margins do
+		plate.content_margin_left = 6
+		plate.content_margin_right = 6
 	var ink: Color = plate.ink()
 	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 		b.add_theme_color_override(state, ink)

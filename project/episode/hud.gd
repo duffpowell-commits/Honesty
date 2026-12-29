@@ -13,6 +13,8 @@ const Kit = preload("res://episode/kit.gd")
 const Voice = preload("res://voice.gd")
 const Licenses = preload("res://licenses.gd")
 const Plate = preload("res://skin/plate.gd")
+const GOLD_LOGO := preload("res://title/logo.png")
+const GAME := "TOTAL FOXUP"
 const INK := Color("#141219")
 const CHAR := Color("#211f29")
 const GOLD := Color("#f2bf73")
@@ -303,7 +305,15 @@ func _tall(s: Vector2) -> void:
 	var bar_h := rows * 54.0 * k + maxi(0, rows - 1) * 5.0 * k
 	var bar := Rect2(pad, s.y - pad - bar_h, s.x - 2 * pad, bar_h)
 	var y := stage_rect.size.y
-	_panel(Rect2(0, y, s.x, s.y - y), INK, INK, 0)
+	var wall := TextureRect.new()          # the studio's dark panelling, under the scene
+	wall.texture = Plate.WALNUT
+	wall.stretch_mode = TextureRect.STRETCH_TILE
+	wall.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+	wall.modulate = Color(0.15, 0.095, 0.07)
+	wall.position = Vector2(0, y)
+	wall.size = Vector2(s.x, s.y - y)
+	wall.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(wall)
 	y += 6 * k
 	var bottom := _guide_above(bar)
 	var talk_h := maxf(_talk_height(bar.size.x), 70 * k) if words != "" else 0.0
@@ -585,6 +595,10 @@ func _card(s: Vector2) -> void:
 	# Measure the wrapped heading at the same inset as the subtitle before centering the card.
 	var title := _text(card.get("title", ""), Rect2(0, 0, w - 32 * k, 36 * k), 26, tone, Kit.TITLE_FONT, HORIZONTAL_ALIGNMENT_CENTER)
 	var title_h := maxf(36 * k, title.get_minimum_size().y)
+	var name_w := minf(w - 60 * k, 300 * k)
+	if title.text == GAME:                 # the game's name is the gold logo, here as on the sideways title
+		title_h = name_w * GOLD_LOGO.get_height() / GOLD_LOGO.get_width()
+		title.self_modulate.a = 0.0
 	title.size.y = title_h
 	title.set_meta("box", title_h)
 	var h := 26 * k + art + title_h + 4 * k + sub_h + body_h + (64 * k if not buttons.is_empty() else 12 * k)
@@ -603,6 +617,15 @@ func _card(s: Vector2) -> void:
 		box.add_child(pic)
 		y += art
 	title.position = Vector2(r.position.x + 16 * k, y)
+	if title.text == GAME:
+		var gold := TextureRect.new()
+		gold.texture = GOLD_LOGO
+		gold.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		gold.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		gold.position = Vector2(r.get_center().x - name_w / 2.0, y)
+		gold.size = Vector2(name_w, title_h)
+		gold.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		box.add_child(gold)
 	y += title_h + 2 * k
 	if card.get("sub", "") != "":
 		_text(card.sub, Rect2(r.position.x + 16 * k, y, w - 32 * k, sub_h - 4 * k), 13, CREAM, Kit.MONO_FONT, HORIZONTAL_ALIGNMENT_CENTER)
