@@ -181,7 +181,8 @@ func _run() -> void:
 		peak = maxf(peak, lid.get_blend_shape_value(closed))
 		for shape in lid.get_blend_shape_count():
 			var on_paw: bool = str(lid.mesh.get_blend_shape_name(shape)).get_slice("_", 0) in ["open", "point"]
-			if shape != closed and not on_paw:      # his paws share the mesh; they may still be closing after the point
+			# His paws share the mesh and may still be closing after the point; his two everyday eyes blink (hand_face.gd).
+			if shape != closed and not on_paw and str(lid.mesh.get_blend_shape_name(shape)) != "blink":
 				other = maxf(other, absf(lid.get_blend_shape_value(shape)))
 	check(m.blinks > blinks_before and peak >= 0.75, "standing in play he blinks his third eye (peak %.2f)" % peak)
 	check(other == 0.0, "and nothing else on his face moves")
