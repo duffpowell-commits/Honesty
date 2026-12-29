@@ -714,7 +714,7 @@ func _say(who: String, words: String) -> void:
 				arena.shot_face(key, 0.45)
 			else:
 				arena.shot_speaker(key, func(): return UI.say_layout(words, W(), H(), wide()).box.position.y / H(), 0.45)
-			arena.talk(key, clampf(words.length() * 0.05, 0.8, 3.5))
+			arena.talk(key, clampf(words.length() * 0.05, 0.8, 3.5), words)
 			arena.pose(key, gesture, _mood_for(words))
 		else:
 			arena.shot_enemy(key, 0.45)
@@ -725,6 +725,7 @@ func _say(who: String, words: String) -> void:
 	if autoplay:
 		await get_tree().create_timer(maxf(0.05, linger * Engine.time_scale)).timeout
 		await screen_ready("say:" + who)
+		_reset_line_faces()
 		redraw = Callable()
 		return
 	var id := await wait_for(["next", "skip"])
@@ -734,8 +735,14 @@ func _say(who: String, words: String) -> void:
 		say_label.visible_ratio = 1.0
 		redraw = again
 		id = await wait_for(["next", "skip"])
+	_reset_line_faces()
 	if id == "skip":
 		skipping = true
+
+func _reset_line_faces() -> void:
+	for actor in arena.actors.values():
+		if actor.get("act") != null:
+			actor.act.reset_hand_face()
 
 ## The dialogue box for one line. `animate` types the words out; a redraw (the phone turned) shows
 ## them whole.

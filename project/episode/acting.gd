@@ -55,7 +55,7 @@ const MOODS := {
 ## Each fox carries itself differently: how the tail goes, how still the head is, what the ears do.
 const HABITS := [
 	{"tail": [14.0, 0.9], "sway": 1.2, "ear": 0.0, "bob": 0.0},     # Vig: unhurried
-	{"tail": [30.0, 3.1], "sway": 3.0, "ear": 0.0, "bob": 2.4},     # Blitzo: can't stand still
+	{"tail": [20.0, 1.3], "sway": 3.0, "ear": 0.0, "bob": 2.4},     # Blitzo: the biggest wag, at the crew's pace
 	{"tail": [5.0, 0.6], "sway": 0.6, "ear": 14.0, "bob": 0.0},     # Torque: ears like radar dishes
 	{"tail": [10.0, 1.6], "sway": 1.6, "ear": 6.0, "bob": 0.6},     # Claude: a twitch when he thinks
 	{"tail": [9.0, 0.7], "sway": 0.9, "ear": 0.0, "bob": 0.0},      # Draper: all the time in the world
@@ -112,6 +112,16 @@ const BLEND := 0.22
 const RIG_NAMES := {"armL": "upperarm_r", "elbowL": "lowerarm_r", "pawL": "hand_r", "armR": "upperarm_l",
 	"elbowR": "lowerarm_l", "pawR": "hand_l", "earL": "ear_r", "earR": "ear_l", "head": "Head",
 	"chest": "spine_03", "tail": "tail_01", "brush": "tail_02"}
+
+const HandFace = preload("res://episode/hand_face.gd")
+var hand_face: HandFace
+
+func bind_hand_face() -> void:
+	hand_face = HandFace.new(mover.fox, who)
+
+func reset_hand_face() -> void:
+	if hand_face:
+		hand_face.reset()
 
 var mover: Node3D
 var skel: Skeleton3D
@@ -186,13 +196,17 @@ func play(steps: Array) -> void:
 
 func mood(name: String) -> void:
 	face_to = MOODS.get(name, {})
+	if hand_face:
+		hand_face.mood(name)
 
-func talk(seconds: float) -> void:
+func talk(seconds: float, words := "") -> void:
 	talking = seconds
+	if hand_face:
+		hand_face.speak(seconds, words)
 
 ## Says a line. If nothing else is asked of him, it may get a small gesture (hand-built foxes only).
 func line(words: String, seconds: float) -> void:
-	talk(seconds)
+	talk(seconds, words)
 	spoken += 1
 	if not arms.is_empty() and pose_name == "" and queue.is_empty():
 		gesture(for_line(words, spoken))
@@ -220,6 +234,7 @@ func busy() -> bool:
 func freeze(on: bool) -> void:
 	frozen = {}
 	if on:
+		reset_hand_face()
 		for b in skel.get_bone_count():
 			frozen[b] = skel.get_bone_pose(b)
 
@@ -254,6 +269,8 @@ func apply(delta: float) -> void:
 			skel.set_bone_pose(b, frozen[b])
 		return
 	clock += delta
+	if hand_face:
+		hand_face.sample(delta, clock, still)
 	if t < 1.0:
 		t = minf(1.0, t + delta / span)
 	elif hold > 0.0:

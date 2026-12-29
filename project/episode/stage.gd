@@ -285,6 +285,7 @@ func _cast() -> void:
 		var body: Node3D = m.get("ground") if m.get("ground") != null else m
 		_shadow(body)
 		acts.append(Acting.new(m, i))
+		acts.back().bind_hand_face()
 		var tag := Kit.sign(body, n.capitalize(), Vector3(0, 2.08, 0), 30, TAG_COLORS[i], Kit.UI_FONT)
 		tag.hide()
 		tags.append(tag)
