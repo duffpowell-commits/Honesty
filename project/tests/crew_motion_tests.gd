@@ -343,6 +343,14 @@ func _shown(shape: Vector2i, still: bool) -> void:
 			var a: Dictionary = arena.actors[view.keys[i]]
 			check(a.root.position.distance_to(a.home) < 0.03, "%s is in his place after %s" % [view.keys[i], k.name] + how)
 		turn += 1
+	# SHIP IT on two who are down, and one of them lives through it: he gets up, as the rules have him.
+	for i in foes:
+		arena.knock_down(view.keys[i])
+	view.core.units[foes[1]].ko = true
+	await view._present([{"t": "all_out", "who": crew[0], "crew": crew.duplicate()}, {"t": "hit", "src": crew[0], "dst": foes[0], "dmg": 9, "aff": "", "crit": false, "down": false, "ko": false, "type": "none"},
+		{"t": "hit", "src": crew[0], "dst": foes[1], "dmg": 9, "aff": "", "crit": false, "down": false, "ko": true, "type": "none"}])
+	check(not arena.actors[view.keys[foes[0]]].down, "an enemy who lives through SHIP IT gets up again" + how)
+	check(arena.actors[view.keys[foes[1]]].ko, "and one who doesn't stays down" + how)
 	layer.queue_free()
 	for id in arena.actors.keys():
 		arena.remove(id)
