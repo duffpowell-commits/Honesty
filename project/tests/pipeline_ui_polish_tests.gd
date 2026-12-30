@@ -22,11 +22,17 @@ class ArenaProbe extends Arena:
 	func hem_in(_point = null, _but := "") -> void:
 		pass
 
-	func lunge(_key: String, _target_key: String, _kind := "melee") -> float:
+	func lunge(_key: String, _target_key: String, _kind := "melee", _move := "attack", _late := 0.0) -> float:
 		return 0.0
 
 	func shot_foe(_key: String, _time := 0.5, _by := "") -> void:
 		pass
+
+	func shot_strike(_key: String, _target_key: String, _time := 0.3, _move := "attack") -> void:
+		pass
+
+	func busy_for(_key: String) -> float:
+		return 0.0
 
 class HitProbe extends View:
 	var at_feedback: Array[String] = []

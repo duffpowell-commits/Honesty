@@ -158,6 +158,7 @@ var moment := 0.0              # seconds the gesture still has, 0 when it has no
 var walking := 0.0             # 0 standing, 1 walking: the arms swing against the legs
 var lines := 0                 # small gestures made while talking, so they take turns
 var spoken := 0                # lines said
+var arm_front := 0.0           # 0 the arms go by the chest; 1 by the way the fox stands, whatever his chest does (fights)
 var body: Node3D               # where the fox's body is (Vig's moves away from his mover in the cinematic)
 
 func _init(fox_mover: Node3D, index: int) -> void:
@@ -416,7 +417,7 @@ func _swing_arms(delta: float) -> void:
 	walking = move_toward(walking, 1.0 if on_foot else 0.0, delta * (5.0 if on_foot else 1.6))
 	var live := 0.0 if still else 1.0
 	var chest: Quaternion = _turned(bones["chest"]) * rest_frame[bones["chest"]].inverse()
-	var heading := Basis(Vector3.UP, Basis(chest).get_euler().y)
+	var heading := Basis(Vector3.UP, Basis(chest).get_euler().y * (1.0 - arm_front))
 	for side in arms:
 		var a: Dictionary = arms[side]
 		var x: PackedFloat32Array = arm_is[side]
