@@ -333,8 +333,7 @@ func new_battle(foes: Array, seed: int, ambush := false, teach := false, opening
 	o["ambush"] = ambush
 	o["teach"] = teach
 	o["opening"] = opening
-	o["dashboard_baton"] = kind == "battle" and data.step == "field" and data.arc == 2 \
-		and data.field.get("floor", -1) == FLOORS.size() and here().kind == "battle"
+	o["dashboard_baton"] = kind == "battle" and data.step == "field" and dashboard_link(here())
 	if kind == "battle" and history_room() and here().kind == "battle":
 		o.known = history_notes()
 	if kind == "battle" and data.arc == 4 and data.field.get("floor", -1) == FLOORS.size():
@@ -674,6 +673,10 @@ func node_level(n: Dictionary) -> int:
 	var t := minf(1.0, float(data.field.floor * 7 + n.row) / 26.0)
 	return int(round(lerpf(arc.lv[0], arc.lv[1], t)))
 
+## Whether `n` is the Dashboard's floor five room, which has its own enemies and the Baton Pass rule.
+func dashboard_link(n: Dictionary) -> bool:
+	return data.arc == 2 and data.field.get("floor", -1) == FLOORS.size() and n.kind == "battle"
+
 ## The enemies a node holds: [[id, lv], ...].
 func node_foes(n: Dictionary) -> Array:
 	var arc: Dictionary = D.ARCS[data.arc]
@@ -683,7 +686,7 @@ func node_foes(n: Dictionary) -> Array:
 			return out
 		"boss":
 			return [[arc.pair[0], arc.boss_lv], [arc.pair[1], arc.boss_lv]]
-	var group: Array = arc.pool[(n.seed + data.field.floor) % arc.pool.size()]
+	var group: Array = D.DASHBOARD_LINK.foes if dashboard_link(n) else arc.pool[(n.seed + data.field.floor) % arc.pool.size()]
 	var lv := node_level(n)
 	var out := []
 	for k in group.size():
