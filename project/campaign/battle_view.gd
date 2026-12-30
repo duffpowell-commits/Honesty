@@ -230,23 +230,32 @@ func _draw_top() -> void:
 		UI.panel(top, Rect2((W() - long) / 2.0 - 16.0, below - 3.0, long + 32.0, px + 14.0), UI.INK, -0.1)
 		UI.label(top, progress, Vector2(12, below), px, UI.GOLD, UI.BODY, W() - 24, HORIZONTAL_ALIGNMENT_CENTER)
 
-## A big move on its way: the words on a red plate under the enemies' bars, as big as fit, since it's the one line here
-## that a player has to act on. Returns where the next line can go.
+## A big move on its way: the words on a red plate under the enemies' bars, since it's the one line here that a player has
+## to act on. Sideways it stays right of the crew's column, whoever's card is open. One line if it fits, or else two, and
+## never under 18. Returns where the next line can go.
 func _draw_warning(from: float) -> float:
 	var words := _warning()
 	intel = null
 	if words == "":
 		return from + 42.0
-	var room := minf(W() - (120.0 if wide() else 24.0), 760.0)
+	var left := COL_W + 16.0 if wide() else 12.0
+	var room := W() - 12.0 - left - 40.0
 	var px := 21
-	var most := 26.0 if wide() else 58.0        # one line sideways, two upright
-	while px > 16 and UI.BODY.get_multiline_string_size(words, HORIZONTAL_ALIGNMENT_CENTER, room - 40.0, px).y > most + 4.0:
+	while px > 18 and wide() and _lines(words, px, room) > 1:
 		px -= 1
-	var need := UI.BODY.get_multiline_string_size(words, HORIZONTAL_ALIGNMENT_CENTER, room - 40.0, px)
-	var plate := Rect2((W() - need.x - 40.0) / 2.0, from + 8.0, need.x + 40.0, need.y + 12.0)
+	if _lines(words, px, room) > 1:          # what's coming on one line, what to do about it on the next
+		px = 21
+		words = words.replace(". ", ".\n")
+	while px > 18 and _lines(words, px, room) > 2:
+		px -= 1
+	var need := UI.BODY.get_multiline_string_size(words, HORIZONTAL_ALIGNMENT_CENTER, room, px)
+	var plate := Rect2(maxf(left, (W() - need.x - 40.0) / 2.0), from + 8.0, need.x + 40.0, need.y + 12.0)
 	UI.panel(top, plate, Color(UI.RED.darkened(0.45), 0.96), -0.1, UI.GOLD)
 	intel = UI.label(top, words, plate.position + Vector2(18, 5), px, UI.CREAM, UI.BODY, plate.size.x - 36.0, HORIZONTAL_ALIGNMENT_CENTER)
 	return maxf(from + 42.0, plate.end.y + 6.0)
+
+func _lines(words: String, px: int, room: float) -> int:
+	return roundi(UI.BODY.get_multiline_string_size(words, HORIZONTAL_ALIGNMENT_CENTER, room, px).y / UI.BODY.get_height(px))
 
 func _hide_top() -> void:
 	top.hide()

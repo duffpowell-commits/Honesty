@@ -77,7 +77,7 @@ for size in 390x844 844x390; do
 		--script res://tests/episode_burger_taps.gd > "$out/burger-$size.log" 2>&1
 	judge "Duff's burger by touch $size" "$out/burger-$size.log" "^EPISODE BURGER TAPS PASS"
 done
-for size in 390x844 844x390; do
+for size in 390x844 844x390 1280x720; do
 	win "$size" "$out/fight-screen-$size.log" campaign_fight_screen.gd
 	judge "fight screen $size" "$out/fight-screen-$size.log" "^CAMPAIGN FIGHT SCREEN PASS"
 done

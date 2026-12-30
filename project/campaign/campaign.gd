@@ -496,7 +496,7 @@ func _title_crew() -> void:
 		arena.add_fox(D.FOXES[k], spots[k], 0.0)
 		arena.pose(D.FOXES[k], ["cross", "hero", "scan", "think", "steeple"][k])
 	if wide():
-		arena.frame(Vector3(0, 1.6, 6.5), Vector3(0, 1.2, 0), 0.0, 53)
+		arena.frame(Vector3(0, 1.6, 6.5), Vector3(0, 1.2, 0), 0.0, 56)
 	else:
 		arena.frame(Vector3(0, 3.3, 7.6), Vector3(0, 0.75, 0.6), 0.0, 28.5)
 	arena.last_shot = _title_crew         # the phone turned: stand them the other way

@@ -8,7 +8,8 @@ extends SceneTree
 ##     what the marks mean; BACK returns to the commands;
 ##   - choosing who to heal shows everyone's numbers;
 ##   - a big move being wound up is told on a plate of its own, in letters that stand out from it, clear of the enemies'
-##     bars and the Baton Pass count (Vig, Dec 30: gold words straight over the room were faint);
+##     bars, the crew's cards, the commands and the Baton Pass count (Vig, Dec 30: gold words straight over the room
+##     were faint; Codex: sideways the first fox's open card lay over them);
 ##   - every command stays in its own place whatever else is on offer (Vig, Dec 23: SKILL moved when SCAN came).
 ##   xvfb-run -a godot --path project --rendering-driver opengl3 --resolution 844x390 \
 ##       --script res://tests/campaign_fight_screen.gd
@@ -31,44 +32,82 @@ func contrast(a: Color, b: Color) -> float:
 	var light := [a, b].map(func(c: Color): var l := c.srgb_to_linear(); return 0.2126 * l.r + 0.7152 * l.g + 0.0722 * l.b)
 	return (maxf(light[0], light[1]) + 0.05) / (minf(light[0], light[1]) + 0.05)
 
-## Every wind-up any enemy has, with and without the Harness, and with the Dashboard's count under it.
+## Every wind-up any enemy has, told with the Harness and without it, on each fox's turn (sideways the one who's up has a
+## wide card, and the first one's is the nearest to the warning), with the Dashboard's count under it.
 func warnings() -> void:
-	var u: Dictionary = view.core.units[view.core.alive(1)[0]]
-	var was := [u.name, view.core.dashboard_baton]
+	var core = view.core
+	var u: Dictionary = core.units[core.alive(1)[0]]
+	var spare: Dictionary = core.units[core.bench]
+	var was := [u.name, core.dashboard_baton, core.cur]
 	var bosses := D.ENEMY.values().filter(func(e): return e.get("big", "") != "")
-	ok(bosses.size() > 3 and view.core.harness_live(), "%d enemies wind up a move, and the Harness is %s" % [bosses.size(), view.core.harness_live()])
-	for boss in bosses:
-		for move in [boss.big]:
-			u.name = boss.name
-			u.charging = move
-			view.core.dashboard_baton = true
-			view._draw_top()
-			await process_frame
-			var l: Label = view.intel
-			if l == null:
-				ok(false, "%s winds up %s and nothing says so" % [boss.name, move])
-				continue
-			var plate: Panel = null
-			for p in view.top.get_children():
-				if p is Panel and p.get_global_rect().encloses(l.get_global_rect()):
-					plate = p
-			ok(plate != null, "the warning about %s's %s has no plate" % [boss.name, move])
-			if plate == null:
-				continue
-			var r := plate.get_global_rect()
-			var ink: Color = l.get_theme_color("font_color")
-			var under: Color = plate.get_theme_stylebox("panel").color
-			ok(contrast(ink, under) >= 4.5, "the warning's words are %.1f to 1 on their plate" % contrast(ink, under))
-			ok(l.get_theme_font_size("font_size") >= 18, "%s's %s is told %d px tall" % [boss.name, move, l.get_theme_font_size("font_size")])
-			ok(root.get_visible_rect().encloses(r), "the warning about %s's %s runs off the screen" % [boss.name, move])
-			for n in view.top.find_children("*", "Label", true, false):
-				if n != l and not n.is_queued_for_deletion() and n.text != "":
-					ok(not n.get_global_rect().intersects(r), "'%s' is under the warning about %s's %s" % [n.text, boss.name, move])
+	ok(bosses.size() > 3, "%d enemies wind up a move" % bosses.size())
+	core.dashboard_baton = true
+	for i in core.front:
+		core.cur = i
+		view._show_menu("main")
+		await create_timer(1.0).timeout      # the buttons slide in
+		for told in [true, false]:
+			spare.ko = not told
+			ok(core.harness_live() == told, "the Harness is %s" % core.harness_live())
+			for boss in bosses:
+				u.name = boss.name
+				u.charging = boss.big
+				view._draw_top()
+				await process_frame
+				warned("%s's %s on %s's turn, Harness %s" % [boss.name, D.SKILL[boss.big].name, core.units[i].name, "on" if told else "off"], boss, told)
+	spare.ko = false
 	u.name = was[0]
 	u.charging = ""
-	view.core.dashboard_baton = was[1]
-	view._draw_top()
+	core.dashboard_baton = was[1]
+	core.cur = was[2]
+	view._show_menu("main")
 	await process_frame
+
+## The plate a label sits on, or null.
+func plate_of(l: Label) -> Panel:
+	for p in view.top.get_children():
+		if p is Panel and not p.is_queued_for_deletion() and p.get_global_rect().encloses(ink_of(l)):
+			return p
+	return null
+
+## Where a label's letters are: the count's own box is as wide as the screen.
+func ink_of(l: Label) -> Rect2:
+	var r := l.get_global_rect()
+	var need := l.get_theme_font("font").get_multiline_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, l.size.x if l.autowrap_mode else -1.0, l.get_theme_font_size("font_size"))
+	if l.horizontal_alignment == HORIZONTAL_ALIGNMENT_CENTER:
+		r.position.x += (r.size.x - need.x) / 2.0
+	r.size = need
+	return r
+
+func warned(which: String, boss: Dictionary, told: bool) -> void:
+	var l: Label = view.intel
+	if l == null:
+		ok(false, "nothing says %s is coming" % which)
+		return
+	ok((boss.name in l.text and D.SKILL[boss.big].name in l.text) == told, "%s is told as '%s'" % [which, l.text])
+	var count: Label = null
+	for n in view.top.get_children():
+		if n is Label and not n.is_queued_for_deletion() and n.text.begins_with("BATON PASSES"):
+			count = n
+	ok(count != null, "%s: no Baton Pass count" % which)
+	var plates := []
+	for words in [l, count]:
+		var plate := plate_of(words) if words != null else null
+		if plate == null:
+			ok(false, "%s: '%s' has no plate" % [which, words.text if words != null else ""])
+			continue
+		plates.append(plate)
+		var c := contrast(words.get_theme_color("font_color"), plate.get_theme_stylebox("panel").color)
+		ok(c >= 4.5, "%s: '%s' is %.1f to 1 on its plate" % [which, words.text, c])
+		ok(words.get_theme_font_size("font_size") >= 18, "%s is told %d px tall" % [which, words.get_theme_font_size("font_size")])
+		var r := plate.get_global_rect()
+		ok(root.get_visible_rect().encloses(r), "%s runs off the screen" % which)
+		for other in view.cards.get_children() + view.menu.get_children() + view.top.get_children():
+			if other == plate or other == words or other.is_queued_for_deletion() or not other.is_visible_in_tree() or other in [l, count]:
+				continue
+			var at: Rect2 = ink_of(other) if other is Label else other.get_global_rect()
+			if at.has_area() and not (other is Label and other.text == ""):
+				ok(not at.intersects(r), "%s: %s %s is over the plate %s" % [which, other.text if other is Label or other is Button else other.get_class(), at, r])
 
 func ok(good: bool, what: String) -> void:
 	if not good:
