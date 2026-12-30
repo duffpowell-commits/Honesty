@@ -34,7 +34,8 @@ func contrast(a: Color, b: Color) -> float:
 
 ## Every wind-up any enemy has, told with the Harness and without it, on each fox's turn (sideways the one who's up has a
 ## wide card, and the first one's is the nearest to the warning), with the Dashboard's count under it.
-func warnings() -> void:
+## All of it again with One More in hand and every enemy down, when SHIP IT! and BATON PASS stack the commands highest.
+func warnings(one_more: bool) -> void:
 	var core = view.core
 	var u: Dictionary = core.units[core.alive(1)[0]]
 	var spare: Dictionary = core.units[core.bench]
@@ -42,10 +43,22 @@ func warnings() -> void:
 	var bosses := D.ENEMY.values().filter(func(e): return e.get("big", "") != "")
 	ok(bosses.size() > 3, "%d enemies wind up a move" % bosses.size())
 	core.dashboard_baton = true
+	core.extra = one_more
+	for f in core.alive(1):
+		core.units[f].down = one_more
 	for i in core.front:
 		core.cur = i
 		view._show_menu("main")
 		await create_timer(1.0).timeout      # the buttons slide in
+		var offered: Array = view.menu.get_children().filter(func(b): return b is Button and not b.is_queued_for_deletion()).map(func(b): return b.text)
+		for want in ["SHIP IT!", "BATON PASS"]:
+			ok((want in offered) == one_more, "%s with%s One More: %s" % [want, "" if one_more else "out", offered])
+		if one_more:
+			for l in view.menu.get_children():
+				if l is Label and l.text == "ONE MORE":
+					for n in view.top.get_children() + view.menu.get_children():
+						if n != l and (n is Panel or n is Button) and not n.is_queued_for_deletion():
+							ok(not n.get_global_rect().intersects(ink_of(l)), "ONE MORE %s runs into %s" % [ink_of(l), n.get_global_rect()])
 		for told in [true, false]:
 			spare.ko = not told
 			ok(core.harness_live() == told, "the Harness is %s" % core.harness_live())
@@ -54,8 +67,25 @@ func warnings() -> void:
 				u.charging = boss.big
 				view._draw_top()
 				await process_frame
-				warned("%s's %s on %s's turn, Harness %s" % [boss.name, D.SKILL[boss.big].name, core.units[i].name, "on" if told else "off"], boss, told)
+				warned("%s's %s on %s's turn%s, Harness %s" % [boss.name, D.SKILL[boss.big].name, core.units[i].name, " with One More" if one_more else "", "on" if told else "off"], boss, told)
 	spare.ko = false
+	# The lists that open over the commands, at their longest.
+	var items: Dictionary = core.items.duplicate(true)
+	for it in D.ITEM:
+		core.items[it] = 1
+	for boss in bosses:
+		u.name = boss.name
+		u.charging = boss.big
+		for mode in ["skill", "item"] + (["baton"] if one_more else []):
+			for i in core.front:
+				core.cur = i
+				view._show_menu(mode)
+				await create_timer(0.5).timeout
+				warned("%s's %s over %s's %s list%s, Harness on" % [boss.name, D.SKILL[boss.big].name, core.units[i].name, mode, " with One More" if one_more else ""], boss, true)
+	core.items = items
+	core.extra = false
+	for f in core.alive(1):
+		core.units[f].down = false
 	u.name = was[0]
 	u.charging = ""
 	core.dashboard_baton = was[1]
@@ -205,7 +235,8 @@ func _run() -> void:
 			ok(has(w, view.core.units[f].name), "%s isn't named" % view.core.units[f].name)
 		ok(not has(w, "Weak"), "a weak spot nobody has found yet is on the screen")
 	await places()
-	await warnings()
+	await warnings(false)
+	await warnings(true)
 	# The Tick's weak spot, once it's been hit there.
 	var foe: Dictionary = view.core.units[view.core.alive(1)[0]]
 	var weak: String = D.TYPES.filter(func(t): return foe.aff.get(t, "") == "weak")[0]

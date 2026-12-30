@@ -25,6 +25,7 @@ var top := Control.new()       # enemy chips
 var cards := Control.new()     # party cards
 var menu := Control.new()      # commands
 var over := Control.new()      # target buttons, cut-ins, banners
+var under_top := 0.0           # how far down the words along the top reach
 var intel: Label               # the warning about a big move, under the enemies' bars
 var menu_mode := "main"
 var pending := {}              # a Baton Pass awaiting Dashboard confirmation
@@ -41,6 +42,7 @@ var whole_cards := false       # every fox's numbers show (choosing who to heal)
 ## on the right, and the middle of the screen is the fight.
 const COL_W := 236.0
 const COL_TOP := 84.0
+const COMMAND_W := 236.0
 const TILE_W := 84.0
 const STRIP_W := 290.0         # the widest one enemy's bar gets, sideways
 const STRIP_H := 50.0
@@ -223,23 +225,28 @@ func _draw_top() -> void:
 			bar_w -= nw + 8.0
 		UI.bar(top, Rect2(x + 14, y + 33, bar_w, 9), float(u.hp) / u.mhp, UI.RED)
 	var below := _draw_warning(all.end.y)
+	under_top = below if intel != null else all.end.y
 	if core.dashboard_baton:
 		var progress := "BATON PASSES %d/%d" % [mini(core.stats.batons, Core.DASHBOARD_BATON_LIMIT), Core.DASHBOARD_BATON_LIMIT]
 		var px := 22 if dashboard_large_text else 18
 		var long := UI.BODY.get_string_size(progress, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
 		UI.panel(top, Rect2((W() - long) / 2.0 - 16.0, below - 3.0, long + 32.0, px + 14.0), UI.INK, -0.1)
+		under_top = below + px + 11.0
 		UI.label(top, progress, Vector2(12, below), px, UI.GOLD, UI.BODY, W() - 24, HORIZONTAL_ALIGNMENT_CENTER)
 
 ## A big move on its way: the words on a red plate under the enemies' bars, since it's the one line here that a player has
-## to act on. Sideways it stays right of the crew's column, whoever's card is open. One line if it fits, or else two, and
-## never under 18. Returns where the next line can go.
+## to act on. Sideways it stays right of the crew's column, whoever's card is open, and left of the commands when One More
+## stacks them this high. One line if it fits, or else two or more, and never under 18. Returns where the next line can go.
 func _draw_warning(from: float) -> float:
 	var words := _warning()
 	intel = null
 	if words == "":
 		return from + 42.0
 	var left := COL_W + 16.0 if wide() else 12.0
-	var room := W() - 12.0 - left - 40.0
+	var right := W() - 12.0
+	if wide() and core.extra and core.phase == "input":      # One More's own commands reach up here
+		right -= COMMAND_W + 8.0
+	var room := right - left - 28.0
 	var px := 21
 	while px > 18 and wide() and _lines(words, px, room) > 1:
 		px -= 1
@@ -248,10 +255,12 @@ func _draw_warning(from: float) -> float:
 		words = words.replace(". ", ".\n")
 	while px > 18 and _lines(words, px, room) > 2:
 		px -= 1
+	if _lines(words, px, room) > 2:
+		words = words.replace("winding up ", "winding up\n")
 	var need := UI.BODY.get_multiline_string_size(words, HORIZONTAL_ALIGNMENT_CENTER, room, px)
-	var plate := Rect2(maxf(left, (W() - need.x - 40.0) / 2.0), from + 8.0, need.x + 40.0, need.y + 12.0)
+	var plate := Rect2(clampf((W() - need.x - 28.0) / 2.0, left, right - need.x - 28.0), from + 8.0, need.x + 28.0, need.y + 12.0)
 	UI.panel(top, plate, Color(UI.RED.darkened(0.45), 0.96), -0.1, UI.GOLD)
-	intel = UI.label(top, words, plate.position + Vector2(18, 5), px, UI.CREAM, UI.BODY, plate.size.x - 36.0, HORIZONTAL_ALIGNMENT_CENTER)
+	intel = UI.label(top, words, plate.position + Vector2(13, 5), px, UI.CREAM, UI.BODY, plate.size.x - 26.0, HORIZONTAL_ALIGNMENT_CENTER)
 	return maxf(from + 42.0, plate.end.y + 6.0)
 
 func _lines(words: String, px: int, room: float) -> int:
@@ -374,11 +383,13 @@ func _show_menu(mode: String) -> void:
 			var lines: int = rows.size() + 2
 			_info_button()
 			_tip()
-			const BW := 236.0
+			const BW := COMMAND_W
 			var x0 := W() - 8.0 - BW
 			var y0 := (H() - 8.0 if wide() else H() - 146.0) - lines * 70.0 + 6.0
 			if core.extra:
-				UI.label(menu, "ONE MORE", Vector2(x0, y0 - 36), 24, UI.GOLD, UI.SLANT, BW, HORIZONTAL_ALIGNMENT_CENTER)
+				# Six rows sideways leave a gap of 20 under the enemies' bars.
+				var tight := wide() and y0 - 36.0 < strip_rect(3).end.y
+				UI.label(menu, "ONE MORE", Vector2(x0, y0 - (20.0 if tight else 36.0)), 15 if tight else 24, UI.GOLD, UI.SLANT, BW, HORIZONTAL_ALIGNMENT_CENTER)
 			for k in rows.size():
 				var r: Array = rows[k]
 				var b := UI.button(menu, r[0], Rect2(x0, y0 + k * 70, BW, 64), r[1], 26)
@@ -580,7 +591,7 @@ func _tip() -> void:
 const LIST_W := 420.0
 func _list_wide(rows: Array) -> void:
 	var foot := H() - 8.0 - 74.0                 # over BACK
-	var per := maxi(1, int((foot - 72.0) / 72.0))
+	var per := maxi(1, int((foot - maxf(72.0, under_top + 8.0)) / 72.0))
 	var cols := maxi(1, ceili(rows.size() / float(per)))
 	var per_col := ceili(rows.size() / float(cols))
 	var room := W() - (COL_W + 20.0) - 8.0 - 20.0 - (cols - 1) * 10.0
