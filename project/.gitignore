@@ -2,3 +2,5 @@
 .godot/
 # The build stamp is written at export time from the commit (tools/stamp_build.sh).
 build_stamp.txt
+# The CI build number, for the updater (tools/stamp_build.sh, CI only).
+build_code.txt
