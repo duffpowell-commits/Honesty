@@ -7,6 +7,8 @@ extends SceneTree
 ##   - INFO holds the rest: every type against every enemy, all four roles, SP, the Harness and the hooks, and
 ##     what the marks mean; BACK returns to the commands;
 ##   - choosing who to heal shows everyone's numbers;
+##   - a big move being wound up is told on a plate of its own, in letters that stand out from it, clear of the enemies'
+##     bars and the Baton Pass count (Vig, Dec 30: gold words straight over the room were faint);
 ##   - every command stays in its own place whatever else is on offer (Vig, Dec 23: SKILL moved when SCAN came).
 ##   xvfb-run -a godot --path project --rendering-driver opengl3 --resolution 844x390 \
 ##       --script res://tests/campaign_fight_screen.gd
@@ -23,6 +25,50 @@ var view: Control
 
 func _initialize() -> void:
 	_run.call_deferred()
+
+## WCAG's contrast between two colours: 4.5 is its floor for reading text.
+func contrast(a: Color, b: Color) -> float:
+	var light := [a, b].map(func(c: Color): var l := c.srgb_to_linear(); return 0.2126 * l.r + 0.7152 * l.g + 0.0722 * l.b)
+	return (maxf(light[0], light[1]) + 0.05) / (minf(light[0], light[1]) + 0.05)
+
+## Every wind-up any enemy has, with and without the Harness, and with the Dashboard's count under it.
+func warnings() -> void:
+	var u: Dictionary = view.core.units[view.core.alive(1)[0]]
+	var was := [u.name, view.core.dashboard_baton]
+	var bosses := D.ENEMY.values().filter(func(e): return e.get("big", "") != "")
+	ok(bosses.size() > 3 and view.core.harness_live(), "%d enemies wind up a move, and the Harness is %s" % [bosses.size(), view.core.harness_live()])
+	for boss in bosses:
+		for move in [boss.big]:
+			u.name = boss.name
+			u.charging = move
+			view.core.dashboard_baton = true
+			view._draw_top()
+			await process_frame
+			var l: Label = view.intel
+			if l == null:
+				ok(false, "%s winds up %s and nothing says so" % [boss.name, move])
+				continue
+			var plate: Panel = null
+			for p in view.top.get_children():
+				if p is Panel and p.get_global_rect().encloses(l.get_global_rect()):
+					plate = p
+			ok(plate != null, "the warning about %s's %s has no plate" % [boss.name, move])
+			if plate == null:
+				continue
+			var r := plate.get_global_rect()
+			var ink: Color = l.get_theme_color("font_color")
+			var under: Color = plate.get_theme_stylebox("panel").color
+			ok(contrast(ink, under) >= 4.5, "the warning's words are %.1f to 1 on their plate" % contrast(ink, under))
+			ok(l.get_theme_font_size("font_size") >= 18, "%s's %s is told %d px tall" % [boss.name, move, l.get_theme_font_size("font_size")])
+			ok(root.get_visible_rect().encloses(r), "the warning about %s's %s runs off the screen" % [boss.name, move])
+			for n in view.top.find_children("*", "Label", true, false):
+				if n != l and not n.is_queued_for_deletion() and n.text != "":
+					ok(not n.get_global_rect().intersects(r), "'%s' is under the warning about %s's %s" % [n.text, boss.name, move])
+	u.name = was[0]
+	u.charging = ""
+	view.core.dashboard_baton = was[1]
+	view._draw_top()
+	await process_frame
 
 func ok(good: bool, what: String) -> void:
 	if not good:
@@ -120,6 +166,7 @@ func _run() -> void:
 			ok(has(w, view.core.units[f].name), "%s isn't named" % view.core.units[f].name)
 		ok(not has(w, "Weak"), "a weak spot nobody has found yet is on the screen")
 	await places()
+	await warnings()
 	# The Tick's weak spot, once it's been hit there.
 	var foe: Dictionary = view.core.units[view.core.alive(1)[0]]
 	var weak: String = D.TYPES.filter(func(t): return foe.aff.get(t, "") == "weak")[0]

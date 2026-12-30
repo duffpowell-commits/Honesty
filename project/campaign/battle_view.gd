@@ -222,12 +222,31 @@ func _draw_top() -> void:
 			UI.label(top, n, Vector2(x + w - 16 - nw, y + 28), 14, UI.CREAM, UI.MONO)
 			bar_w -= nw + 8.0
 		UI.bar(top, Rect2(x + 14, y + 33, bar_w, 9), float(u.hp) / u.mhp, UI.RED)
-	intel = UI.label(top, _warning(), Vector2(W() * 0.2 if wide() else 14.0, all.end.y + 14.0), 18, UI.GOLD, UI.BODY,
-		W() * 0.6 if wide() else W() - 28.0, HORIZONTAL_ALIGNMENT_CENTER)
+	var below := _draw_warning(all.end.y)
 	if core.dashboard_baton:
 		var progress := "BATON PASSES %d/%d" % [mini(core.stats.batons, Core.DASHBOARD_BATON_LIMIT), Core.DASHBOARD_BATON_LIMIT]
 		var px := 22 if dashboard_large_text else 18
-		UI.label(top, progress, Vector2(12, all.end.y + 42), px, UI.GOLD, UI.BODY, W() - 24, HORIZONTAL_ALIGNMENT_CENTER)
+		var long := UI.BODY.get_string_size(progress, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
+		UI.panel(top, Rect2((W() - long) / 2.0 - 16.0, below - 3.0, long + 32.0, px + 14.0), UI.INK, -0.1)
+		UI.label(top, progress, Vector2(12, below), px, UI.GOLD, UI.BODY, W() - 24, HORIZONTAL_ALIGNMENT_CENTER)
+
+## A big move on its way: the words on a red plate under the enemies' bars, as big as fit, since it's the one line here
+## that a player has to act on. Returns where the next line can go.
+func _draw_warning(from: float) -> float:
+	var words := _warning()
+	intel = null
+	if words == "":
+		return from + 42.0
+	var room := minf(W() - (120.0 if wide() else 24.0), 760.0)
+	var px := 21
+	var most := 26.0 if wide() else 58.0        # one line sideways, two upright
+	while px > 16 and UI.BODY.get_multiline_string_size(words, HORIZONTAL_ALIGNMENT_CENTER, room - 40.0, px).y > most + 4.0:
+		px -= 1
+	var need := UI.BODY.get_multiline_string_size(words, HORIZONTAL_ALIGNMENT_CENTER, room - 40.0, px)
+	var plate := Rect2((W() - need.x - 40.0) / 2.0, from + 8.0, need.x + 40.0, need.y + 12.0)
+	UI.panel(top, plate, Color(UI.RED.darkened(0.45), 0.96), -0.1, UI.GOLD)
+	intel = UI.label(top, words, plate.position + Vector2(18, 5), px, UI.CREAM, UI.BODY, plate.size.x - 36.0, HORIZONTAL_ALIGNMENT_CENTER)
+	return maxf(from + 42.0, plate.end.y + 6.0)
 
 func _hide_top() -> void:
 	top.hide()
