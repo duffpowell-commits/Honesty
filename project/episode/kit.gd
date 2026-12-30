@@ -64,6 +64,32 @@ static func ball(parent: Node, radius: float, at: Vector3, color: Color, glow :=
 	parent.add_child(n)
 	return n
 
+## A five-pointed star with some thickness, cast in brass.
+static func star(parent: Node, radius: float, at: Vector3, color := Color("#e9ae4a")) -> MeshInstance3D:
+	var n := MeshInstance3D.new()
+	if not cache.has("star"):
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for side in [1.0, -1.0]:
+			for k in 10:
+				var ring := []
+				for j in [k, k + 1]:
+					var r := 1.0 if j % 2 == 0 else 0.46
+					ring.append(Vector3(sin(TAU * j / 10.0) * r, cos(TAU * j / 10.0) * r, 0))
+				var tri := [Vector3(0, 0, 0.34 * side), ring[0], ring[1]]      # a ridge down to a flat edge: it catches the lamps
+				if side < 0.0:
+					tri.reverse()
+				for p in tri:
+					st.add_vertex(p)
+		st.generate_normals()
+		cache["star"] = st.commit()
+	n.mesh = cache["star"]
+	n.material_override = mat(color, 0.55)
+	n.scale = Vector3.ONE * radius
+	n.position = at
+	parent.add_child(n)
+	return n
+
 ## A flat picture facing +Z (both sides drawn), lit by nothing.
 static func picture(parent: Node, tex: Texture2D, size: Vector2, at: Vector3, add := false) -> MeshInstance3D:
 	var n := MeshInstance3D.new()

@@ -6,7 +6,8 @@ No mesh or paint is copied from the approved rigs; the one picture reused is the
 - **Draper:** no approved rig exists. His design comes from the title painting (`title/wide_16x9.png`, far right), on Vig's
   skeleton. The scarf is Duff's pick (Dec 22). He is in the campaign only.
 - **Skeleton:** the approved 25 bones, same names, positions and rotations. No face bones yet.
-- **Default face:** mouth shut, calm. Nothing in the game moves the face, and no clip does.
+- **Default face:** mouth shut, calm. No clip moves it; `episode/hand_face.gd` does in play (GPT's face driver): the mouth follows
+  the words, moods lean on the brows and lips, and it goes back to rest after each line.
 - **For the animator:** every head is cut along the lip line, with teeth, a tongue and the inside of the mouth
   behind it. Shape keys, all at 0: `jaw_open`, `bare`, `smile`, `frown`, `snarl`, `brow_up`, `brow_down`,
   `brow_sad`, `blink`, `tongue_out`. Use them or replace them with face bones.

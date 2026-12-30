@@ -270,6 +270,8 @@ func _on_chose(id: String) -> void:
 	match id:
 		"skip":
 			skipping = true
+			for actor in stage.acts:
+				actor.reset_hand_face()
 			hud.waiting = false
 			hud.advanced.emit()
 		"restart":
@@ -374,6 +376,8 @@ func say(text: String) -> void:
 	await hud.advanced
 	if dead:
 		await never
+	for actor in stage.acts:
+		actor.reset_hand_face()
 	sfx("tap", 1.3)
 
 ## Strings are lines, numbers are pauses, anything else is something to do.
@@ -403,6 +407,9 @@ func _speak(text: String) -> void:
 
 func cinema(on: bool) -> void:
 	hud.cinema = on
+	if not on:
+		for actor in stage.acts:
+			actor.reset_hand_face()
 	if on:
 		hud.mode = "none"
 	else:

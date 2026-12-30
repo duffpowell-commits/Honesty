@@ -13,14 +13,18 @@
 //   won       The first campaign fight, won by touch and closed as the win is saved: Continue comes back to its CLEAR
 //             card and goes on, and the win is counted once. The save is a real one with the crew made strong and the
 //             words before the fight done, so that it's short. Godot's own copy is kept back here too.
+//   pay       No browser: that the check on a win's pay (won, killed) fails for a win that is only on its card.
 //   saves     The two in tools/qa_saves. Three enemies: the right one picked by touch, then the left, and each time that
 //             one's health bar goes down and no other. Two bond scenes after a win: closed in the second, it comes back
 //             to the second (its speaker's portrait, not the first's), with cash, XP, battles and bonds as they were.
 //             Then localStorage is off: the CLEAR card has more lines than it had. What they say is only in the picture,
 //             and in tests/campaign_clear_card.gd: a canvas has no words to read.
-// A browser killed outright in that moment still loses the step: Chrome has neither copy on the disk yet.
+//   killed    The whole browser, killed (SIGKILL) right after a step in the opening, and a third of a second after the first
+//             campaign fight is won: Continue has both. Neither localStorage nor Godot's own copy is on the disk by then,
+//             which is checked too: what brings them back is the page's own (web/shell.html, KEEP). For the win that takes six
+//             seconds to open, and the game must not start before it's there (Codex: it would save over the win).
 // Last line: WEB CLOSE PASS or WEB CLOSE FAIL.
-import { createRequire } from 'module'; import http from 'http'; import fs from 'fs'; import os from 'os'; import path from 'path';
+import { createRequire } from 'module'; import http from 'http'; import fs from 'fs'; import os from 'os'; import path from 'path'; import { execFileSync } from 'child_process';
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_CORE || 'playwright-core');
 const [dir, exe] = process.argv.slice(2);
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm' };
@@ -41,11 +45,21 @@ const NEW = [232, 361], CONTINUE = [138, 361], SKIP = [798, 88], BUTTON = [420, 
 // A browser with a profile of its own, which stays when it's closed.
 class Visitor {
 	constructor(name) { this.profile = fs.mkdtempSync(path.join(os.tmpdir(), 'web-close-')); this.name = name; }
-	// `refuse`: no localStorage. `late`: a save never gets as far as IndexedDB, however long the tab stays.
-	async open({ refuse = false, late = false } = {}) {
+	// `refuse`: no localStorage. `late`: a save never gets as far as IndexedDB, however long the tab stays. `bare`: without the page's own copies.
+	// `slow`: those copies take that many seconds to open.
+	async open({ refuse = false, late = false, bare = false, slow = 0 } = {}) {
 		this.browser = await chromium.launchPersistentContext(this.profile, { viewport: { width: 844, height: 390 }, hasTouch: true, executablePath: exe,
 			args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
-		await this.browser.addInitScript(([no, late]) => {
+		await this.browser.addInitScript(([no, late, bare, slow]) => {
+			const open = IDBFactory.prototype.open;
+			if (bare) IDBFactory.prototype.open = function (name, ...a) { return open.call(this, name === 'fox-crew-saves' ? 'nothing-here' : name, ...a); };
+			if (slow) IDBFactory.prototype.open = function (name, ...a) {
+				const q = open.call(this, name, ...a), out = { get result() { return q.result; } };
+				if (name !== 'fox-crew-saves') return q;
+				q.onupgradeneeded = e => out.onupgradeneeded?.(e);
+				q.onsuccess = e => setTimeout(() => { window.opened = performance.now(); window.ran_before = window.frames_run; out.onsuccess(e); }, slow * 1000);
+				return out;
+			};
 			window.stored = [];          // each save as Godot's own copy of it gets to IndexedDB
 			const put = IDBObjectStore.prototype.put;
 			IDBObjectStore.prototype.put = function (v, k) {
@@ -60,7 +74,7 @@ class Visitor {
 			window.requestAnimationFrame = f => window.away ? held.push(f) : raf(t => { window.frames_run++; f(t); });
 			window.show = () => { window.away = false; for (const f of held.splice(0)) window.requestAnimationFrame(f); };
 			if (no) Storage.prototype.setItem = () => { throw new DOMException('no', 'QuotaExceededError'); };
-		}, [refuse, late]);
+		}, [refuse, late, bare, slow]);
 		return this.tab();
 	}
 	async tab() {
@@ -83,6 +97,19 @@ class Visitor {
 		await page.evaluate(() => window.show?.()).catch(() => {});
 	}
 	async close(page) { await page.close(); await this.browser.close(); this.used = this.front = null; await wait(1); }
+	// No goodbyes: every process of this browser at once, as when a phone runs out of memory.
+	async kill() {
+		execFileSync('pkill', ['-9', '-f', this.profile]);        // throws if there was nothing to kill
+		for (let k = 0; k < 50 && this.alive(); k++) await wait(0.1);
+		if (this.alive()) throw new Error('the browser outlived its SIGKILL');
+		await this.browser.close().catch(() => {});               // only playwright's end of it
+		this.used = this.front = null;
+		await wait(1);
+	}
+	alive() {
+		try { return execFileSync('pgrep', ['-f', this.profile]).length > 0; }
+		catch (e) { if (e.status === 1) return false; throw e; }        // 1 is pgrep's "none"; anything else is no answer
+	}
 	async leave() { await this.browser.close().catch(() => {}); fs.rmSync(this.profile, { recursive: true, force: true }); }
 }
 const frames = page => page.evaluate(() => window.frames_run).catch(() => 0);
@@ -122,10 +149,128 @@ const look = async (page, [x, y, w, h], what) => page.evaluate(async ([png, x, y
 const apart = (a, b) => a.reduce((sum, v, i) => sum + Math.abs(v - b[i]), 0) / a.length;      // 0 is the same picture
 const BARS = [[95, 33, 202, 4], [321, 33, 202, 4], [547, 33, 202, 4]], PORTRAIT = [56, 240, 76, 70], CARD_WORDS = [130, 222, 320, 26];
 const health = async page => { const out = []; for (const b of BARS) out.push(await look(page, b, 'health')); return out; };
-const paid = text => (text.match(/"(cash|lv|xp|battles)": \d+|"[a-z]+\|[a-z]+": \d+/g) || []).join(' ');
+// A campaign save as the game holds it, or null if it can't be read. Godot writes a run's dictionary as JSON does.
+const run_of = text => { try { return JSON.parse(/^data=(\{[^]*?\n\})\s*(?=^\[\w+\]$|(?![^]))/m.exec(text)[1]); } catch { return null; } };
+const balances = d => ({ cash: d.cash, foxes: Object.keys(d.foxes).sort().map(id => [id, d.foxes[id].lv, d.foxes[id].xp]), bonds: Object.entries(d.bonds).sort(), battles: d.stats.battles });
+const same = (a, b) => JSON.stringify(balances(a)) === JSON.stringify(balances(b));
+// What is wrong with the pay for a win: what the CLEAR card promises (won.res) against what the crew has more than before the
+// fight. XP fills up into levels, and a pair's points into a rank, as campaign/state.gd's add_xp and add_bond do it.
+const BOND_POINTS = [0, 2, 5, 9, 14, 20], rank_for = points => BOND_POINTS.findLastIndex(p => points >= p);
+const xp_to_next = lv => Math.trunc(16 + lv * lv * 1.9 + lv * 7);
+function unpaid(before, after) {
+	const res = after?.won?.res, no = [];
+	if (!before?.foxes || !after?.foxes || !res) return ['there is no run, or no win, to read'];
+	if (!(res.cash > 0) || !(res.xp > 0)) no.push('the win promises nothing');
+	if (after.cash !== before.cash + res.cash) no.push(`cash ${before.cash}, then ${after.cash}, for a win of ${res.cash}`);
+	if (Object.keys(before.foxes).length !== 5) no.push('not five foxes');
+	for (const [id, f] of Object.entries(before.foxes)) {
+		const g = after.foxes[id];
+		let lv = f.lv, xp = f.xp + res.xp;
+		while (xp >= xp_to_next(lv) && lv < 99) xp -= xp_to_next(lv++);
+		if (g.lv !== lv || g.xp !== xp) no.push(`${id} level ${f.lv} with ${f.xp} XP, then ${g.lv} with ${g.xp}, for a win of ${res.xp}`);
+	}
+	const together = after.stats.batons + after.stats.duals - before.stats.batons - before.stats.duals, ups = {};
+	let grew = 0, full = false;
+	for (const [pair, n] of Object.entries(before.bonds)) {
+		const now = after.bonds[pair];
+		if (now !== n && now !== Math.min(20, n + 1)) no.push(`the bond ${pair} went from ${n} to ${now}`);
+		if (rank_for(now) > rank_for(n)) ups[pair] = rank_for(now);
+		grew += now > n; full ||= n === 20;
+	}
+	// A baton or a dual tech brings one pair closer, and a pair only once a fight.
+	if (grew > together || together > 0 && !grew && !full) no.push(`${grew} bonds grew with ${together} batons and dual techs`);
+	const card = Object.fromEntries((res.rank_up || []).map(([a, b, rank]) => [[a, b].sort().join('|'), rank]));
+	for (const pair of new Set([...Object.keys(ups), ...Object.keys(card)])) if (ups[pair] !== card[pair]) no.push(`${pair} is at rank ${ups[pair] ?? 'no new one'}, and the card says ${card[pair] ?? 'nothing'}`);
+	return no;
+}
 const early = (page, mark) => page.evaluate(m => !window.stored.some(t => new RegExp(m).test(t)), mark.source);
 
+// The first campaign fight, won by touch, and the browser gone (`end`) as the win is saved. `again`: how it's opened after.
+async function win(what, end, again = {}) {
+	const v = new Visitor(what);
+	let page = await v.open();
+	await tap(page, [422, 361], 9);
+	await tap(page, [290, 345], 3);
+	await tap(page, [585, 136], 5);
+	await tap(page, [100, 250], 0);
+	check(await until(page, /"lead": "vig"/, CAMPAIGN_KEY) >= 0, `${what}: a campaign to start from`);
+	await run(page, 2);
+	await page.evaluate(k => localStorage.setItem(k, localStorage.getItem(k).replace('"step": "intro"', '"step": "tutorial"').replaceAll('"lv": 1,', '"lv": 40,').replace(/rev=\d+/, 'rev=99')), CAMPAIGN_KEY);
+	await v.close(page);
+	page = await v.open({ late: true });
+	await tap(page, [422, 361], 9);
+	await tap(page, [147, 345], 5);           // Continue
+	await tap(page, [740, 337], 6);           // Skip the words before the fight
+	await shot(page, what + '_fight');
+	const before = await save(page, CAMPAIGN_KEY);
+	let over = false;
+	const fight = (async () => {
+		while (!over) {
+			await tap(page, [746, 194], 1.5);     // Attack
+			await tap(page, [363, 242], 0.4);     // the Tick, if it's up
+			await tap(page, [585, 190], 2);       // the Flaky Test
+		}
+	})().catch(() => {});                         // the browser goes away under it
+	await until(page, /"won": \{/, CAMPAIGN_KEY, 240);
+	over = true;
+	const win = await save(page, CAMPAIGN_KEY);
+	check(/"won": \{/.test(win) && /"battles": 1,/.test(win) && await early(page, /"won": /), `${what}: the win is in localStorage as it happens, and not in IndexedDB`);
+	await end(v, page);
+	await fight;
+	page = await v.open(again);
+	await tap(page, [422, 361], 9);
+	await tap(page, [147, 345], 6);
+	await shot(page, what + '_back');
+	if (again.slow) check(await page.evaluate(() => window.opened > 5000 && window.ran_before === 0), `${what}: ${again.slow} seconds for the page's own copy to open, and the game waited for it`);
+	const back = await save(page, CAMPAIGN_KEY);
+	const was = run_of(before), then = run_of(win), now = run_of(back), no = unpaid(was, then);
+	check(no.length === 0, `${what}: the win paid what its card says${no.length ? ': ' + no.join('; ') : ` (cash ${was.cash}, then ${then.cash}; ${then.won.res.xp} XP each)`}`);
+	check(then?.stats.battles === was?.stats.battles + 1, `${what}: and counts as one battle`);
+	check(now && same(now, then), `${what}: and Continue has cash, each fox's level and XP, and every bond exactly as they were`);
+	check(/"won": \{/.test(back) && /"step": "tutorial"/.test(back) && /"battles": 1,/.test(back), `${what}: gone at once, Continue still has it won`);
+	await tap(page, CLEAR_ON, 3);             // Continue, on the CLEAR card: only there if that is what came up
+	await shot(page, what + '_on');
+	await tap(page, [740, 337], 0);
+	check(await until(page, /"step": "(arc_intro|field)"/, CAMPAIGN_KEY) >= 0 && /"battles": 1,/.test(await save(page, CAMPAIGN_KEY)), `${what}: and goes on to the first arc, with the win counted once`);
+	const on = run_of(await save(page, CAMPAIGN_KEY));
+	check(on && same(on, then), `${what}: and paid once`);
+	await v.leave();
+}
 const parts = {
+	// The check on the pay, checked, with no browser: a win whose card promises what the crew never got has to fail.
+	async pay() {
+		const before = run_of(fs.readFileSync(new URL('qa_saves/two_bond_scenes.cfg', import.meta.url), 'utf8')), copy = d => JSON.parse(JSON.stringify(d));
+		const won = before.won, res = won.res, good = copy(before), pairs = res.rank_up.map(([a, b]) => [a, b].sort().join('|'));
+		delete before.won;
+		// The crew at level 1 with no XP, and one fox a level up with some, so the pay has a level in it and a plain sum.
+		Object.assign(before.foxes.draper, { lv: 6, xp: 10 });
+		for (const p of pairs) before.bonds[p] = 1;
+		Object.assign(good, copy(before), { won, cash: before.cash + 12 });
+		for (const f of Object.values(good.foxes)) Object.assign(f, f.lv === 6 ? { xp: 35 } : { lv: 2, xp: 1 });
+		for (const p of pairs) good.bonds[p] = 2;
+		good.stats.battles += 1; good.stats.batons += 2;
+		const but = change => { const d = copy(good); change(d); return unpaid(before, d).length; };
+		check(but(() => {}) === 0, 'pay: a win that paid passes');
+		check(unpaid(before, { ...copy(before), won, stats: { ...before.stats, battles: before.stats.battles + 1 } }).length >= 6, 'pay: a win on the card alone, with one more battle and nothing paid, fails for the cash and for each fox');
+		check(but(d => { d.cash = before.cash; }) === 1 && but(d => { d.foxes.draper.xp = before.foxes.draper.xp; }) === 1, 'pay: so does one without the cash, or without one fox\'s XP');
+		check(but(d => { d.cash += res.cash; }) === 1, 'pay: and one that paid twice');
+		check(but(d => { d.bonds = before.bonds; }) === res.rank_up.length + 1, 'pay: and one whose foxes grew closer on the card only');
+		const [a, b] = pairs, bonded = (from, to, ups) => { const x = copy(before), y = copy(good); x.bonds[a] = from; y.bonds[a] = to; y.won.res.rank_up = ups; x.bonds[b] = y.bonds[b] = 3; return unpaid(x, y).length; };
+		const up = n => [[...a.split('|'), n]];
+		check(bonded(1, 2, up(1)) === 0 && bonded(4, 5, up(2)) === 0 && bonded(2, 3, []) === 0 && bonded(20, 20, []) === 0, 'pay: a bond that ranks up, one that only grows, and a full one that can\'t');
+		check(bonded(0, 1, up(1)) > 0 && bonded(1, 2, up(2)) > 0 && bonded(1, 2, []) > 0 && bonded(0, 2, up(1)) > 0, 'pay: a rank the points don\'t reach, the wrong rank, a rank the card leaves out, and two points for one fight all fail');
+		const all = copy(before), up10 = copy(good);
+		for (const p of Object.keys(all.bonds)) { all.bonds[p] = 2; up10.bonds[p] = 3; }
+		up10.won.res.rank_up = []; up10.stats.batons = all.stats.batons + 1;
+		check(Object.keys(all.bonds).length === 10 && unpaid(all, up10).length === 1, 'pay: one baton that grows all ten bonds fails');
+		const top = copy(before), more = copy(good);
+		Object.assign(top.foxes.vig, { lv: 99, xp: 19329 }); Object.assign(more.foxes.vig, { lv: 99, xp: 19354 });
+		check(unpaid(top, more).length === 0, 'pay: a fox at level 99 keeps the XP and the level');
+		const turned = copy(good); turned.foxes = Object.fromEntries(Object.entries(turned.foxes).reverse()); turned.bonds = Object.fromEntries(Object.entries(turned.bonds).reverse());
+		check(same(good, turned) && !same(good, { ...turned, cash: 1 }), 'pay: the same balances in another order are the same');
+		check(unpaid(null, good).length && unpaid(before, run_of('nothing here')).length, 'pay: and one with no run to read');
+		check(run_of('[run]\n\ndata={\n"cash": 1,\n') === null && run_of('[run]\n\ndata={\n"cash": 1,\n[save]\nrev=1\n') === null, 'pay: and half a save is no run');
+	},
 	async close() {
 		const v = new Visitor('close');
 		let page = await v.open();
@@ -193,42 +338,33 @@ const parts = {
 		check(!(await early(page, /"lunch": 2/)), 'localStorage refused: and Continue goes on from it');
 		await v.leave();
 	},
-	async won() {
-		const v = new Visitor('won');
-		let page = await v.open();
-		await tap(page, [422, 361], 9);
-		await tap(page, [290, 345], 3);
-		await tap(page, [585, 136], 5);
-		await tap(page, [100, 250], 0);
-		check(await until(page, /"lead": "vig"/, CAMPAIGN_KEY) >= 0, 'won: a campaign to start from');
-		await run(page, 2);
-		await page.evaluate(k => localStorage.setItem(k, localStorage.getItem(k).replace('"step": "intro"', '"step": "tutorial"').replaceAll('"lv": 1,', '"lv": 40,').replace(/rev=\d+/, 'rev=99')), CAMPAIGN_KEY);
-		await v.close(page);
-		page = await v.open({ late: true });
-		await tap(page, [422, 361], 9);
-		await tap(page, [147, 345], 5);           // Continue
-		await tap(page, [740, 337], 6);           // Skip the words before the fight
-		await shot(page, 'won_fight');
-		const began = Date.now();
-		while (!/"won": \{/.test(await save(page, CAMPAIGN_KEY)) && Date.now() - began < 240000) {
-			await tap(page, [746, 194], 1.5);     // Attack
-			await tap(page, [363, 242], 0.4);     // the Tick, if it's up
-			await tap(page, [585, 190], 2);       // the Flaky Test
-		}
-		const win = await save(page, CAMPAIGN_KEY);
-		check(/"won": \{/.test(win) && /"battles": 1,/.test(win) && await early(page, /"won": /), 'won: the win is in localStorage as it happens, and not in IndexedDB');
+	won: () => win('won', (v, page) => v.close(page)),
+	async killed() {
+		const v = new Visitor('killed');
+		let page = await v.open({ late: true });
+		await tap(page, NEW, 6);
+		await tap(page, SKIP, 4);
+		await tap(page, BUTTON, 0);
+		check(await until(page, /"lunch": 1/) >= 0, 'killed: a step in the opening, and localStorage has it');
+		await wait(0.1);
+		await v.kill();
+		page = await v.open({ bare: true });
+		check(!/"lunch": 1/.test(await save(page)), 'killed: the browser had not put that on the disk');
 		await v.close(page);
 		page = await v.open();
-		await tap(page, [422, 361], 9);
-		await tap(page, [147, 345], 6);
-		await shot(page, 'won_back');
-		const back = await save(page, CAMPAIGN_KEY);
-		check(/"won": \{/.test(back) && /"step": "tutorial"/.test(back) && /"battles": 1,/.test(back), 'won: closed at once, Continue still has it won');
-		await tap(page, CLEAR_ON, 3);             // Continue, on the CLEAR card: only there if that is what came up
-		await shot(page, 'won_on');
-		await tap(page, [740, 337], 0);
-		check(await until(page, /"step": "(arc_intro|field)"/, CAMPAIGN_KEY) >= 0 && /"battles": 1,/.test(await save(page, CAMPAIGN_KEY)), 'won: and goes on to the first arc, with the win counted once');
+		check(/"lunch": 1/.test(await save(page)), 'killed: the step is there again');
+		await tap(page, CONTINUE, 5);
+		await tap(page, BUTTON, 0);
+		check(await until(page, /"lunch": 2/) >= 0, 'killed: and Continue goes on from it');
 		await v.leave();
+		await win('killed', async v => {
+			await wait(0.3);
+			await v.kill();
+			const page = await v.open({ bare: true });
+			const left = await save(page, CAMPAIGN_KEY);
+			check(/"lead": "vig"/.test(left) && !/"won": \{/.test(left), 'killed: without the page\'s own copy the run is there and the win is not');
+			await v.close(page);
+		}, { slow: 6 });
 	},
 	async saves() {
 		const v = new Visitor('saves');
@@ -259,8 +395,8 @@ const parts = {
 
 		page = await with_save('two_bond_scenes');
 		await shot(page, 'bonds_card');
-		const plain = await look(page, CARD_WORDS, 'words'), owed = paid(await save(page, CAMPAIGN_KEY));
-		check(owed.length > 100, 'saves: the CLEAR card, with the rewards already in the save');
+		const plain = await look(page, CARD_WORDS, 'words'), owed = run_of(await save(page, CAMPAIGN_KEY));
+		check(owed?.cash > 0 && owed.won, 'saves: the CLEAR card, with the rewards already in the save');
 		await tap(page, CLEAR_ON, 3);
 		check(await until(page, /"read": true,\s*"res"/, CAMPAIGN_KEY) >= 0 && /"scenes": 0/.test(await save(page, CAMPAIGN_KEY)), 'saves: past the CLEAR card, with both bond scenes to come');
 		await shot(page, 'bonds_first');
@@ -279,7 +415,7 @@ const parts = {
 		const again = await look(page, PORTRAIT, 'box');
 		check(apart(again, second) < 5 && apart(again, first) > 20, `saves: closed in the second, it's the second that comes back (${apart(again, second).toFixed(0)} from it, ${apart(again, first).toFixed(0)} from the first)`);
 		for (let k = 0; k < 40 && !/"scenes": 2/.test(await save(page, CAMPAIGN_KEY)); k++) await tap(page, [300, 337], 0.6);
-		check(/"scenes": 2/.test(await save(page, CAMPAIGN_KEY)) && paid(await save(page, CAMPAIGN_KEY)) === owed, 'saves: and is seen out, with cash, XP, levels, battles and bonds all as they were');
+		check(/"scenes": 2/.test(await save(page, CAMPAIGN_KEY)) && same(run_of(await save(page, CAMPAIGN_KEY)), owed), 'saves: and is seen out, with cash, XP, levels, battles and bonds all as they were');
 		await v.close(page);
 
 		page = await with_save('two_bond_scenes', { refuse: true });

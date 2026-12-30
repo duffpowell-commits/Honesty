@@ -1,0 +1,76 @@
+{
+"arc": 1,
+"floor": 3,
+"nodes": [{
+"id": 0,
+"kind": "start",
+"links": [1, 2],
+"row": 0,
+"seed": 87374,
+"x": 0.5
+}, {
+"id": 1,
+"kind": "event",
+"links": [3, 4],
+"row": 1,
+"seed": 64774,
+"x": 0.0
+}, {
+"id": 2,
+"kind": "battle",
+"links": [4, 5],
+"row": 1,
+"seed": 72098,
+"x": 1.0
+}, {
+"id": 3,
+"kind": "cache",
+"links": [6],
+"row": 2,
+"seed": 3793,
+"x": 0.0
+}, {
+"id": 4,
+"kind": "battle",
+"links": [6, 7],
+"row": 2,
+"seed": 66227,
+"x": 0.5
+}, {
+"id": 5,
+"kind": "battle",
+"links": [7],
+"row": 2,
+"seed": 39922,
+"x": 1.0
+}, {
+"id": 6,
+"kind": "battle",
+"links": [8],
+"row": 3,
+"seed": 91945,
+"x": 0.0
+}, {
+"id": 7,
+"kind": "battle",
+"links": [8],
+"row": 3,
+"seed": 98626,
+"x": 1.0
+}, {
+"id": 8,
+"kind": "rest",
+"links": [9],
+"row": 4,
+"seed": 38735,
+"x": 0.5
+}, {
+"id": 9,
+"kind": "boss",
+"links": [],
+"row": 5,
+"seed": 76686,
+"x": 0.5
+}],
+"rows": 6
+}

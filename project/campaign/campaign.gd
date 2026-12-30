@@ -13,7 +13,9 @@ const State = preload("res://campaign/state.gd")
 const SaveFile = preload("res://save_file.gd")
 const Opening = preload("res://episode/episode.gd")
 const Story = preload("res://campaign/story.gd")
+const Archive = preload("res://campaign/archive_events.gd")
 const Arena = preload("res://campaign/arena.gd")
+const Moods = preload("res://campaign/moods.gd")
 const BattleView = preload("res://campaign/battle_view.gd")
 const Auto = preload("res://campaign/autoplayer.gd")
 const Acting = preload("res://episode/acting.gd")
@@ -54,8 +56,10 @@ var music_key := ""
 var players: Array = []
 var streams := {}
 var prefs := {"sound": true, "reduce": false}
+var archive_choice_large := false  # Event 08 reads the opening's Larger Text preference without rewriting it.
 var unsaved := false           # the last switch couldn't be written down
 var skipping := false
+var dialogue_skip_text := "SKIP"
 var said := 0                  # lines said without a gesture of their own, so small ones take turns
 var clock := 0.0
 var redraw := Callable()        # draws the screen being shown again, for the screen's new shape
@@ -98,6 +102,8 @@ func _load_prefs() -> void:
 		if old.load(old_prefs_path) == OK and old.get_value("accessibility", "reduce_motion", false) is bool:
 			prefs.reduce = old.get_value("accessibility", "reduce_motion", false)
 		return
+	var large = cfg.get_value("prefs", "large", false)
+	archive_choice_large = large is bool and large
 	for key in prefs:
 		var v = cfg.get_value("prefs", key, prefs[key])
 		if v is bool:          # a save is only a text file
@@ -226,35 +232,41 @@ func screen_ready(what: String) -> void:
 		await check_screen.call(self, what)
 
 func backdrop(alpha := 0.93) -> void:
-	var dim := ColorRect.new()
-	dim.color = Color(0.05, 0.04, 0.07, alpha)
-	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	screen.add_child(dim)
+	var wall := TextureRect.new()      # the studio's dark panelling
+	wall.texture = UI.Plate.WALNUT
+	wall.stretch_mode = TextureRect.STRETCH_TILE
+	wall.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+	wall.modulate = Color(0.15, 0.095, 0.07, alpha)
+	wall.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	wall.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	screen.add_child(wall)
 
-func tap_button(text: String, rect: Rect2, id: String, color := UI.GOLD, size := 28, enabled := true) -> Button:
-	var b := UI.button(screen, text, rect, color, size, -0.18, enabled)
+func tap_button(text: String, rect: Rect2, id: String, color := UI.GOLD, size := 28, enabled := true, skew := -0.18) -> Button:
+	var b := UI.button(screen, text, rect, color, size, skew, enabled)
 	b.pressed.connect(func(): tapped.emit(id))
 	return b
 
 ## A card with a title, a body and buttons: [[id, label], ...]. Returns the id tapped.
-func card(title: String, body: String, buttons: Array, auto_pick := "", tone := UI.GOLD) -> String:
+func card(title: String, body: String, buttons: Array, auto_pick := "", tone := UI.GOLD, choice_font_size := 0) -> String:
 	var ids := []
 	for b in buttons:
 		ids.append(b[0])
-	_draw_card(title, body, buttons, tone, true)
-	redraw = func(): _draw_card(title, body, buttons, tone, false)
+	_draw_card(title, body, buttons, tone, true, choice_font_size)
+	redraw = func(): _draw_card(title, body, buttons, tone, false, choice_font_size)
 	var id := await wait_for(ids, auto_pick)
 	UI.clear(screen)
 	return id
 
-func _draw_card(title: String, body: String, buttons: Array, tone: Color, animate: bool) -> void:
+func _draw_card(title: String, body: String, buttons: Array, tone: Color, animate: bool, choice_font_size := 0) -> void:
 	UI.clear(screen)
 	var dim := ColorRect.new()
 	dim.color = Color(0, 0, 0, 0.6)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	screen.add_child(dim)
+	if choice_font_size > 0:
+		_draw_archive_choice_card(title, buttons, tone, animate, choice_font_size)
+		return
 	if wide():
 		_draw_card_wide(title, body, buttons, tone, animate)
 		return
@@ -271,6 +283,33 @@ func _draw_card(title: String, body: String, buttons: Array, tone: Color, animat
 	if animate:
 		UI.pop_in(p, 0.22)
 
+## Event 08 only: give both exact labels the full width of the card, wrap before sizing,
+## and reserve enough height for the wrapped text at the selected text size.
+func _draw_archive_choice_card(title: String, buttons: Array, tone: Color, animate: bool, font_size: int) -> void:
+	var pw := minf(W() - 48.0, 650.0)
+	var bw := pw - 48.0
+	var title_h := UI.SLANT.get_multiline_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, bw, 38).y
+	var bh := UI.MIN_TAP
+	for b in buttons:
+		bh = maxf(bh, UI.SLANT.get_multiline_string_size(b[1], HORIZONTAL_ALIGNMENT_CENTER, bw - 36.0, font_size).y + 24.0)
+	var h := 24.0 + title_h + 20.0 + buttons.size() * (bh + 12.0) - 12.0 + 24.0
+	var r := Rect2((W() - pw) / 2.0, (H() - h) / 2.0, pw, h)
+	var p := UI.panel(screen, r, Color(0.07, 0.06, 0.09, 0.96), 0.0, tone)
+	UI.label(p, title, Vector2(24, 24), 38, tone, UI.SLANT, bw)
+	var y := r.position.y + 24.0 + title_h + 20.0
+	for k in buttons.size():
+		var b: Array = buttons[k]
+		var rect := Rect2(r.position.x + 24.0, y, bw, bh)
+		var btn := tap_button(b[1], rect, b[0], tone if k == 0 else UI.DIM, font_size)
+		btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		btn.clip_text = false
+		btn.size = rect.size
+		y += bh + 12.0
+		if animate:
+			UI.slide_in(btn, Vector2(0, 40), 0.22, k * 0.05)
+	if animate:
+		UI.pop_in(p, 0.22)
+
 ## How tall a card's words come out: a Label puts 3 between its lines, which the font's own measure leaves out.
 func _body_height(body: String, width: float) -> float:
 	if body == "":
@@ -278,8 +317,15 @@ func _body_height(body: String, width: float) -> float:
 	var tall := UI.BODY.get_multiline_string_size(body, HORIZONTAL_ALIGNMENT_LEFT, width, 21).y
 	return tall + 3.0 * maxf(0.0, roundf(tall / UI.BODY.get_height(21)) - 1.0)
 
+## How wide a card's button has to be for its words to stay on one line, full size.
+func _answer_width(words: String) -> float:
+	return UI.SLANT.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x + 36.0
+
+func _two_lines(words: String, width: float) -> bool:
+	return "\n" in words or words.length() > 30 or _answer_width(words) > width
+
 func _card_button(b: Array, rect: Rect2, color: Color) -> Button:
-	var two_lines: bool = "\n" in b[1] or b[1].length() > 30
+	var two_lines := _two_lines(b[1], rect.size.x)
 	var btn := tap_button(b[1], rect, b[0], color, 18 if two_lines else 26)
 	if two_lines:
 		btn.clip_text = false
@@ -291,18 +337,18 @@ func _card_button(b: Array, rect: Rect2, color: Color) -> Button:
 func _draw_card_wide(title: String, body: String, buttons: Array, tone: Color, animate: bool) -> void:
 	var n := buttons.size()
 	# Two-line labels (the studio upgrades) get wider buttons, and every row is as tall as its tallest
-	# wrapped label, so a wrapped button can't grow into the one under it.
-	var two_any := false
+	# wrapped label, so a wrapped button can't grow into the one under it. A long answer on one line widens
+	# them all just enough to be read whole ("Change the lineup, then retry"); where there's no room it wraps.
+	var bw := 300.0
 	for b in buttons:
-		two_any = two_any or "\n" in b[1] or b[1].length() > 30
-	var bw := 380.0 if two_any else 300.0
+		bw = maxf(bw, 380.0 if _two_lines(b[1], 410.0) else _answer_width(b[1]))
 	var cols := 1
 	var bh := 64.0
 	var step := 74.0
 	for attempt in 3:
 		bh = 64.0
 		for b in buttons:
-			var two: bool = "\n" in b[1] or b[1].length() > 30
+			var two := _two_lines(b[1], bw)
 			bh = maxf(bh, UI.SLANT.get_multiline_string_size(b[1], HORIZONTAL_ALIGNMENT_LEFT, bw - 36.0, 18 if two else 26).y + 20.0)
 		step = bh + 10.0
 		cols = maxi(1, ceili(n / float(maxi(1, int((H() - 50.0) / step)))))
@@ -424,11 +470,7 @@ func on_title() -> bool:
 func _title(loaded: Dictionary) -> void:
 	UI.clear(screen)
 	arena.hide_foxes()
-	var spots := [Vector3(-2.4, 0, 0.6), Vector3(-1.2, 0, 1.1), Vector3(0, 0, 1.3), Vector3(1.2, 0, 1.1), Vector3(2.4, 0, 0.6)]
-	for k in D.FOXES.size():
-		arena.add_fox(D.FOXES[k], spots[k], 0.0)
-		arena.pose(D.FOXES[k], ["cross", "hero", "scan", "think", "steeple"][k])
-	arena.frame(Vector3(0, 1.6, 6.5), Vector3(0, 1.2, 0), 0.0, 48)
+	_title_crew()
 	var ids := ["new", "prologue"]
 	if not loaded.is_empty():
 		ids.append("continue")
@@ -451,12 +493,28 @@ func _title(loaded: Dictionary) -> void:
 			var lead := await lead_screen()
 			state = State.new(State.fresh(lead, diff))
 
+## The crew's picture on the title. Sideways they stand in a row; upright a row that wide has no room for its ends, so
+## they stand closer, three behind and two in front.
+func _title_crew() -> void:
+	var spots := [Vector3(-2.4, 0, 0.6), Vector3(-1.2, 0, 0.85), Vector3(0, 0, 0.95), Vector3(1.2, 0, 0.85), Vector3(2.4, 0, 0.6)]
+	if not wide():
+		spots = [Vector3(-1.3, 0, 0.3), Vector3(-0.68, 0, 1.6), Vector3(0, 0, 0.1), Vector3(0.68, 0, 1.6), Vector3(1.3, 0, 0.3)]
+	for k in D.FOXES.size():
+		arena.add_fox(D.FOXES[k], spots[k], 0.0)
+		arena.pose(D.FOXES[k], ["cross", "hero", "scan", "think", "steeple"][k])
+	if wide():
+		arena.frame(Vector3(0, 1.6, 6.5), Vector3(0, 1.05, 0), 0.0, 64)
+	else:
+		arena.frame(Vector3(0, 3.3, 7.6), Vector3(0, 0.75, 0.6), 0.0, 30)
+	arena.last_shot = _title_crew         # the phone turned: stand them the other way
+
 func _draw_title(has_save: bool) -> void:
 	UI.clear(screen)
 	if not wide():
-		UI.label(screen, "TOTAL FOXUP", Vector2(0, 70), 72, UI.GOLD, UI.SLANT, W(), HORIZONTAL_ALIGNMENT_CENTER)
-		UI.label(screen, "THE FULL AUTOMATION", Vector2(0, 160), 30, UI.CREAM, UI.SLANT, W(), HORIZONTAL_ALIGNMENT_CENTER)
-		UI.label(screen, "A campaign in five arcs", Vector2(0, 204), 18, UI.DIM, UI.BODY, W(), HORIZONTAL_ALIGNMENT_CENTER)
+		UI.logo(screen, W() / 2.0, 24, minf(W() - 40.0, 420.0))
+		UI.panel(screen, Rect2(W() / 2.0 - 200.0, 156, 400, 78), UI.INK, -0.12)
+		UI.label(screen, "THE FULL AUTOMATION", Vector2(0, 165), 30, UI.CREAM, UI.SLANT, W(), HORIZONTAL_ALIGNMENT_CENTER)
+		UI.label(screen, "A campaign in five arcs", Vector2(0, 202), 18, UI.GOLD, UI.BODY, W(), HORIZONTAL_ALIGNMENT_CENTER)
 		var y := H() - 330
 		if has_save:
 			tap_button("CONTINUE", Rect2(60, y, W() - 120, 64), "continue", UI.GOLD, 30)
@@ -465,9 +523,13 @@ func _draw_title(has_save: bool) -> void:
 		tap_button("PROLOGUE: THE MORNING", Rect2(60, y + 78, W() - 120, 64), "prologue", UI.DIM, 24)
 		return
 	# Sideways: the name across the top, the crew in the middle, the buttons in a row along the bottom.
-	UI.label(screen, "TOTAL FOXUP", Vector2(0, 18), 64, UI.GOLD, UI.SLANT, W(), HORIZONTAL_ALIGNMENT_CENTER)
-	UI.label(screen, "THE FULL AUTOMATION", Vector2(0, 96), 28, UI.CREAM, UI.SLANT, W(), HORIZONTAL_ALIGNMENT_CENTER)
-	UI.label(screen, "A campaign in five arcs", Vector2(0, 136), 17, UI.DIM, UI.BODY, W(), HORIZONTAL_ALIGNMENT_CENTER)
+	UI.logo(screen, W() / 2.0, 2, 268)
+	# On one line: under it, the second one ran across Torque's head.
+	var name_w := UI.SLANT.get_string_size("THE FULL AUTOMATION", HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x
+	var line_w := name_w + 22.0 + UI.BODY.get_string_size("A campaign in five arcs", HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
+	UI.panel(screen, Rect2((W() - line_w) / 2.0 - 20.0, 95, line_w + 40.0, 38), UI.INK, -0.12)
+	UI.label(screen, "THE FULL AUTOMATION", Vector2((W() - line_w) / 2.0, 100), 26, UI.CREAM, UI.SLANT)
+	UI.label(screen, "A campaign in five arcs", Vector2((W() - line_w) / 2.0 + name_w + 22.0, 104), 18, UI.GOLD, UI.BODY)
 	var row := [["new", "NEW CAMPAIGN", UI.CREAM if has_save else UI.GOLD, 28], ["prologue", "PROLOGUE: THE MORNING", UI.DIM, 20]]
 	if has_save:
 		row.push_front(["continue", "CONTINUE", UI.GOLD, 28])
@@ -477,7 +539,7 @@ func _draw_title(has_save: bool) -> void:
 		var px: int = b[3]            # three buttons on a 16:9 screen are narrower: the words shrink to fit
 		while px > 14 and UI.SLANT.get_string_size(b[1], HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > bw - 30.0:
 			px -= 1
-		tap_button(b[1], Rect2(x, H() - 90, bw, 64), b[0], b[2], px)
+		tap_button(b[1], Rect2(x, H() - 76, bw, 64), b[0], b[2], px)
 		x += bw + 16.0
 
 func lead_screen() -> String:
@@ -497,35 +559,45 @@ func _draw_lead(animate: bool) -> void:
 	var h := (H() - 170) / 5.0
 	var top := 64.0 + note_h + 12.0
 	var cw := (W() - 32.0) / 5.0
+	var lead_card_skew := -0.06
 	for k in D.FOXES.size():
 		var id: String = D.FOXES[k]
 		var f: Dictionary = D.FOX[id]
 		var b: Button
+		var ink: Color = UI.style(Color(f.color, 0.95)).ink()
 		if tall:
 			var y := 150 + k * h
-			b = tap_button("", Rect2(16, y, W() - 32, h - 10), id, Color(f.color, 0.85), 20, true)
+			b = tap_button("", Rect2(16, y, W() - 32, h - 10), id, Color(f.color, 0.95), 20, true)
 			UI.portrait(b, id, Rect2(10, 8, h - 26, h - 26))
-			UI.label(b, f.name + " · " + f.title, Vector2(h, 6), 26, UI.INK, UI.SLANT, W() - h - 60)
+			UI.label(b, f.name + " · " + f.title, Vector2(h, 6), 26, ink, UI.SLANT, W() - h - 60)
 			# Strong and weak on their own lines: on one line the mono text wrapped under the blurb
 			# and the two overlapped on a phone (Duff, Dec 18).
-			UI.label(b, "Strong: %s\nWeak to: %s" % [D.TYPE_NAMES[f.native], D.TYPE_NAMES[f.weak]], Vector2(h, 40), 16, UI.INK, UI.MONO, W() - h - 60)
-			UI.label(b, f.blurb, Vector2(h, 86), 15, UI.INK, UI.BODY, W() - h - 60)
+			UI.label(b, "Strong: %s\nWeak to: %s" % [D.TYPE_NAMES[f.native], D.TYPE_NAMES[f.weak]], Vector2(h, 40), 16, ink, UI.MONO, W() - h - 60)
+			UI.label(b, f.blurb, Vector2(h, 86), 15, ink, UI.BODY, W() - h - 60)
 		else:
 			# Sideways: five tall cards side by side, portrait on top.
 			var ch := H() - top - 12.0
-			var inner := cw - 30.0
-			var pic := minf(inner, ch * 0.36)
-			b = tap_button("", Rect2(16 + k * cw, top, cw - 10, ch), id, Color(f.color, 0.85), 20, true)
-			UI.portrait(b, id, Rect2((cw - 10 - pic) / 2.0, 8, pic, pic))
-			var y := pic + 14.0
-			UI.label(b, f.name, Vector2(10, y), 24, UI.INK, UI.SLANT, inner)
-			UI.label(b, f.title, Vector2(10, y + 30), 15, UI.INK, UI.SLANT, inner)
-			UI.label(b, "Strong: %s\nWeak to: %s" % [D.TYPE_NAMES[f.native], D.TYPE_NAMES[f.weak]], Vector2(10, y + 54), 14, UI.INK, UI.MONO, inner)
-			UI.label(b, f.blurb, Vector2(10, y + 96), 14, UI.INK, UI.BODY, inner)
+			var card_width := cw - 10.0
+			# Text stays inside both slanted edges, including the wrapped lines below the portrait.
+			var inset := ceilf(absf(lead_card_skew) * ch / 2.0) + 10.0
+			var inner := card_width - 2.0 * inset
+			var pic := minf(inner, ch * 0.32)
+			b = tap_button("", Rect2(16 + k * cw, top, card_width, ch), id, Color(f.color, 0.95), 20, true, lead_card_skew)
+			UI.portrait(b, id, Rect2((card_width - pic) / 2.0, 8, pic, pic))
+			var copy := VBoxContainer.new()
+			copy.position = Vector2(inset, pic + 14.0)
+			copy.size.x = inner
+			copy.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			copy.add_theme_constant_override("separation", 5)
+			b.add_child(copy)
+			var details := [[f.name, 24, UI.SLANT], [f.title, 15, UI.SLANT],
+				["Strong: %s\nWeak to: %s" % [D.TYPE_NAMES[f.native], D.TYPE_NAMES[f.weak]], 14, UI.MONO],
+				[f.blurb, 14, UI.BODY]]
+			for detail in details:
+				UI.label(copy, detail[0], Vector2.ZERO, detail[1], ink, detail[2], inner)
 		# Dark text on a light card: no dark outline on any of it, or the small lines smear (Duff, Dec 18).
-		for c in b.get_children():
-			if c is Label:
-				c.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0))
+		for label in b.find_children("*", "Label", true, false):
+			label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0))
 		if animate:
 			UI.slide_in(b, Vector2(W(), 0) if tall else Vector2(0, H()), 0.25, k * 0.05)
 
@@ -639,19 +711,8 @@ func _gesture_for(words: String) -> String:
 	said += 1
 	return Acting.for_line(w, said)
 
-## A mood for the line, so ears, head and (on rigs that have them) brows react. The approved fox
-## rigs have no face bones, so on them this moves the ears and head only.
 func _mood_for(words: String) -> String:
-	var w := words.to_lower()
-	if w.ends_with("?") or "panic" in w or "worse" in w or "blind" in w:
-		return "worried"
-	if w.ends_with("!") or "we go" in w or "get them" in w:
-		return "angry"
-	if "record" in w or "criminal" in w or "nobody" in w:
-		return "smug"
-	if "thank" in w or "nice" in w or "good" in w:
-		return "happy"
-	return "calm"   # not in Acting.MOODS: clears the last line's mood instead of keeping it
+	return Moods.of(words)
 
 func _say(who: String, words: String) -> void:
 	UI.clear(screen)
@@ -670,7 +731,7 @@ func _say(who: String, words: String) -> void:
 				arena.shot_face(key, 0.45)
 			else:
 				arena.shot_speaker(key, func(): return UI.say_layout(words, W(), H(), wide()).box.position.y / H(), 0.45)
-			arena.talk(key, clampf(words.length() * 0.05, 0.8, 3.5))
+			arena.talk(key, clampf(words.length() * 0.05, 0.8, 3.5), words)
 			arena.pose(key, gesture, _mood_for(words))
 		else:
 			arena.shot_enemy(key, 0.45)
@@ -681,6 +742,7 @@ func _say(who: String, words: String) -> void:
 	if autoplay:
 		await get_tree().create_timer(maxf(0.05, linger * Engine.time_scale)).timeout
 		await screen_ready("say:" + who)
+		_reset_line_faces()
 		redraw = Callable()
 		return
 	var id := await wait_for(["next", "skip"])
@@ -690,8 +752,14 @@ func _say(who: String, words: String) -> void:
 		say_label.visible_ratio = 1.0
 		redraw = again
 		id = await wait_for(["next", "skip"])
+	_reset_line_faces()
 	if id == "skip":
 		skipping = true
+
+func _reset_line_faces() -> void:
+	for actor in arena.actors.values():
+		if actor.get("act") != null:
+			actor.act.reset_hand_face()
 
 ## The dialogue box for one line. `animate` types the words out; a redraw (the phone turned) shows
 ## them whole.
@@ -702,9 +770,9 @@ func _draw_say(who: String, words: String, animate: bool) -> void:
 	var p := UI.panel(screen, box, Color(0.06, 0.05, 0.08, 0.94), 0.0, UI.color_of(who) if who != "" else UI.DIM)
 	if who != "" and who != "crew":
 		UI.portrait(p, who, Rect2(14, -64, 110, 110), _mood_for(words))
-		UI.label(p, UI.name_of(who), Vector2(136, -44), 30, UI.color_of(who), UI.SLANT)
+		UI.nameplate(p, UI.name_of(who), Vector2(142, -42), 28, UI.color_of(who))
 	elif who == "crew":
-		UI.label(p, "Everyone", Vector2(20, -44), 30, UI.GOLD, UI.SLANT)
+		UI.nameplate(p, "Everyone", Vector2(26, -42), 28, UI.GOLD)
 	var text: Rect2 = lay.text
 	var l := UI.label(p, words, text.position - box.position, UI.SAY_SIZE, UI.CREAM if who != "" else UI.GOLD, UI.BODY, text.size.x)
 	say_label = l
@@ -723,7 +791,7 @@ func _draw_say(who: String, words: String, animate: bool) -> void:
 	next.add_theme_stylebox_override("hover", StyleBoxEmpty.new())
 	next.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	next.z_index = -1
-	tap_button("SKIP", skip_rect, "skip", UI.DIM, 22)
+	tap_button(dialogue_skip_text, skip_rect, "skip", UI.DIM, 18 if dialogue_skip_text == "TO CHOICE" else 22)
 	if animate:
 		UI.slide_in(p, Vector2(0, 40), 0.18)
 
@@ -766,10 +834,10 @@ func _draw_roles(note: String) -> void:
 		var who: String = state.data.roles[r]
 		var cell := Rect2(16, top + k * h, cw, h - 10) if tall else Rect2(16 + (k / 3) * cw, top + (k % 3) * h, cw - 10, h - 10)
 		var tw := cell.size.x - h - 18
-		var b := tap_button("", cell, "role:" + r, Color(role.color, 0.25), 18)
+		var b := tap_button("", cell, "role:" + r, role.color.darkened(0.62), 18)
 		UI.portrait(b, who, Rect2(10, 8, h - 28, h - 28))
-		UI.label(b, role.name.to_upper() + " · " + D.FOX[who].name + " Lv %d" % state.data.foxes[who].lv, Vector2(h, 4), 19, role.color, UI.SLANT, tw)
-		UI.label(b, role.text, Vector2(h, 34), 14, UI.CREAM, UI.BODY, tw)
+		UI.label(b, role.name.to_upper() + " · " + D.FOX[who].name + " Lv %d" % state.data.foxes[who].lv, Vector2(h, 11), 19, role.color, UI.SLANT, tw)
+		UI.label(b, role.text, Vector2(h, 39), 14, UI.CREAM, UI.BODY, tw)
 		var kit := []
 		for s in state.kit(who, r):
 			kit.append(D.SKILL[s].name)
@@ -797,18 +865,30 @@ func _draw_pick(title: String, pool: Array, animate: bool) -> void:
 	for k in pool.size():
 		var id: String = pool[k]
 		var cell := Rect2(16, top + k * h, cw, h - 10) if tall else Rect2(16 + (k / rows) * cw, top + (k % rows) * h, cw - 10, h - 10)
-		var b := tap_button("", cell, id, Color(D.FOX[id].color, 0.8), 20)
+		var b := tap_button("", cell, id, Color(D.FOX[id].color, 0.95), 20)
+		var ink: Color = UI.style(Color(D.FOX[id].color, 0.95)).ink()
 		UI.portrait(b, id, Rect2(8, 6, h - 22, h - 22))
-		UI.label(b, "%s  Lv %d  ·  %s" % [D.FOX[id].name, state.data.foxes[id].lv, D.ROLE.get(state.role_of(id), {"name": "-"}).name], Vector2(h, 10), 24, UI.INK, UI.SLANT, cell.size.x - h - 18)
-		UI.label(b, "HP %d/%d  SP %d/%d" % [state.hp_of(id), state.stats_of(id).mhp, state.sp_of(id), state.stats_of(id).msp], Vector2(h, 46), 16, UI.INK, UI.MONO)
+		UI.label(b, "%s  Lv %d  ·  %s" % [D.FOX[id].name, state.data.foxes[id].lv, D.ROLE.get(state.role_of(id), {"name": "-"}).name], Vector2(h, 18), 24, ink, UI.SLANT, cell.size.x - h - 18)
+		UI.label(b, "HP %d/%d  SP %d/%d" % [state.hp_of(id), state.stats_of(id).mhp, state.sp_of(id), state.stats_of(id).msp], Vector2(h, 54), 16, ink, UI.MONO)
 		if animate:
 			UI.slide_in(b, Vector2(W(), 0), 0.2, k * 0.04)
 
 # ---------------------------------------------------------------- fights
 
+func _foundry_notice() -> void:
+	if state.foundry_scan_room():
+		await card("FOUNDRY · FLOOR 4", "Use the Reviewer’s Scan in this fight to act first on floor 5. Without a Scan, the enemies act first.",
+			[["go", "Fight"]])
+		return
+	match state.foundry_opening():
+		"crew_first":
+			await card("FOUNDRY · FLOOR 5", "You used Scan in the last fight. One fox acts first, then normal turn order resumes.", [["go", "Fight"]])
+		"enemies_first":
+			await card("FOUNDRY · FLOOR 5", "You won the last fight without Scan. The enemies act first this round.", [["go", "Fight"]])
+
 ## Plays a fight in the studio, wherever the crew was, and goes back there after. On a loss: retry, drop to Safe Mode, or change the lineup. Returns
 ## false only if the player quits to the title. A fight that is already won here goes straight to its CLEAR card.
-func fight(foes: Array, seed: int, ambush: bool, kind: String, teach := false) -> bool:
+func fight(foes: Array, seed: int, ambush: bool, kind: String, teach := false, opening := "") -> bool:
 	var snap := state.snapshot()
 	var tries := 0
 	var from := arena.place_now
@@ -823,9 +903,11 @@ func fight(foes: Array, seed: int, ambush: bool, kind: String, teach := false) -
 		await _won(already, from)
 		return true
 	while true:
+		if kind == "battle" and state.data.arc == 4:
+			await _foundry_notice()
 		play_music("boss" if kind in ["mid", "boss"] else "battle")
 		UI.clear(screen)
-		var b := state.new_battle(foes, seed + tries * 31, ambush, teach)
+		var b := state.new_battle(foes, seed + tries * 31, ambush, teach, opening, kind)
 		var view := BattleView.new()
 		view.core = b
 		view.arena = arena
@@ -834,6 +916,7 @@ func fight(foes: Array, seed: int, ambush: bool, kind: String, teach := false) -
 		view.show_menus = demo_menus
 		view.lead = state.data.lead
 		view.legend = state.data.arc == 0
+		view.dashboard_large_text = archive_choice_large
 		screen.add_child(view)
 		var won: bool = await view.run()
 		view.queue_free()
@@ -931,9 +1014,25 @@ func bond_scene(a: String, b: String, rank: int) -> void:
 	UI.slide_in(p, Vector2(-W(), 0), 0.25)
 	await get_tree().create_timer(1.0 if not autoplay else 0.05).timeout
 	_stage_cast([a, b], [])
+	var preview_scene := key == "blitzo|torque" and rank == 1
+	if preview_scene:
+		skipping = false
+		dialogue_skip_text = "TO CHOICE"
 	for line in lines[rank - 1]:
+		if preview_scene and skipping:
+			break
 		var sp := _speaker(line)
 		await _say(sp[0], sp[1])
+	if preview_scene:
+		dialogue_skip_text = "SKIP"
+		skipping = false
+		var choice := await card("ONE MORE LOOK", "The ticket says ready. Who takes the next pass?",
+			[["read", "Read it together"], ["try", "Try it together"]], "read")
+		for line in Story.BLITZO_TORQUE_FIRST_REPLY[choice]:
+			if skipping:
+				break
+			var sp := _speaker(line)
+			await _say(sp[0], sp[1])
 	if not dual.is_empty() and rank == dual.rank:
 		await card("DUAL TECH UNLOCKED", "%s\n%s and %s can fight together when both are on the front line.\n\"%s\"" % [dual.name, D.FOX[a].name, D.FOX[b].name, dual.line], [["ok", "Nice"]])
 	elif not dual.is_empty() and rank == D.BOND_MAX:
@@ -941,23 +1040,62 @@ func bond_scene(a: String, b: String, rank: int) -> void:
 
 # ---------------------------------------------------------------- the field
 
+func _history_notebook() -> void:
+	var picks := []
+	var facts := state.history_facts()
+	var page := 0
+	while true:
+		if picks.size() == 3:
+			var lines := []
+			for key in picks:
+				lines.append(("Floor hint · " if facts[key].hint else "") + facts[key].label)
+			var answer := await card("KEEP THESE NOTES?", "\n".join(lines) +
+				"\nRetries start with these three. New discoveries last one attempt.",
+				[["keep", "Keep notes"], ["reset", "Choose again"]])
+			if answer == "reset":
+				picks.clear()
+				continue
+			state.data.field.history_notes = picks.duplicate()
+			if not state.save():
+				await card("NOT SAVED", "Your notes are in memory. Continue will use your last successful save.",
+					[["ok", "Continue"]])
+			return
+		var options := state.history_choices(picks)
+		var keys := options.keys()
+		var buttons := []
+		for key in keys.slice(page, page + 3):
+			buttons.append([key, options[key].label.replace(" · ", "\n")])
+		if keys.size() > 3:
+			buttons.append(["more", "More notes"])
+		var hint: bool = options[keys[0]].hint
+		var body := "Floor hint · You haven't learned this yet." if hint else "Choose a fact you've learned."
+		body += "\nOnly these three notes carry into the next fight."
+		var pick := await card("HISTORY · NOTE %d/3" % (picks.size() + 1), body, buttons)
+		if pick == "more":
+			page = page + 3 if page + 3 < keys.size() else 0
+		else:
+			picks.append(pick)
+			page = 0
+
 func field() -> bool:
 	_dress_arc()
 	while true:
+		await _resume_pipeline_bond()
+		await _resume_archive_event()
 		var f: Dictionary = state.data.field
 		var n := state.here()
+		if state.history_room() and (n.kind == "start" or n.id not in f.get("done", [])) \
+				and state.won_here().is_empty() and state.history_notes().is_empty():
+			await _history_notebook()
 		if not n.id in f.get("done", []):
 			var ok := await resolve(n)
 			if not ok:
 				return false
-			f = state.data.field
 			if n.kind == "boss":
 				return true
-			if not f.has("done"):
-				f["done"] = []
-			f.done.append(n.id)
+			state.mark_room_done(n.id)
 			if n.kind in ["stairs", "mid"]:
-				if n.kind == "stairs":
+				if n.kind == "stairs" and not (state.data.arc in [2, 3, 4] and f.floor == State.FLOORS.size() - 1):
 					var lines: Array = Story.ARC[state.data.arc].floor
 					await story([lines[state.data.field.floor % lines.size()]])
 				state.next_floor()
@@ -976,6 +1114,17 @@ func resolve(n: Dictionary) -> bool:
 	var arc: Dictionary = D.ARCS[state.data.arc]
 	match n.kind:
 		"battle":
+			if state.pipeline_false_green(n):
+				var opening := ""
+				if state.won_here().is_empty():
+					var door := await card("GREEN LIGHT", "The sign says clear. Torque can check the room before the crew goes in.",
+						[["check", "Check the light"], ["enter", "Go straight in"]], "check", UI.GREEN)
+					opening = "crew_first" if door == "check" else "enemies_first"
+					if door == "check":
+						await story(["Torque: The lamp is green. The room isn't clear. We can move first."])
+				return await fight(state.node_foes(n), n.seed, false, "battle", false, opening)
+			if state.won_here().is_empty():
+				await _archive_cross_check(n)
 			return await fight(state.node_foes(n), n.seed + state.data.arc * 1000, n.seed % 3 == 0, "battle")
 		"hook":
 			var h := state.hook_at_floor()
@@ -1005,6 +1154,13 @@ func resolve(n: Dictionary) -> bool:
 			sfx("good")
 			await card("SUPPLY CACHE", "+%d budget and a %s." % [r.cash, D.ITEM[r.item].name], [["ok", "Take it"]])
 		"event":
+			var index := state.pipeline_event_index(n)
+			if index >= 0:
+				await _pipeline_event(n, index)
+				return true
+			var archive_id := state.archive_event_id(n)
+			if archive_id != "":
+				return await _archive_event(n, archive_id)
 			var lines: Array = Story.EVENTS[state.data.arc]
 			var line: String = lines[n.seed % lines.size()]
 			var pairs: Array = state.data.bonds.keys()
@@ -1017,8 +1173,97 @@ func resolve(n: Dictionary) -> bool:
 			pass
 	return true
 
+func _archive_cross_check(room: Dictionary) -> void:
+	var report := state.archive_report(room)
+	if report.is_empty():
+		return
+	var reader: String = D.FOX[state.data.roles.harness].name
+	var checker: String = D.FOX[state.data.roles.reviewer].name
+	var foe: String = D.ENEMY[report.id].name
+	var disputed: String = D.TYPE_NAMES[report.disputed]
+	var weakness: String = D.TYPE_NAMES[report.weakness]
+	var choice := await card("THE SHELF REPORT", "%s reads: %s is weak to %s. The shelf marks its answer certain." % [reader, foe, disputed],
+		[["check", "Ask %s to check" % checker], ["enter", "Go in"]], "check")
+	if choice != "check":
+		return
+	var kept := state.verify_archive_report(room.id, report)
+	var result := "%s checked a second source. %s isn't weak to %s. Use %s." % [checker, foe, disputed, weakness]
+	if not kept:
+		result += "\nNOT SAVED: the save file can’t be written."
+	await card("CROSS-CHECKED", result, [["go", "Go in"]])
+
+func _pipeline_event(n: Dictionary, index: int) -> void:
+	if n.id in state.data.field.get("done", []):
+		return
+	var event: Dictionary = Story.PIPELINE_EVENTS[index]
+	var options: Array = event.options
+	var choice := await card(event.title, event.body,
+		[["first", options[0][0]], ["second", options[1][0]]], "first")
+	var selected: Array = options[0] if choice == "first" else options[1]
+	var pair: Array = selected[1]
+	var reward := state.keep_pipeline_event(n, pair[0], pair[1])
+	var bond_text := "+1 bond." if reward.gained else "Bond already maxed."
+	var result := "%s\n%s and %s: %s" % [selected[2], D.FOX[pair[0]].name, D.FOX[pair[1]].name, bond_text]
+	if State.unsaved:
+		result += "\nNOT SAVED: the save file can’t be written."
+	await card(event.title, result, [["ok", "Keep going"]])
+	await _resume_pipeline_bond()
+
+func _archive_event(n: Dictionary, id: String) -> bool:
+	if n.id in state.data.field.get("done", []):
+		return true
+	var event: Dictionary = Archive.EVENTS[id]
+	await _archive_dialogue(event.intro)
+	var choice_font_size := (30 if archive_choice_large else 26) if id == "ARCH_EVT_08" else 0
+	var choice := await card(event.title, "", [["first", event.options.first.label],
+		["second", event.options.second.label]], "first", UI.GOLD, choice_font_size)
+	if not state.keep_archive_event(n, choice):
+		return false
+	await _resume_archive_event()
+	return true
+
+func _archive_dialogue(lines: Array) -> void:
+	var cast := []
+	for line in lines:
+		var speaker: String = _speaker(line)[0]
+		if speaker in D.FOXES and speaker not in cast:
+			cast.append(speaker)
+	await story([{"cast": cast}] + lines)
+
+func _resume_archive_event() -> void:
+	var pending := state.pending_archive_event()
+	if pending.is_empty():
+		return
+	var event: Dictionary = Archive.EVENTS[pending.id]
+	var branch: Dictionary = event.options[pending.choice]
+	var pair: Array = branch.pair
+	if pending.stage == "reward":
+		var reward := "+1 bond." if pending.gained else "Bond already maxed."
+		var result := "%s and %s: %s" % [D.FOX[pair[0]].name, D.FOX[pair[1]].name, reward]
+		if State.unsaved:
+			result += "\nNOT SAVED: the save file can’t be written."
+		await card(event.title, result, [["ok", "Keep going"]], "ok")
+		state.archive_event_stage("reply")
+	if pending.stage == "reply":
+		await _archive_dialogue(branch.reply)
+		state.archive_event_stage("bond")
+	if pending.rank > 0:
+		await bond_scene(pair[0], pair[1], pending.rank)
+	state.complete_archive_event()
+
+func _resume_pipeline_bond() -> void:
+	var pending := state.pending_pipeline_bond()
+	if pending.is_empty():
+		return
+	await bond_scene(pending.first, pending.second, pending.rank)
+	state.complete_pipeline_bond()
+
 ## The words before a big fight, and the last chance to change the lineup for it.
 func _before_boss(n: Dictionary) -> void:
+	if n.kind == "boss" and state.data.arc == 0 and state.data.field.floor == State.FLOORS.size():
+		await card("THE FINAL CHECK", "%s leads the crew to the last gate." % D.FOX[state.data.lead].name,
+			[["ok", "Continue"]])
+		await story(Story.PIPELINE_LEAD[state.data.lead])
 	var pre: Array = Story.ARC[state.data.arc]["mid_pre" if n.kind == "mid" else "boss_pre"]
 	await story([{"cast": ["lead", state.data.roles.orchestrator, state.data.roles.reviewer, state.data.roles.builder]}] + pre)
 	var bench := state.suggest_bench(state.node_foes(n))
@@ -1066,7 +1311,7 @@ func map_screen() -> int:
 	var auto_pick := "n%d" % _auto_next()
 	var id := await wait_for(ids, auto_pick)
 	if id == "menu":
-		var m := await card("MENU", "Field: %s\nLv %d crew · Budget %d%s" % [arc.field, state.data.foxes[state.data.lead].lv, state.data.cash,
+		var m := await card("MENU", "Field: %s\nLv %d crew · Budget %d\nPlay time %s%s" % [arc.field, state.data.foxes[state.data.lead].lv, state.data.cash, state.play_time_label(),
 				"\nNOT SAVED: the save file can’t be written." if State.unsaved
 					else "\nThis browser is slow to keep a save. Wait a few seconds before you close the tab." if State.slow_to_keep() else ""],
 			[["back", "Back to the map"], ["roles", "Roles and lineup"], ["items", "Items"], ["settings", "Settings"], ["title", "Save and quit to title"]])
@@ -1110,7 +1355,7 @@ func _draw_map() -> void:
 	for h in f.hooks:
 		hooks.append(D.HOOKS[h].name + (" on" if f.hooks[h] else " CUT"))
 	if tall:
-		UI.label(screen, "%s · FLOOR %d/4" % [arc.title.to_upper(), f.floor + 1], Vector2(16, 12), 24, arc.accent, UI.SLANT, W() - 32)
+		UI.label(screen, "%s · FLOOR %d/%d" % [arc.title.to_upper(), f.floor + 1, state.field_floor_count()], Vector2(16, 12), 24, arc.accent, UI.SLANT, W() - 32)
 		UI.label(screen, "   ".join(hooks), Vector2(16, 48), 15, UI.CYAN, UI.BODY, W() - 32)
 		var cy := 74.0
 		for k in 4:
@@ -1123,7 +1368,7 @@ func _draw_map() -> void:
 	else:
 		UI.panel(screen, Rect2(0, 0, side, H()), Color(0.05, 0.04, 0.07, 0.55))
 		var y := 12.0
-		var head := "%s · FLOOR %d/4" % [arc.title.to_upper(), f.floor + 1]
+		var head := "%s · FLOOR %d/%d" % [arc.title.to_upper(), f.floor + 1, state.field_floor_count()]
 		UI.label(screen, head, Vector2(16, y), 22, arc.accent, UI.SLANT, side - 28)
 		y += UI.SLANT.get_multiline_string_size(head, HORIZONTAL_ALIGNMENT_LEFT, side - 28, 22).y + 8
 		var hk := "   ".join(hooks)
@@ -1172,29 +1417,59 @@ func _draw_map() -> void:
 	var nexts: Array = state.next_nodes()
 	for n in map.nodes:
 		var p: Vector2 = pos[n.id]
-		var icon: String = {"start": "o", "battle": "VS", "hook": "H", "rest": "Zz", "cache": "$", "event": "?", "stairs": "v", "mid": "!!", "boss": "!!!"}[n.kind]
+		var icon: String = n.kind
 		var col: Color = {"battle": UI.CREAM, "hook": UI.CYAN, "rest": UI.GREEN, "cache": UI.GOLD, "event": Color("#c58cff"), "stairs": UI.DIM, "mid": UI.RED, "boss": UI.RED, "start": UI.DIM}[n.kind]
+		var false_green := state.pipeline_false_green(n)
+		if false_green:
+			icon = "light"
+			col = UI.GREEN
 		var can: bool = n.id in nexts
 		var here: bool = n.id == f.at
 		var sz := 74.0 if n.kind in ["mid", "boss"] else (62.0 if tall else 66.0)
 		if can:
-			var b := tap_button(icon, Rect2(p - Vector2(sz, sz) / 2, Vector2(sz, sz)), "n%d" % n.id, col, 30, true)
-			b.add_theme_stylebox_override("normal", UI.style(col, 0.0, UI.CREAM, int(sz / 2)))
+			var b := tap_button("", Rect2(p - Vector2(sz, sz) / 2, Vector2(sz, sz)), "n%d" % n.id, col, 30, true)
+			b.set_meta("label", n.kind.capitalize())
+			for look in ["normal", "hover", "pressed"]:
+				b.add_theme_stylebox_override(look, _medallion(col, sz, true, look == "pressed"))
+			_map_icon(b, icon, sz)
 			UI.pop_in(b, 0.25)
 			if not prefs.reduce:
 				var t := b.create_tween().set_loops()
 				t.tween_property(b, "scale", Vector2(1.08, 1.08), 0.5).set_trans(Tween.TRANS_SINE)
 				t.tween_property(b, "scale", Vector2.ONE, 0.5).set_trans(Tween.TRANS_SINE)
-			UI.label(screen, n.kind.capitalize() if n.kind != "mid" else "Mid-boss", p + Vector2(-60, sz / 2), 14, col, UI.BODY, 120, HORIZONTAL_ALIGNMENT_CENTER)
+			UI.label(screen, "Green light" if false_green else ("Mid-boss" if n.kind == "mid" else n.kind.capitalize()), p + Vector2(-60, sz / 2), 14, col, UI.BODY, 120, HORIZONTAL_ALIGNMENT_CENTER)
 		else:
-			var dot := UI.panel(screen, Rect2(p - Vector2(sz, sz) / 2.6, Vector2(sz, sz) / 1.3), Color(col, 0.55 if n.id in visited else 0.22), 0.0, UI.GOLD if here else Color(0, 0, 0, 0))
-			dot.add_theme_stylebox_override("panel", UI.style(Color(col, 0.55 if n.id in visited else 0.22), 0.0, UI.GOLD if here else Color(0, 0, 0, 0), int(sz / 2.6)))
-			UI.label(screen, icon, p - Vector2(20, 18), 26, Color(UI.INK, 0.8), UI.BODY, 40, HORIZONTAL_ALIGNMENT_CENTER)
+			var small := sz / 1.3
+			var dot := UI.panel(screen, Rect2(p - Vector2(small, small) / 2, Vector2(small, small)), UI.INK)
+			dot.add_theme_stylebox_override("panel", _medallion(UI.GOLD if here else col, small, here))
+			_map_icon(dot, icon, small)
+			# Not yet, or been there (duller still): (Dimmed, not see-through: the lines run under it.)
+			dot.modulate = Color.WHITE if here else (Color(0.52, 0.48, 0.46) if n.id in visited else Color(0.70, 0.66, 0.64))
 	tap_button("MENU", Rect2(16, H() - 84, 150, 64), "menu", UI.DIM, 24)
 	if tall:
 		UI.label(screen, "Tap a glowing node", Vector2(180, H() - 64), 18, UI.DIM, UI.BODY)
 	else:
 		UI.label(screen, "Tap a glowing node", Vector2(16, H() - 112), 18, UI.DIM, UI.BODY, side - 28)
+
+## A room on the floor's map: a round walnut medallion with a brass rim and the room's own colour let into it.
+func _medallion(col: Color, size: float, lit: bool, held := false) -> StyleBox:
+	var m := UI.style(Color(0.10, 0.07, 0.05, 1.0), 0.0, col, int(size / 2.0))
+	m.color = Color("#4a2f20").lerp(col, 0.16)
+	m.inlay = col if lit else col.darkened(0.25)
+	m.trim = 3.5
+	m.sunk = held
+	return m
+
+func _map_icon(on: Control, name: String, size: float) -> void:
+	var t := TextureRect.new()
+	t.texture = load("res://skin/icons/%s.png" % name)
+	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	t.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	t.size = Vector2(size, size) * 0.68
+	t.position = Vector2(size, size) * 0.16
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	on.add_child(t)
 
 func _auto_next() -> int:
 	var opts: Array = state.next_nodes()
@@ -1317,7 +1592,7 @@ func _draw_day_menu() -> void:
 	UI.label(screen, "STUDIO DAY %d of %d · %s" % [day, D.DAYS_BETWEEN, D.SLOTS[state.data.slot].to_upper()], Vector2(20, 18 if tall else 12), 28 if tall else 26, UI.GOLD, UI.SLANT, W() - 40)
 	UI.label(screen, "Budget %d · %d slots left before %s%s" % [state.data.cash, state.days_left(), D.ARCS[state.data.arc + 1].title, "\nThe crew is TIRED (-20% HP next arc). Rest clears it." if state.data.tired else ""], Vector2(20, 60 if tall else 48), 17 if tall else 16, UI.CREAM, UI.BODY, W() - 40)
 	var y := 150.0
-	var h := minf(84.0, (H() - 170) / DAY_ACTS.size())
+	var h := minf(100.0, (H() - 170) / DAY_ACTS.size())
 	var top := 112.0
 	var cw := (W() - 32.0) / 3.0
 	var ch := minf(120.0, (H() - top - 8.0) / 3.0)
@@ -1327,8 +1602,8 @@ func _draw_day_menu() -> void:
 		var ok := state.can_do(act)
 		var cell := Rect2(16, y, W() - 32, h - 8) if tall else Rect2(16 + (k % 3) * cw, top + (k / 3) * ch, cw - 10, ch - 10)
 		var b := tap_button("", cell, act, UI.GOLD if ok else UI.DIM, 20, ok)
-		UI.label(b, a.name.to_upper() + ("  (free)" if a.get("free", false) else ""), Vector2(16, 2), 24 if tall else 22, UI.INK if ok else UI.DIM, UI.SLANT, 0.0 if tall else cell.size.x - 24)
-		UI.label(b, a.text, Vector2(16, 32), 17 if tall else 15, UI.INK if ok else UI.DIM, UI.BODY, W() - 70 if tall else cell.size.x - 28)
+		UI.label(b, a.name.to_upper() + ("  (free)" if a.get("free", false) else ""), Vector2(16, 9 if tall else 7), 24 if tall else 22, UI.INK if ok else UI.DIM, UI.SLANT, 0.0 if tall else cell.size.x - 24)
+		UI.label(b, a.text, Vector2(16, 40 if tall else 35), 17 if tall else 15, UI.INK if ok else UI.DIM, UI.BODY, W() - 70 if tall else cell.size.x - 28)
 		y += h
 
 func _auto_day() -> String:

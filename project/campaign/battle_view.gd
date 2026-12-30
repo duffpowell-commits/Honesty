@@ -25,9 +25,11 @@ var top := Control.new()       # enemy chips
 var cards := Control.new()     # party cards
 var menu := Control.new()      # commands
 var over := Control.new()      # target buttons, cut-ins, banners
+var under_top := 0.0           # how far down the words along the top reach
 var intel: Label               # the warning about a big move, under the enemies' bars
 var menu_mode := "main"
-var pending := {}              # the action being built (skill picked, waiting for a target)
+var pending := {}              # a Baton Pass awaiting Dashboard confirmation
+var dashboard_large_text := false
 var lead := ""                 # who leads the run (the cards show the job alone: "ORCH LEAD" ran into the next one)
 var legend := false            # the first arc: INFO is gold, so a new player finds it
 var show_menus := false        # autoplay still draws the command menu for a moment (screenshots)
@@ -40,6 +42,8 @@ var whole_cards := false       # every fox's numbers show (choosing who to heal)
 ## on the right, and the middle of the screen is the fight.
 const COL_W := 236.0
 const COL_TOP := 84.0
+const COMMAND_W := 236.0
+const SIGN_W := 22.0           # the warning's sign, before its words
 const TILE_W := 84.0
 const STRIP_W := 290.0         # the widest one enemy's bar gets, sideways
 const STRIP_H := 50.0
@@ -221,8 +225,51 @@ func _draw_top() -> void:
 			UI.label(top, n, Vector2(x + w - 16 - nw, y + 28), 14, UI.CREAM, UI.MONO)
 			bar_w -= nw + 8.0
 		UI.bar(top, Rect2(x + 14, y + 33, bar_w, 9), float(u.hp) / u.mhp, UI.RED)
-	intel = UI.label(top, _warning(), Vector2(W() * 0.2 if wide() else 14.0, all.end.y + 14.0), 18, UI.GOLD, UI.BODY,
-		W() * 0.6 if wide() else W() - 28.0, HORIZONTAL_ALIGNMENT_CENTER)
+	var below := _draw_warning(all.end.y)
+	under_top = below - 6.0 if intel != null else all.end.y
+	if core.dashboard_baton:
+		var progress := "BATON PASSES %d/%d" % [mini(core.stats.batons, Core.DASHBOARD_BATON_LIMIT), Core.DASHBOARD_BATON_LIMIT]
+		var px := 22 if dashboard_large_text else 18
+		var long := UI.BODY.get_string_size(progress, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
+		UI.panel(top, Rect2((W() - long) / 2.0 - 16.0, below - 3.0, long + 32.0, px + 14.0), UI.INK, -0.1)
+		under_top = below + px + 11.0
+		UI.label(top, progress, Vector2(12, below), px, UI.GOLD, UI.BODY, W() - 24, HORIZONTAL_ALIGNMENT_CENTER)
+
+## A big move on its way: the words on a red plate under the enemies' bars, since it's the one line here that a player has
+## to act on. Sideways it stays right of the crew's column, whoever's card is open, and left of the commands when One More
+## stacks them this high. One line if it fits, or else two or more, and never under 18. Returns where the next line can go.
+func _draw_warning(from: float) -> float:
+	var words := _warning()
+	intel = null
+	if words == "":
+		return from + 14.0
+	var left := COL_W + 16.0 if wide() else 12.0
+	var right := W() - 12.0
+	if wide() and core.extra and core.phase == "input" and menu_mode == "main":      # One More's own commands reach up here
+		right -= COMMAND_W + 8.0
+	var room := right - left - 28.0 - SIGN_W
+	var px := 21
+	while px > 18 and wide() and _lines(words, px, room) > 1:
+		px -= 1
+	if _lines(words, px, room) > 1:          # what's coming on one line, what to do about it on the next
+		px = 18 if wide() else 21
+		words = words.replace(". ", ".\n")
+	while px > 18 and _lines(words, px, room) > 2:
+		px -= 1
+	if _lines(words, px, room) > 2:
+		words = words.replace("winding up ", "winding up\n")
+	var need := UI.BODY.get_multiline_string_size(words, HORIZONTAL_ALIGNMENT_CENTER, room, px)
+	var long := need.x + 28.0 + SIGN_W
+	var plate := Rect2(clampf((W() - long) / 2.0, left, right - long), from + (4.0 if wide() else 8.0), long, need.y + 8.0)
+	UI.panel(top, plate, Color(UI.RED.darkened(0.45), 0.96), -0.1, UI.GOLD)
+	# A "!" and not the warning triangle: none of the fonts that slant or read well has one, and a browser has no other
+	# to borrow it from, so it drew an empty box there (Vig, Dec 30).
+	UI.label(top, "!", Vector2(plate.position.x + 14.0, plate.get_center().y - UI.SLANT.get_height(30) / 2.0), 30, UI.GOLD, UI.SLANT)
+	intel = UI.label(top, words, plate.position + Vector2(13.0 + SIGN_W, 3), px, UI.CREAM, UI.BODY, need.x + 2.0, HORIZONTAL_ALIGNMENT_CENTER)
+	return plate.end.y + 6.0
+
+func _lines(words: String, px: int, room: float) -> int:
+	return roundi(UI.BODY.get_multiline_string_size(words, HORIZONTAL_ALIGNMENT_CENTER, room, px).y / UI.BODY.get_height(px))
 
 func _hide_top() -> void:
 	top.hide()
@@ -245,7 +292,7 @@ func _warning() -> String:
 	for i in core.alive(1):
 		var u: Dictionary = core.units[i]
 		if u.charging != "":
-			return "⚠ %s is winding up %s. Guard, or knock it down first." % [u.name, D.SKILL[u.charging].name] if core.harness_live() else "Something big is coming."
+			return "%s is winding up %s. Guard, or knock it down first." % [u.name, D.SKILL[u.charging].name] if core.harness_live() else "Something big is coming."
 	return ""
 
 # ---------------------------------------------------------------- the bottom: the crew
@@ -314,6 +361,9 @@ func _show_menu(mode: String) -> void:
 	if mode == "info":
 		_info()
 		return
+	if mode == "dashboard_confirm":
+		_dashboard_baton_confirm()
+		return
 	var u: Dictionary = core.units[core.cur]
 	arena.select(keys[core.cur], true, D.FOX[u.id].color)
 	arena.shot_turn(keys[core.cur])
@@ -338,11 +388,13 @@ func _show_menu(mode: String) -> void:
 			var lines: int = rows.size() + 2
 			_info_button()
 			_tip()
-			const BW := 236.0
+			const BW := COMMAND_W
 			var x0 := W() - 8.0 - BW
 			var y0 := (H() - 8.0 if wide() else H() - 146.0) - lines * 70.0 + 6.0
 			if core.extra:
-				UI.label(menu, "ONE MORE", Vector2(x0, y0 - 36), 24, UI.GOLD, UI.SLANT, BW, HORIZONTAL_ALIGNMENT_CENTER)
+				# Six rows sideways leave a gap of 20 under the enemies' bars.
+				var tight := wide() and y0 - 36.0 < strip_rect(3).end.y
+				UI.label(menu, "ONE MORE", Vector2(x0, y0 - (20.0 if tight else 36.0)), 15 if tight else 24, UI.GOLD, UI.SLANT, BW, HORIZONTAL_ALIGNMENT_CENTER)
 			for k in rows.size():
 				var r: Array = rows[k]
 				var b := UI.button(menu, r[0], Rect2(x0, y0 + k * 70, BW, 64), r[1], 26)
@@ -382,7 +434,7 @@ func _show_menu(mode: String) -> void:
 							var swap: bool = a.to == core.bench
 							rows.append(["→ " + to.name + ("  (swap in)" if swap else ""), UI.CYAN, true,
 								"Takes the One More, hits %d%% harder.%s" % [int((D.BATON_BOOST[mini(core.chain.size(), 3)] - 1.0) * 100), " Swaps into %s's role." % u.name if swap else ""],
-								func(): chosen.emit(a)])
+								func(): _pick_baton(a)])
 			if wide():
 				_list_wide(rows)
 				return
@@ -395,6 +447,35 @@ func _show_menu(mode: String) -> void:
 				UI.slide_in(b, Vector2(0, 30), 0.2, k * 0.03)
 			var back := UI.button(menu, "BACK", Rect2(W() - 180, H() - 150 - 4, 160, 60), UI.DIM, 24)
 			back.pressed.connect(func(): _show_menu("main"))
+
+func _pick_baton(action: Dictionary) -> void:
+	if not core.can_baton(action.to):
+		return
+	if core.dashboard_baton and core.stats.batons == Core.DASHBOARD_BATON_LIMIT - 1:
+		pending = action
+		_show_menu("dashboard_confirm")
+	else:
+		chosen.emit(action)
+
+func _dashboard_baton_confirm() -> void:
+	var width := minf(480.0, W() - 32.0)
+	var rect := Rect2((W() - width) / 2.0, (H() - 208.0) / 2.0, width, 208)
+	var panel := UI.panel(menu, rect, Color(0.07, 0.05, 0.09, 0.98), 0.0, UI.GOLD)
+	var px := 28 if dashboard_large_text else 23
+	UI.label(panel, "SECOND BATON PASS", Vector2(20, 10), px, UI.GOLD, UI.SLANT, width - 40, HORIZONTAL_ALIGNMENT_CENTER)
+	var warning := "The next enemy to act gets DEF Up for %d of its turns." % Core.DASHBOARD_DEF_TURNS
+	UI.label(panel, warning, Vector2(20, 54), px, UI.CREAM, UI.BODY, width - 40, HORIZONTAL_ALIGNMENT_CENTER)
+	var button_width := (width - 52.0) / 2.0
+	var back := UI.button(panel, "BACK", Rect2(20, 130, button_width, 66), QUIET, px, 0.0)
+	var confirm := UI.button(panel, "PASS BATON", Rect2(width - 20 - button_width, 130, button_width, 66), UI.CYAN, px, 0.0)
+	back.pressed.connect(func():
+		pending = {}
+		_show_menu("baton"))
+	confirm.pressed.connect(func():
+		var action := pending
+		pending = {}
+		if not action.is_empty() and core.can_baton(action.to):
+			chosen.emit(action))
 
 const QUIET := Color(0.25, 0.2, 0.31, 0.95)      # the commands you need less often
 
@@ -515,7 +596,7 @@ func _tip() -> void:
 const LIST_W := 420.0
 func _list_wide(rows: Array) -> void:
 	var foot := H() - 8.0 - 74.0                 # over BACK
-	var per := maxi(1, int((foot - 72.0) / 72.0))
+	var per := maxi(1, floori((foot - maxf(72.0, under_top + 10.0)) / 72.0 + 0.05))      # clear of the words along the top
 	var cols := maxi(1, ceili(rows.size() / float(per)))
 	var per_col := ceili(rows.size() / float(cols))
 	var room := W() - (COL_W + 20.0) - 8.0 - 20.0 - (cols - 1) * 10.0
@@ -535,7 +616,7 @@ func _list_wide(rows: Array) -> void:
 ## (Under the button, the words ran into the next one.) `r` is [name, colour, usable, what it does, on tap].
 func _row(r: Array, rect: Rect2) -> Button:
 	var big := 22
-	while big > 16 and UI.SLANT.get_string_size(r[0], HORIZONTAL_ALIGNMENT_LEFT, -1, big).x > rect.size.x - 32.0:
+	while big > 14 and UI.SLANT.get_string_size(r[0], HORIZONTAL_ALIGNMENT_LEFT, -1, big).x > rect.size.x - 32.0:
 		big -= 1
 	var b := UI.button(menu, r[0], rect, r[1], big, -0.1, r[2])
 	b.pressed.connect(r[4])
@@ -679,6 +760,8 @@ func _present(ev: Array) -> void:
 					arena.hem_in(null, who)
 					arena.shot_foe(who, 0.4)
 					await _wait(0.35)
+			"buff":
+				_result(e)
 			"stand":
 				arena.stand_up(keys[e.who])
 				_float_text(core.units[e.who].name + " gets up", UI.DIM)
@@ -775,8 +858,9 @@ func _act(e: Dictionary, ev: Array, k: int) -> void:
 		_float_text(u.name + " guards", UI.DIM)
 		await _wait(0.45)
 		return
+	var action_banner: Panel
 	if e.name != "Attack":
-		_banner(e.name, color)
+		action_banner = _banner(e.name, color)
 	var style := "melee"
 	if e.kind in ["heal", "buff", "item", "mark", "revive"] or (e.kind == "attack" and D.SKILL.get(e.get("skill", ""), {}).get("target", "") == "all"):
 		style = "cast"
@@ -784,11 +868,11 @@ func _act(e: Dictionary, ev: Array, k: int) -> void:
 		style = "cast"
 	if u.side == 0 and style == "melee" and not auto:
 		arena.shot_turn(who, 0.25)
-	await _land(e.who, hits, style, color)
+	await _land(e.who, hits, style, color, -1, action_banner)
 
 ## Plays a move's travel, then each of its results in time with the impact.
 ## A dual tech's `partner` comes at the same enemy from their own side.
-func _land(src: int, hits: Array, style: String, color := UI.GOLD, partner := -1) -> void:
+func _land(src: int, hits: Array, style: String, color := UI.GOLD, partner := -1, action_banner: Panel = null) -> void:
 	var who: String = keys[src]
 	var target := -1
 	for h in hits:
@@ -814,6 +898,8 @@ func _land(src: int, hits: Array, style: String, color := UI.GOLD, partner := -1
 	if target >= 0 and core.units[src].side == 0 and hits.size() == 1:
 		arena.shot_foe(keys[target], 0.15, who)
 	for h in hits:
+		if h.t == "hit" and h.get("down", false) and is_instance_valid(action_banner):
+			action_banner.hide()
 		_result(h, who)
 		await _wait(0.12 if hits.size() > 1 else 0.05)
 	await _wait(0.5)
@@ -872,7 +958,7 @@ func _result(h: Dictionary, by := "") -> void:
 # ---------------------------------------------------------------- cut-ins
 
 ## A band under the enemies' bars, over the back wall: in the middle of the screen it hid the enemies.
-func _banner(text: String, color: Color) -> void:
+func _banner(text: String, color: Color) -> Panel:
 	var p := UI.panel(over, Rect2(-20, H() * (0.165 if not wide() else 0.205), W() + 40, 64), Color(color, 0.92), -0.25)
 	var l := UI.label(p, text, Vector2(30, 6), 34, UI.INK if color.get_luminance() > 0.45 else UI.CREAM, UI.SLANT, W() - 20, HORIZONTAL_ALIGNMENT_CENTER)
 	l.add_theme_constant_override("outline_size", 0)
@@ -884,6 +970,7 @@ func _banner(text: String, color: Color) -> void:
 	else:
 		t.tween_property(p, "position:x", W() + 40, 0.2).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_IN)
 	t.tween_callback(p.queue_free)
+	return p
 
 func _float_text(text: String, color: Color) -> void:
 	var l := UI.label(over, text, Vector2(20, H() * 0.3), 26, color, UI.SLANT, W() - 40, HORIZONTAL_ALIGNMENT_CENTER)

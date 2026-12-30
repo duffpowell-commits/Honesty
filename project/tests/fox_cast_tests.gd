@@ -11,13 +11,13 @@ const Campaign = preload("res://campaign/campaign.gd")
 const State = preload("res://campaign/state.gd")
 const SKINS := {"vig": "fox_vig", "blitzo": "fox_blitzo", "torque": "fox_torque", "claude": "fox_claude", "draper": "fox_draper"}
 const NAMES := {"vig": "Vig", "blitzo": "Blitzo", "torque": "Torque", "claude": "Claude", "draper": "Draper"}
-## SHA-256 of each painting. Repainted one? Look at it in the game, then put its new number here (`sha256sum portraits/*.png`).
+## SHA-256 of each resting picture. Took one again (tools/fox_portraits.gd)? Look at it in the game, then put its new number here (`sha256sum portraits/*.png`).
 const FACES := {
-	"vig": "029e08d8cbdb93adcb73c73139404d35b32ae529d7bcef0b46a071d20e1b1be5",
-	"blitzo": "c5b99da0e734aeda718db275ceb4103c39c061b98eec1d05fc8635667c0aed93",
-	"torque": "78fc2c63b37e975bdbb502c8fe0b6b7c1079de6b734f2d593afe7b9f932f2da7",
-	"claude": "435a4fd8790299814fbc1729a27e7c47b2031b6b755612f79c01e29f19d70c1b",
-	"draper": "4233a7a2a0d28b42da5acf98d007a9fcd5c3a9bbdda193075bb43388f4e2c359",
+	"vig": "a4b69d10f3302a8e9647712bcefe0c1df7766e78084fcb34cd0c564c52f2b3c5",
+	"blitzo": "d6e86a282a5d7072bac79f76d57b12e3673966556cf9a8f8f173b92d1c01af0d",
+	"torque": "3cb3c948f6ed0557d6a386466a96700383c23adab36a7e9a3a575376970fc15f",
+	"claude": "6e7e6298b8b6f44cf85c74de29c6a4b70d1b272d46973ed7f00d23081225bc1d",
+	"draper": "0925270e797d82f9a4780f58d293edbc6364aac5da4e9183d18e4f070e93fc8e",
 }
 var failed := 0
 

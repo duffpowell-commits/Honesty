@@ -3,7 +3,8 @@ extends RefCounted
 ##
 ## There, a file in user:// is only in memory: Godot copies it to IndexedDB later, over several of the game's frames
 ## (1.3 to 2.2 s after the tap at 8 frames a second), and a tab closed in between loses a step the player has already
-## seen happen (Vig, Dec 23). localStorage has it before put() returns.
+## seen happen (Vig, Dec 23). localStorage has it before put() returns. A browser killed on the spot hasn't put that on the
+## disk yet either, so the page (web/shell.html, keep()) has a third, there within a frame or two, and gives it back.
 ##
 ## Every save written in a browser carries a revision, one more than the last this tab read or wrote. That says which of
 ## the two copies is newer when a run is read back, and shows when another tab has saved since: then this one has
@@ -92,7 +93,7 @@ static func _take(key: String) -> String:
 static func _put(key: String, text: String) -> bool:
 	if stand_in != null:
 		return stand_in.put(key, text)
-	var got = JavaScriptBridge.eval("(function(k,v){try{localStorage.setItem(k,v);return localStorage.getItem(k)===v?1:0}catch(e){return 0}})(%s,%s)"
+	var got = JavaScriptBridge.eval("(function(k,v){try{localStorage.setItem(k,v);if(localStorage.getItem(k)!==v)return 0;if(window.keep)keep(k,v);return 1}catch(e){return 0}})(%s,%s)"
 		% [JSON.stringify(key), JSON.stringify(text)], true)
 	return int(got) == 1 if got is int or got is float else false
 
