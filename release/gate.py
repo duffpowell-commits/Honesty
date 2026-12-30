@@ -29,7 +29,9 @@ OWNER = "duffpowell-commits"      # Duff's GitHub account: the only one whose ap
 TAG = re.compile(r"^refs/tags/slop-wars-play-[1-9][0-9]*$")
 # A pass opens with exactly these words, then a stop, a dash or the commit. Anything else there is not a pass.
 PASS = re.compile(r"[\s*_#>]*FRESH-EYES (?:RE-)?REVIEW:[\s*_]*PASS\b(?:[*_]*\.?[ \t]*(?:$|[\n`(\u2014\u2013-])|[*_]* at\b|[*_]*[:,] )")
-REFUSAL = re.compile(r"\b(FAIL|FAILED|PARTIAL|(?i:changes requested|no pass|not a pass|withdrawn|revoked|retracted))\b")
+# Refusals count in any case and any form of the word. This also refuses a pass whose opening lines only mention a failure
+# ("the failed case is fixed", "0 failed"): the reviewer posts it again without the word. A shut gate costs a comment.
+REFUSAL = re.compile(r"(?i)\b(fail\w*|partial\w*|changes\s+requested|no\s+pass|not\s+(?:a\s+)?pass(?:ed)?|withdr[ae]w\w*|revok\w*|retract\w*)\b")
 
 
 def owners(c):
