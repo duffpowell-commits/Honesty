@@ -2,17 +2,17 @@ extends SceneTree
 ## The opening's settings switches, tapped where they are on screen, and what Reduce motion holds still.
 ##   - A switch changes its own line in the save and nothing else. A save that can't be read, or can't be written,
 ##     is left byte for byte as it was, and the menu says the choice wasn't saved. A full disk counts as one that
-##     can't be written: the system stops every file of this process at 600 bytes (prlimit, so this needs Linux; the
+##     can't be written: the system stops every file of this process at 200 bytes (prlimit, so this needs Linux; the
 ##     part runs as a process of its own, told to live through it). A turn that didn't reach the
 ##     file stays owed: the menu says so until a later write carries it in.
 ##   - A new game over a save that can't be read keeps the old file beside the new one.
-##   - With Reduce motion on, in every incident at the player's turn, nothing in the room moves: every bone of the
+##   - With Reduce motion on, in every incident as its card comes up, nothing in the room moves: every bone of the
 ##     foxes and enemies, every prop, every light. With it off things do move, so the measuring works.
-##   - Switched on in the middle of an incident, it stops each enemy already in the room, and switched off, each moves.
+##   - A lost fight with nowhere to save says so before the player is asked what to do.
+##   - Switched on with an incident's enemies out, it stops each enemy already in the room, and switched off, each moves.
 ##   godot --headless --fixed-fps 30 --path . --script res://tests/episode_settings.gd [-- save|still|switch|disk]
 ## Last line: EPISODE SETTINGS PASS or EPISODE SETTINGS FAIL.
 const Episode = preload("res://episode/episode.gd")
-const Rules = preload("res://episode/rules.gd")
 const SaveFile = preload("res://save_file.gd")
 const SAVE := "user://episode_settings_tests.cfg"
 const OLD := "user://episode_settings_tests_old.cfg"      # stands in for the earlier build's settings, never the real ones
@@ -68,21 +68,14 @@ func put(bytes: PackedByteArray) -> void:
 	f.store_buffer(bytes)
 	f.close()
 
-## A run in the middle of `chapter`, one turn in, as the game itself writes it.
-func saved_run(chapter: String, reduce: bool, everyone := false) -> void:
-	var r := Rules.new()
-	r.start(chapter)
-	r.turns = 1
-	if everyone:             # one of each kind of thing the backlog sends
-		r.mobs = []
-		for kind in ["tick", "leech", "brute"]:
-			r._add_mob(kind)
+## A run at the start of `chapter`, as the game itself writes it.
+func saved_run(chapter: String, reduce: bool) -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("run", "chapter", chapter)
 	cfg.set_value("run", "carry", 2)
 	cfg.set_value("run", "stats", {"turns": 9, "mistakes": 1, "done": INCIDENTS.slice(0, INCIDENTS.find(chapter)), "seen": INCIDENTS.duplicate(),
-		"wrong": {}, "shipped": false, "play": 60.0, "total": 90.0, "lunch": 0})
-	cfg.set_value("run", "rules", r.to_dict())
+		"safe": false, "ship_its": 0, "shipped": false, "play": 60.0, "total": 90.0, "lunch": 0})
+	cfg.set_value("run", "rules", {})
 	for key in ["reduce", "large", "sound"]:
 		cfg.set_value("prefs", key, key == "reduce" and reduce)
 	cfg.save(SAVE)
@@ -137,14 +130,39 @@ func words() -> String:
 func to_settings() -> bool:
 	return await tap("menu") and await tap("tab:Settings")
 
+## Where the player next has something to decide in the room: an incident's card, or a tap in Duff's burger.
 func to_turn(secs := 60.0) -> bool:
 	var end: float = ep.clock + secs
 	while ep.clock < end:
 		await process_frame
-		if ep.at_controls and not ep.hud.cinema and not ep.stage.crew.busy():
+		if not ep.stage.crew.busy() and (ep.at_controls and not ep.hud.cinema or not ep.hud.card.is_empty()):
 			return true
 		if ep.hud.waiting:
 			ep.hud.advanced.emit()
+	return false
+
+## Into the fight and out of it on the losing side. The next card is up when this returns.
+func lose(secs := 200.0) -> bool:
+	await tap("card:go")
+	var end: float = ep.clock + secs
+	while ep.clock < end:
+		await process_frame
+		if ep.hud.waiting:
+			ep.hud.advanced.emit()
+		if ep.bout == null:
+			continue
+		if not ep.bout.layer.visible:
+			if not ep.hud.card.is_empty():
+				return true
+			continue
+		if ep.bout.card != "":
+			ep.bout.met.emit()
+		var b = ep.bout.view.core
+		if b.phase == "input" and ep.bout.view.menu.get_child_count() > 0:
+			for i in b.front:
+				if not b.units[i].ko:
+					b.units[i].hp = 1
+			ep.bout.view.chosen.emit({"kind": "attack", "target": b.alive(1)[0]})
 	return false
 
 # ---------------------------------------------------------------- the checks
@@ -154,7 +172,7 @@ func saves() -> void:
 	saved_run("drift", false)
 	var run := run_in_save()
 	await open("resume")
-	check(await to_turn(), "a run comes back in the middle of an incident")
+	check(await to_turn(), "a run comes back at its incident")
 	check(await to_settings(), "Menu, Settings opens")
 	for key in ["reduce", "large", "sound"]:
 		var was: bool = ep.prefs[key]
@@ -223,7 +241,7 @@ func saves() -> void:
 	check(await tap("set:reduce") and probe.load(SAVE) == OK and probe.get_value("prefs", "reduce", false) == true, "with no save, a switch makes one")
 	check(not probe.has_section("run"), "with no run in it")
 
-func full_disk(bytes := 600) -> void:
+func full_disk(bytes := 200) -> void:
 	OS.execute("prlimit", ["--pid", str(OS.get_process_id()), "--fsize=%d:unlimited" % bytes])
 
 func room_again() -> void:
@@ -240,10 +258,9 @@ func owed() -> void:
 	var cfg := ConfigFile.new()
 	cfg.parse(whole.get_string_from_utf8())
 	var said := cfg.save(SAVE + ".cut")
-	check(said == OK and raw(".cut").size() == 600 and whole.size() > 600, "a full disk cuts a file short and calls it saved (or this test tests nothing)")
+	check(said == OK and raw(".cut").size() == 200 and whole.size() > 200, "a full disk cuts a file short and calls it saved (or this test tests nothing)")
 	check(await tap("set:sound") and raw() == whole, "on a full disk a switch leaves the save whole")
 	check("Not saved" in words(), "and says so")
-	ep.rules.turns = 3
 	ep.stats.turns = 11
 	ep._save()
 	check(raw() == whole, "on a full disk a turn leaves the save whole")
@@ -257,13 +274,13 @@ func owed() -> void:
 	await tap("tab:Settings")
 	await tap("set:sound")
 	cfg = ConfigFile.new()
-	check(cfg.load(SAVE) == OK and cfg.get_value("run", "rules").turns == 3 and cfg.get_value("run", "stats").turns == 11, "with room again, the next switch carries the turn that was owed")
+	check(cfg.load(SAVE) == OK and cfg.get_value("run", "stats").turns == 11, "with room again, the next switch carries the turn that was owed")
 	check(cfg.get_value("prefs", "sound") == ep.prefs.sound and cfg.get_value("prefs", "large") == ep.prefs.large, "and every switch made meanwhile")
 	check(not "Not saved" in words(), "Settings has nothing to say")
 	await tap("tab:Progress")
 	check("Saved automatically" in words(), "and Progress promises again")
 	full_disk()
-	ep.rules.turns = 4
+	ep.stats.turns = 14
 	ep._save()
 	room_again()
 	await tap("tab:Settings")
@@ -271,7 +288,7 @@ func owed() -> void:
 	for k in 5:
 		await process_frame
 	cfg = ConfigFile.new()
-	check(cfg.load(SAVE) == OK and cfg.get_value("run", "rules").turns == 4, "a turn still owed on the way to the title is tried once more")
+	check(cfg.load(SAVE) == OK and cfg.get_value("run", "stats").turns == 14, "a turn still owed on the way to the title is tried once more")
 
 	await leaving()
 
@@ -292,7 +309,7 @@ func label(key: String) -> String:
 
 func turns_in_save() -> int:
 	var cfg := ConfigFile.new()
-	return cfg.get_value("run", "rules").get("turns", -1) if cfg.load(SAVE) == OK else -2
+	return cfg.get_value("run", "stats").get("turns", -1) if cfg.load(SAVE) == OK else -2
 
 ## Every way out while the save still can't be written: nobody leaves without being told. (100 bytes: a restart's save is small.)
 func leaving() -> void:
@@ -303,7 +320,7 @@ func leaving() -> void:
 	var here := ep
 	var whole := raw()
 	full_disk(100)
-	ep.rules.turns = 5
+	ep.stats.turns = 15
 	ep._save()
 	await to_settings()
 	await tap("title")
@@ -319,10 +336,10 @@ func leaving() -> void:
 	check(is_instance_valid(here) and current_scene == here and "Not saved" in label("restart"), "Restart incident asks the same way")
 	room_again()
 	await tap("set:large")
-	check(turns_in_save() == 5, "and the turn is still what's owed, not the restart")
+	check(turns_in_save() == 15, "and the turn is still what's owed, not the restart")
 
 	full_disk(100)
-	ep.rules.turns = 6
+	ep.stats.turns = 16
 	ep._save()
 	whole = raw()
 	await tap("title")
@@ -340,8 +357,7 @@ func leaving() -> void:
 	here = ep
 	whole = raw()
 	full_disk(100)
-	ep.rules.turns = 7
-	ep.rules.scanned = true
+	ep.stats.turns = 17
 	ep._save()
 	await to_settings()
 	for k in 3:
@@ -349,43 +365,27 @@ func leaving() -> void:
 	for k in 5:
 		await process_frame
 	ep = current_scene
-	check(not is_instance_valid(here) and ep.hud.card.get("title", "") == Episode.TITLES.drift[0] and ep.saved_rules.is_empty(), "a confirmed restart that can't be written starts the incident afresh, not from the old save")
-	check(await tap("card:go") and await to_turn() and ep.rules.turns == 0 and not ep.rules.scanned, "at turn one, with nothing looked at")
+	check(not is_instance_valid(here) and ep.hud.card.get("title", "") == Episode.TITLES.drift[0] and ep.stats.turns == 17, "a confirmed restart that can't be written goes on from memory, not from the old save")
 	check(raw() == whole and ep.owed != null and ep.hud.run_owed, "the old save is whole, and the restart is still owed")
 	room_again()
 	ep._save()
-	check(turns_in_save() == 0, "with room it is written")
+	check(turns_in_save() == 17, "with room it is written")
 
-	# The deadline card's own way out, going on without saving.
-	saved_run("drift", false)
+	# A fight lost with nowhere to write it: that is said first, and going on without saving gets to the choice.
+	saved_run("green", false)
 	await open("resume")
 	await to_turn()
-	here = ep
 	full_disk(100)
-	ep.lost()
-	await tap("card:retry")
+	check(await lose() and ep.hud.card.get("title", "") == "NOT SAVED", "a lost fight that can't be saved says so (%s)" % ep.hud.card.get("title", ""))
+	check(await tap("card:again") and ep.hud.card.get("title", "") == "NOT SAVED", "trying again on a full disk stays there")
 	await tap("card:go")
+	check(ep.hud.card.get("title", "") == "THE CREW IS DOWN" and ep.stats.mistakes == 2, "Go on anyway gets to the choice, and the loss counts")
+	room_again()
+	check(await tap("card:safe") and ep.stats.safe, "Safe Mode is taken")
 	for k in 5:
 		await process_frame
-	ep = current_scene
-	check(not is_instance_valid(here) and ep.hud.card.get("title", "") == Episode.TITLES.drift[0], "Go on anyway restarts the incident too")
-
-	# And the same card with room again.
-	room_again()
-	clean()
-	saved_run("drift", false)
-	await open("resume")
-	await to_turn()
-	here = ep
-	full_disk(100)
-	ep.lost()
-	await tap("card:retry")
-	check(await tap("card:again") and current_scene == here and ep.hud.card.get("title", "") == "NOT SAVED", "Retry incident stops at NOT SAVED, and trying again on a full disk stays there")
-	room_again()
-	await tap("card:again")
-	for k in 5:
-		await process_frame
-	check(not is_instance_valid(here) and turns_in_save() == -1, "with room it saves and goes on")
+	var kept := ConfigFile.new()
+	check(kept.load(SAVE) == OK and kept.get_value("run", "stats").safe and kept.get_value("run", "stats").mistakes == 2, "and with room again both are saved")
 
 ## Every place, bone, colour and light in the room.
 func pose() -> Dictionary:
@@ -461,7 +461,7 @@ func for_secs(s: float) -> void:
 func switching() -> void:
 	for chapter in ["green", "drift", "backlog", "scope"]:
 		clean()
-		saved_run(chapter, false, chapter == "backlog")
+		saved_run(chapter, false)
 		await open("resume")
 		await to_turn()
 		await to_settings()
@@ -474,7 +474,7 @@ func switching() -> void:
 			"backlog":
 				for e in ep.stage.mob_nodes.values():
 					who["the " + e.kind] = e.node
-				check(who.size() == 3, "a Tick, a Leech and a Brute are out")
+				check(who.size() == 1 and ep.stage.mob_nodes.size() == 3, "the Ticks are out")
 		for part in ["to begin with", "switched on", "switched off", "on again"]:
 			if part != "to begin with":
 				await tap("set:reduce")

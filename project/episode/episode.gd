@@ -117,7 +117,7 @@ func _process(delta: float) -> void:
 
 func _fit() -> void:
 	var r: Rect2 = hud.stage_rect
-	if r.size.x < 8:
+	if r.size.x < 8 or not is_inside_tree():
 		return
 	view.position = r.position
 	view.size = r.size

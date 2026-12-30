@@ -19,7 +19,7 @@ const State = preload("res://campaign/state.gd")
 const LIST := {
 	"green": {"lv": 1, "waves": [
 			{"foes": [["flaky", 1], ["flaky", 1]], "teach": true, "meet": ["torque"]},
-			{"foes": [["false_green", 1, {"hp": 0.2, "atk": 0.7, "acts": 1}]]}]},
+			{"foes": [["false_green", 1, {"hp": 0.22, "atk": 0.42, "acts": 1}]]}]},
 	"drift": {"lv": 2, "coffee": 2, "outage": true, "waves": [
 			{"foes": [["hydra", 1, {"hp": 0.43, "atk": 0.5, "aff": {"ship": "weak", "build": "weak", "break": "weak"}}]], "read": ["hydra"], "meet": ["claude"]}]},
 	"backlog": {"lv": 3, "coffee": 2, "waves": [

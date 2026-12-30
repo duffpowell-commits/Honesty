@@ -232,23 +232,20 @@ func erasing(b: Browser) -> void:
 func opening(b: Browser) -> void:
 	Episode.save_path = PATH
 	var good := ConfigFile.new()
-	var rules = preload("res://episode/rules.gd").new()
-	rules.start("green")
+	var fight := {"enc": "green", "wave": 1}
 	var stats: Dictionary = Episode.fresh_stats()
 	stats.done = ["patty"]
 	stats.turns = 7
-	for kv in [["chapter", "green"], ["carry", 1], ["stats", stats], ["rules", rules.to_dict()]]:
+	for kv in [["chapter", "green"], ["carry", 1], ["stats", stats], ["rules", fight]]:
 		good.set_value("run", kv[0], kv[1])
 	good.set_value("prefs", "sound", false)
 	check(Episode.holds_run(good) == 2, "the opening: a save of its own is a whole run")
-	var no_enc: Dictionary = rules.to_dict()
-	no_enc.erase("enc")
 	var hurt := {
 		"no record": ["stats", null], "a record with no turns": ["stats", {"mistakes": 0, "done": []}],
 		"a record with no wrong calls": ["stats", {"turns": 1, "done": []}], "turns in words": ["stats", {"turns": "one", "mistakes": 0, "done": []}],
 		"no chapter": ["chapter", null], "a chapter there isn't": ["chapter", "lunchtime"], "no carry": ["carry", null],
-		"no rules": ["rules", null], "half the rules": ["rules", {"enc": "green"}], "rules for nothing": ["rules", no_enc],
-		"another incident's rules": ["chapter", "drift"]}
+		"no fight": ["rules", null], "a fight against nobody": ["rules", {"wave": 1}],
+		"another incident's fight": ["chapter", "drift"]}
 	for what in hurt:
 		clear(b)
 		SaveFile.write(good, PATH)

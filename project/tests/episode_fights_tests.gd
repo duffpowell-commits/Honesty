@@ -38,13 +38,15 @@ func _initialize() -> void:
 			var rounds := 0
 			var turns := 0
 			var out := 0
+			var ko := 0
 			for seed in SEEDS:
 				var r := play(enc, how, seed * 7 + 3)
 				won += int(r.won)
 				rounds += r.rounds
 				turns += r.turns
 				out += r.out
-			line += "  %s: won %d%%, %.1f rounds, %.1f turns, %.2f out" % [how, 100 * won / SEEDS, rounds / float(SEEDS), turns / float(SEEDS), out / float(SEEDS)]
+				ko += r.ko
+			line += "  %s: won %d%%, %.1f rounds, %.1f turns, %.2f knocked down, %.2f out" % [how, 100 * won / SEEDS, rounds / float(SEEDS), turns / float(SEEDS), out / float(SEEDS), ko / float(SEEDS)]
 			if how == "tips":
 				check(won >= SEEDS * 0.95, "%s: following the tips wins only %d of %d" % [enc, won, SEEDS])
 			if how == "attack" and enc == "green":
@@ -53,7 +55,9 @@ func _initialize() -> void:
 				check(won <= SEEDS * 0.6, "%s: only pressing ATTACK wins %d of %d" % [enc, won, SEEDS])
 		print(line)
 		for tries in 4:      # the very fights the game deals: the first try, and the next three
-			check(play(enc, "tips", 0, tries).won, "%s: following the tips loses try %d as it's dealt" % [enc, tries + 1])
+			var r := play(enc, "tips", 0, tries)
+			check(r.won, "%s: following the tips loses try %d as it's dealt" % [enc, tries + 1])
+			check(enc != "green" or r.ko == 0, "green: a fox is out of the very first fight, on try %d: he can't be shown what to do" % [tries + 1])
 	print("used by the tips: ", used)
 	for part in ["skill", "all_out", "scan", "baton", "guard", "heal", "coffee"]:
 		check(used.get(part, 0) > 0, "no tip ever has the player try %s" % part)
@@ -65,7 +69,7 @@ func _initialize() -> void:
 func play(enc: String, how: String, seed: int, dealt := -1) -> Dictionary:
 	var st := Fights.crew(enc, "normal")
 	told = {}
-	var r := {"won": true, "rounds": 0, "turns": 0, "out": 0}
+	var r := {"won": true, "rounds": 0, "turns": 0, "out": 0, "ko": 0}
 	for w in Fights.LIST[enc].waves.size():
 		var b := Fights.core_for(enc, w, st, seed + w if dealt < 0 else Fights.seed_for(enc, w, dealt))
 		var left_on := -1
@@ -96,6 +100,7 @@ func play(enc: String, how: String, seed: int, dealt := -1) -> Dictionary:
 			b.act(choose(enc, how, b))
 		r.rounds += b.round_no
 		r.out += b.stats.fox_downs
+		r.ko += b.events.filter(func(e): return e.t == "hit" and e.ko and b.units[e.dst].side == 0).size()
 		if Fights.LIST[enc].get("outage", false):
 			check(left_on >= 0, "%s: over before the outage (%s)" % [enc, how])
 		if b.phase != "won":

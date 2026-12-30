@@ -2,8 +2,9 @@ extends SceneTree
 ## Plays the prologue through its real buttons, by tapping them where they are on screen, as somebody who has never seen
 ## it would: a line is tapped past, a card answered, and in a fight the tip's own words are followed ("Tap SKILL, then
 ## Assert"). With no tip up, ATTACK.
-##   xvfb-run -a godot --path . --rendering-driver opengl3 --resolution 844x390 \
-##       --script res://tests/episode_touch_run.gd -- win [folder for screenshots]
+##   godot --headless --fixed-fps 20 --path . --script res://tests/episode_touch_run.gd -- win 844x390
+##   xvfb-run -a godot --path . --fixed-fps 20 --rendering-driver opengl3 --resolution 844x390 \
+##       --script res://tests/episode_touch_run.gd -- win 844x390 <folder for screenshots>       (slow without a graphics card)
 ## Modes: win (New game to the end card), lose (every incident's last wave lost once: retried, and once in Safe Mode),
 ## odd (Duff's burger left after the second tap and picked up again, then the raw one tapped first; ends there),
 ## resume (leaves through the title in False Green's second wave, during the outage and in the backlog's second wave;
@@ -21,6 +22,7 @@ const JARGON := ["context", "sync", "proof", "glint", "sear", "verify", "cue", "
 
 var mode := "win"
 var shots := ""
+var shape := Vector2i(844, 390)
 var ep: Node
 var fails: Array[String] = []
 var cool := 0
@@ -28,6 +30,7 @@ var sim := 0.0
 var frames := 0
 var taps := 0
 var small := 9999.0
+var smallest := ""
 var phase := 0
 var phase_at := 0
 var advances := 0
@@ -56,12 +59,20 @@ func _initialize() -> void:
 	if args.size() > 0:
 		mode = args[0]
 	if args.size() > 1:
-		shots = args[1]
+		shape = Vector2i(int(args[1].get_slice("x", 0)), int(args[1].get_slice("x", 1)))
+	if args.size() > 2 and DisplayServer.get_name() != "headless":
+		shots = args[2]
 		DirAccess.make_dir_recursive_absolute(shots)
 	Episode.save_path = "user://episode_touch_%s_%d.cfg" % [mode, root.size.x]
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Episode.save_path))
 	Engine.time_scale = SPEED
-	change_scene_to_file.call_deferred("res://episode/episode.tscn")
+	_start.call_deferred()
+
+## Without a window the size only sticks once the first frame has begun.
+func _start() -> void:
+	if DisplayServer.get_name() == "headless":
+		root.size = shape
+	change_scene_to_file("res://episode/episode.tscn")
 
 func check(ok: bool, what: String) -> void:
 	if not ok and not what in fails:
@@ -74,10 +85,12 @@ func snap(name: String) -> void:
 	taken[name] = true
 	root.get_texture().get_image().save_png("%s/%s_%dx%d.png" % [shots, name, root.size.x, root.size.y])
 
-func press(at: Rect2, count := true) -> void:
+func press(at: Rect2, what: String, count := true) -> void:
 	if count:
 		var px: Vector2 = at.size * root.get_final_transform().get_scale()
-		small = minf(small, minf(px.x, px.y))
+		if minf(px.x, px.y) < small:
+			small = minf(px.x, px.y)
+			smallest = what
 	for down in [true, false]:
 		var ev := InputEventMouseButton.new()
 		ev.button_index = MOUSE_BUTTON_LEFT
@@ -96,12 +109,13 @@ func find(list: Array, key: String) -> Dictionary:
 
 func tap(b: Dictionary) -> void:
 	if not b.is_empty():
-		press(b.rect, b.label != "continue")
+		press(b.rect, b.label, b.label != "continue")
 
 func done() -> void:
+	check(root.size == shape, "this was played at %s, not %s" % [root.size, shape])
 	print("taps %d, smallest target %.0f px, simulated %.0f s, %d different lines; waves: %s" % [taps, small, sim, heard.size(), ", ".join(waves)])
 	print("tips asked for: %s" % str(tips))
-	check(small >= 43.0, "something tapped was only %.0f px" % small)
+	check(small >= 43.0, "%s was only %.0f px" % [smallest.c_escape(), small])
 	check(splash_seen, "the studio splash with the exact mark never showed")
 	check(title_at >= Episode.SPLASH_SECONDS - 0.05, "the title came %.2f s in, before the %.1f s splash ended" % [title_at, Episode.SPLASH_SECONDS])
 	print("EPISODE TOUCH PASS (%s, %dx%d)" % [mode, root.size.x, root.size.y] if fails.is_empty() else "EPISODE TOUCH FAIL: " + "; ".join(fails))
@@ -277,9 +291,9 @@ func _fight() -> void:
 			if met.is_empty() or met[-1] != bout.card:
 				met.append(bout.card)
 				_meet_fits(bout)
-			else:
+			elif got[0].get_parent().scale.is_equal_approx(Vector2.ONE):      # it has finished popping in
 				snap("meet_" + bout.card)
-				press(got[0].get_global_rect())
+				press(got[0].get_global_rect(), "GOT IT")
 		cool = 12
 		return
 	if b.phase != "input" or v.menu.get_child_count() == 0 and v.picking.is_empty():
@@ -320,14 +334,14 @@ func _fight() -> void:
 		var hit: Array = on.filter(func(x): return x.text == word)
 		check(hit.size() == 1, "the tip says %s and there's no such button: %s" % [word, tip])
 		if hit.size() == 1:
-			press(hit[0].get_global_rect())
+			press(hit[0].get_global_rect(), word)
 			cool = 14
 		return
 	# A list: the one the tip named, or whoever has what the enemy hates.
 	for x in on:
 		var named: String = x.text.get_slice("  ·", 0).get_slice(" ×", 0).trim_prefix("→ ")
 		if named != "BACK" and (want_skill.begins_with(named) if v.menu_mode != "baton" else ("but %s does" % named) in want_target):
-			press(x.get_global_rect())
+			press(x.get_global_rect(), x.text)
 			cool = 14
 			return
 	check(false, "the list has nothing called “%s”: %s" % [want_skill.left(24), on.map(func(x): return x.text)])
@@ -347,7 +361,7 @@ func _target(v: Control) -> void:
 			if best.text.begins_with("WEAK!"):
 				break
 	if best != null:
-		press(best.get_global_rect())
+		press(best.get_global_rect(), best.text)
 		cool = 14
 
 func _meet_fits(bout: Node) -> void:
