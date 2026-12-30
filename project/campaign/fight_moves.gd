@@ -39,6 +39,7 @@ var at := 0.0
 var length := 0.0
 var keys := []                # [[seconds, easing, row], ...], the first one is how he stood when it began
 var is_ready := false
+var keep := false             # his guard is really up: after a blow on it he goes back behind it
 var weight := 0.0             # how much of the legs is this and not the rig's own clip
 var now := PackedFloat32Array()
 var stance := PackedFloat32Array()
@@ -237,7 +238,7 @@ func step(delta: float, reduced: bool) -> void:
 			_sample(clampf(at + part[2] * minf(1.0, at * 8.0), 0.0, length), part[0], part[1], pose)
 		for foot in [FOOT_L, FOOT_R]:
 			_step_over(clampf(at + 0.03 * minf(1.0, at * 8.0), 0.0, length), foot, pose)
-		if at >= length and clip not in HELD:
+		if at >= length and (clip not in HELD or (clip == "block" and not keep)):
 			clip = ""
 			keys = []
 			for k in 3:

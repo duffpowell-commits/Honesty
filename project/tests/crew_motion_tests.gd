@@ -40,7 +40,9 @@ func _run() -> void:
 	if arena.has_method("_beat"):
 		await _faces()
 		await _moves()
-		await _shown()
+		for shape in [Vector2i(844, 390), Vector2i(390, 844)]:
+			for still in [false, true]:
+				await _shown(shape, still)
 	else:
 		check(false, "the foxes have no moves of their own")
 	print("CREW MOTION %s (%d checks, %d failed)" % ["PASS" if fails == 0 else "FAIL", checks, fails])
@@ -190,7 +192,17 @@ func _moves() -> void:
 		check(arena.guarding(id), "%s's guard is still up after a blow" % id)
 		arena.open_up(id)
 		await wait(0.4)
-		check(not arena.guarding(id), "%s opens up on his turn" % id)
+		check(not arena.guarding(id) and a.beats.clip == "", "%s opens up on his turn" % id)
+		# A blow he only shrugs off (resist, null) is not a guard: the next one lands as it should.
+		for heavy in [false, true]:
+			arena.flinch(id, Color.WHITE, false, "foe", true)
+			check(a.beats.clip == "block" and not arena.guarding(id), "%s shrugs one off without guarding" % id)
+			if heavy:
+				await wait(1.0)
+				check(a.beats.clip == "", "%s's paws come down again after it" % id)
+			arena.flinch(id, Color.WHITE, heavy, "foe")
+			check(a.beats.clip == ("stagger" if heavy else "hit"), "the next %s one on %s lands (%s)" % ["heavy" if heavy else "plain", id, a.beats.clip])
+			await wait(1.2)
 		arena.flinch(id, Color.WHITE, false, "foe")
 		check(a.beats.clip == "hit", "%s takes a hit his own way" % id)
 		await wait(0.3)
@@ -238,7 +250,10 @@ func _moves() -> void:
 	check(worst < 8.0, "called off mid-cast, a paw moves at %.1f m/s" % worst)
 
 ## Every move in the game, shown by the fight's own screen: a fox plays his own move for it and ends at home.
-func _shown() -> void:
+func _shown(shape: Vector2i, still: bool) -> void:
+	root.size = shape
+	arena.set_reduced(still)
+	var how := " (%dx%d%s)" % [shape.x, shape.y, ", reduced motion" if still else ""]
 	for id in CREW:
 		arena.remove(id)
 	arena.remove("foe")
@@ -252,6 +267,7 @@ func _shown() -> void:
 	view.arena = arena
 	layer.add_child(view)
 	view.stand()
+	check(arena.wide() == (shape.x > shape.y), "the screen is turned" + how)
 	view.core.phase = "show"
 	await wait(0.5)
 	var crew: Array = view.core.front
@@ -279,17 +295,30 @@ func _shown() -> void:
 		play.call()
 		var seen := ""
 		var frames := 0
+		var out := ""
 		while not over[0] and frames < 600:
 			await process_frame
 			frames += 1
 			if not theirs and arena.actors[view.keys[who]].beats.clip != "":
-				seen = arena.actors[view.keys[who]].beats.clip
-		check(over[0], "%s is over in ten seconds" % k.name)
-		if not theirs:
-			check(seen == BattleView.move_of(ev[0]), "%s plays %s, not %s" % [k.name, seen, BattleView.move_of(ev[0])])
+				var fox: Dictionary = arena.actors[view.keys[who]]
+				seen = fox.beats.clip
+				var f: Dictionary = fox.beats.facts(seen)
+				# From the leap to the blow he is in the picture, and when it lands so is whoever gets it.
+				if f.has("go") and fox.beats.at > f.go[0] + 0.05 and fox.beats.at < f.hit + 0.1:
+					if not Rect2(0, 0, 1, 1).has_point(arena.on_screen(bone(view.keys[who], "spine_03"))):
+						out += " %s@%.2f" % [view.keys[who], fox.beats.at]
+					if absf(fox.beats.at - f.hit) < 0.02 and k.target == "one" and not Rect2(0, 0, 1, 1).has_point(arena.on_screen(arena.chest(view.keys[other]))):
+						out += " " + view.keys[other]
+		check(over[0], "%s is over in ten seconds" % k.name + how)
+		check(out == "", "%s: out of the picture%s%s" % [k.name, out, how])
+		if not theirs and not still:
+			check(seen == BattleView.move_of(ev[0]), "%s plays %s, not %s" % [k.name, seen, BattleView.move_of(ev[0])] + how)
 		await wait(0.7)
 		for i in crew:
 			var a: Dictionary = arena.actors[view.keys[i]]
-			check(a.root.position.distance_to(a.home) < 0.03, "%s is in his place after %s" % [view.keys[i], k.name])
+			check(a.root.position.distance_to(a.home) < 0.03, "%s is in his place after %s" % [view.keys[i], k.name] + how)
 		turn += 1
 	layer.queue_free()
+	for id in arena.actors.keys():
+		arena.remove(id)
+	await process_frame

@@ -265,7 +265,7 @@ func _soft_disc() -> GradientTexture2D:
 func _actor(key: String, root: Node3D, h: float, kind: String) -> Dictionary:
 	var a := {"key": key, "id": key, "root": root, "height": h, "kind": kind, "mover": null, "act": null, "beats": null, "rig": null, "aim": h * 0.55,
 		"home": Vector3.ZERO, "yaw": 0.0, "down": false, "ko": false,
-		"stars": null, "ring": null, "girth": 0.35, "turning": null, "trip": null, "free": 0.0, "fights": false}
+		"stars": null, "ring": null, "girth": 0.35, "turning": null, "trip": null, "free": 0.0, "fights": false, "shut": false}
 	var ring := Kit.disc(root, 0.75 if kind == "enemy" else 0.55, 0.01, Vector3(0, 0.05, 0), Color("#ffffff"), 32)
 	ring.material_override = Kit.mat(Color(1, 1, 1, 0.0), 0.8, true).duplicate()
 	ring.visible = false
@@ -306,6 +306,7 @@ func place(key: String, at: Vector3, yaw: float) -> void:
 	if a.trip != null and a.trip.is_valid():
 		a.trip.kill()
 	a.free = 0.0
+	a.shut = false
 	if a.turning != null and a.turning.is_valid():
 		a.turning.kill()
 	a.root.rotation = Vector3(0, yaw, 0)
@@ -627,7 +628,9 @@ func shot_strike(key: String, target_key: String, time := 0.3, move := "attack")
 	way = way.normalized()
 	var at: Vector3 = b.home - way * minf(gap * 0.5, b.girth + 0.55)      # between the two when it lands
 	at.y = maxf(1.0, b.height * 0.5)
-	var lift: float = maxf(0.0, a.beats.facts(move).get("hop", 0.0) - 0.25) if a.beats != null else 0.0      # room over him for a leap
+	var lift := 0.0                    # room over him for a leap, his own or over whoever is in the way
+	if a.beats != null:
+		lift = clampf(maxf(a.beats.facts(move).get("hop", 0.0), 0.0 if room else _over(key, target_key, a.home, at * Vector3(1, 0, 1))) - 0.25, 0.0, 1.1)
 	at.y += lift * 0.4
 	var back := (STRIKE_BACK if not tall() else 3.3) + maxf(b.height - 1.9, 0.0) * 1.1 + lift * 1.3 + ((1.9 if tall() else 0.9) if room else 0.0)
 	var best := Vector3.ZERO
@@ -889,6 +892,8 @@ func flinch(key: String, color: Color, big := false, by := "", soft := false) ->
 	# One who is down or out stays as he lies: the shove and the sparks say it.
 	var lying: bool = a.beats != null and a.beats.clip in ["down", "ko"] and (a.down or a.ko)
 	var shut: bool = soft or guarding(key)
+	if a.beats != null:
+		a.beats.keep = guarding(key)      # a blow he only shrugs off doesn't leave his guard up for the next one
 	var own: bool = lying or (a.beats != null and _beat(key, "block" if shut else ("stagger" if big else "hit"), "angry" if shut else "worried"))
 	if not own:
 		pose(key, "recoil", "worried")
@@ -924,21 +929,24 @@ func flinch(key: String, color: Color, big := false, by := "", soft := false) ->
 
 ## Shut up tight until his next turn.
 func guard(key: String) -> void:
+	actors[key].shut = true
 	if not _beat(key, "guard", "angry"):
 		pose(key, "cross")
 
 func guarding(key: String) -> bool:
-	var a: Dictionary = actors[key]
-	return a.beats != null and a.beats.clip in ["guard", "block"]
+	return actors[key].shut
 
 func open_up(key: String) -> void:
 	if guarding(key):
-		actors[key].beats.end()
+		actors[key].shut = false
+		if actors[key].beats.clip in ["guard", "block"]:
+			actors[key].beats.end()
 		_calm(key)
 
 func knock_down(key: String) -> void:
 	var a: Dictionary = actors[key]
 	a.down = true
+	a.shut = false
 	if a.kind == "fox":
 		if not _beat(key, "down", "worried"):
 			pose(key, "slump", "worried")
@@ -983,6 +991,7 @@ func _stars(a: Dictionary, on: bool) -> void:
 func knock_out(key: String) -> void:
 	var a: Dictionary = actors[key]
 	a.ko = true
+	a.shut = false
 	_stars(a, false)
 	if a.kind == "fox":
 		if not _beat(key, "ko", "worried"):
