@@ -233,6 +233,31 @@ func _moves() -> void:
 		await wait(1.4)
 		arena.place(id, a.home, PI)
 		await wait(0.4)
+	# Reduced motion: he guards by crossing his arms, and they stay crossed through every blow till his next turn.
+	arena.set_reduced(true)
+	for id in CREW:
+		var a: Dictionary = arena.actors[id]
+		arena.guard(id)
+		for blow in [[false, false], [true, false], [false, true]]:
+			arena.flinch(id, Color.WHITE, blow[0], "foe", blow[1])
+			await wait(0.6)
+			check(arena.guarding(id) and a.act.pose_name == "cross", "reduced motion: %s's guard is up and his arms are %s after a%s blow" % [id, "'" + a.act.pose_name + "'", " heavy" if blow[0] else " soft" if blow[1] else ""])
+		arena.open_up(id)
+		await wait(0.2)
+		check(a.act.pose_name == "", "reduced motion: %s uncrosses his arms on his turn" % id)
+		arena.flinch(id, Color.WHITE, false, "foe", true)
+		await wait(0.6)
+		check(a.act.pose_name == "", "reduced motion: a blow %s only shrugs off leaves his arms down" % id)
+	# Turned on while he guards, and off again.
+	for id in CREW:
+		arena.set_reduced(false)
+		arena.guard(id)
+		await wait(0.5)
+		arena.set_reduced(true)
+		await wait(0.1)
+		check(arena.actors[id].act.pose_name == "cross", "reduced motion turned on keeps %s's guard to be seen" % id)
+		arena.open_up(id)
+	arena.set_reduced(false)
 	# Beats and then something else at once: nobody's arms may jump.
 	var worst := 0.0
 	for id in CREW:

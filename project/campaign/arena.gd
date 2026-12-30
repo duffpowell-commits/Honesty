@@ -117,6 +117,22 @@ func go_studio(won := -1, arc_color := Color(0, 0, 0, 0)) -> void:
 		m.albedo_color = Color(arc_color, 0.34)
 	sun_back.light_color = Color("#9fcfef").lerp(arc_color, 0.55) if glow.visible else Color("#9fcfef")
 
+## The prologue happens in the morning, and the studio's windows are painted for the night: first light goes over them, just
+## inside the glass and behind the bars. (tools/sets/morning.py paints it, tools/sets/office.py says where the panes are.)
+func morning() -> void:
+	for pane in [[Vector2(2.7, 3.75), Vector3(0, 3.2, -6.505), 0.0], [Vector2(1.8, 2.8), Vector3(-7.085, 2.8, 0.3), PI / 2.0], [Vector2(1.8, 2.8), Vector3(-7.085, 2.8, 2.9), PI / 2.0]]:
+		var sky := MeshInstance3D.new()
+		var quad := QuadMesh.new()
+		quad.size = pane[0]
+		sky.mesh = quad
+		sky.position = pane[1]
+		sky.rotation.y = pane[2]
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.albedo_texture = preload("res://sets/morning.webp")
+		sky.material_override = m
+		places.office.add_child(sky)
+
 ## An arc's own place: its story scenes and the field map behind the glass.
 func go_arc(a: Dictionary) -> void:
 	_show_place(a.id, a.set)
@@ -384,8 +400,9 @@ func _process(delta: float) -> void:
 			continue
 		if a.mover != null:
 			# Reduced motion: a fox who is standing holds that pose; the idle's breathing doesn't run.
-			a.mover.step(0.0 if reduced and a.mover.state() == "idle" else delta)
-			a.beats.step(delta, reduced)
+			if a.act.frozen.is_empty():
+				a.mover.step(0.0 if reduced and a.mover.state() == "idle" else delta)
+				a.beats.step(delta, reduced)
 			a.act.apply(delta)
 			_trail(a)
 		if a.stars != null:
@@ -896,7 +913,7 @@ func flinch(key: String, color: Color, big := false, by := "", soft := false) ->
 		a.beats.keep = guarding(key)      # a blow he only shrugs off doesn't leave his guard up for the next one
 	var own: bool = lying or (a.beats != null and _beat(key, "block" if shut else ("stagger" if big else "hit"), "angry" if shut else "worried"))
 	if not own:
-		pose(key, "recoil", "worried")
+		pose(key, "recoil" if not guarding(key) else "cross", "worried" if not guarding(key) else "angry")
 	if a.trip != null and a.trip.is_valid():
 		a.trip.kill()
 	var t := create_tween()
@@ -913,7 +930,7 @@ func flinch(key: String, color: Color, big := false, by := "", soft := false) ->
 		t.tween_property(a.root, "position", a.home, 0.35).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
 	t.tween_callback(func():
 		if not own:
-			pose(key, "slump" if a.down else "")
+			pose(key, "slump" if a.down else ("cross" if guarding(key) else ""))
 		_calm(key))
 	if a.rig != null:
 		a.rig.act("hit")
@@ -941,6 +958,8 @@ func open_up(key: String) -> void:
 		actors[key].shut = false
 		if actors[key].beats.clip in ["guard", "block"]:
 			actors[key].beats.end()
+		if actors[key].act.pose_name == "cross":      # reduced motion's guard is a pose
+			pose(key, "")
 		_calm(key)
 
 func knock_down(key: String) -> void:
@@ -1016,6 +1035,26 @@ func revive(key: String) -> void:
 	if not _beat(key, "revive", "happy"):
 		pose(key, "hero", "happy")
 	ring_burst(a.root.position, Color("#8fe3b4"), 1.5)
+
+## Claude's outage: he stops where he stands, gray, until he is switched on again.
+func switch_off(key: String, on: bool) -> void:
+	var a: Dictionary = actors[key]
+	if on:
+		a.beats.reset()
+		a.act.apply(0.0)
+	a.act.freeze(on)
+	Wardrobe.gray(a.mover.skel.get_parent(), on)
+
+## He came back as Fable: his third eye is lit.
+func light_eye(key: String, on: bool) -> void:
+	var a: Dictionary = actors[key]
+	var was: Node = a.mover.skel.get_node_or_null("lit_eye")
+	if was != null:
+		was.name = "gone"
+		was.queue_free()
+	if on:
+		var eye := Wardrobe.lit_eye(a.mover.skel)
+		eye.name = "lit_eye"
 
 func heal_fx(key: String) -> void:
 	if reduced:      # the number says it
@@ -1301,5 +1340,7 @@ func set_reduced(on: bool) -> void:
 				if clip != "" and (actors[k].down or actors[k].ko):
 					pose(k, "slump", "worried")
 					_tip(actors[k], -0.55 if actors[k].ko else -0.32, 0.0)
+				elif guarding(k):
+					pose(k, "cross", "angry")
 		if actors[k].rig != null:
 			actors[k].rig.still = on

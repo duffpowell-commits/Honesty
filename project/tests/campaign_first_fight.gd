@@ -2,7 +2,7 @@ extends SceneTree
 ## The first fight of a run teaches its one lesson (Duff, Dec 21): hit a weakness, the enemy goes down, you
 ## get One More. Two halves:
 ##   godot --headless --path project --script res://tests/campaign_first_fight.gd
-##     every lead and difficulty, and each fox in turn on the Harness: the crew acts before the enemies, whoever is up first can
+##     every difficulty, and each fox in turn on the Harness: the crew acts before the enemies, whoever is up first can
 ##     knock an enemy down, that never finishes it off, even after a plain ATTACK, and SHIP IT can follow.
 ##     And no other fight changes.
 ##   xvfb-run -a godot --path project --rendering-driver opengl3 --resolution 390x844 \
@@ -41,30 +41,26 @@ func _run() -> void:
 	print("CAMPAIGN FIRST FIGHT PASS (%s, %d checks)" % [half, checks] if fails.is_empty() else "CAMPAIGN FIRST FIGHT FAIL (%s, %d kinds, %d checks)" % [half, fails.size(), checks])
 	quit(0 if fails.is_empty() else 1)
 
-func _begin(diff: String, lead: String, off: String, seed: int, teach := true):
-	var st := State.new(State.fresh(lead, diff))
+func _begin(diff: String, off: String, seed: int, teach := true):
+	var st := State.new(State.fresh("vig", diff))
 	st.data.field = {"hooks": {"lint": true, "guard": true, "budget": true}}
-	if off != "" and st.data.roles["harness"] != off and not st.assign("harness", off):
-		return null
+	if off != "" and st.data.roles["harness"] != off:
+		st.assign("harness", off)
 	return st.new_battle(FOES, seed, false, teach)
 
 func _rules() -> void:
 	for diff in D.DIFFICULTY:
-		for lead in D.FOXES:
-			for off in D.FOXES:
-				for seed in 24:
-					for poke_first in [false, true]:
-						var b = _begin(diff, lead, off, seed)
-						if b == null:
-							continue
-						_lesson(b, poke_first)
-						if not poke_first and off != lead:
-							_followed(_begin(diff, lead, off, seed), "%s leading, %s on the Harness" % [lead, off])
+		for off in D.FOXES:
+			for seed in 24:
+				for poke_first in [false, true]:
+					_lesson(_begin(diff, off, seed), poke_first)
+					if not poke_first:
+						_followed(_begin(diff, off, seed), "%s on the Harness" % off)
 	# Any other fight: enemies in their turn order, and a weakness hit can still finish one off.
 	var first := 0
 	var gone := 0
 	for seed in 24:
-		var b = _begin("normal", "blitzo", "", seed, false)
+		var b = _begin("normal", "", seed, false)
 		first += int(b.phase == "enemy")
 		for w in 20:
 			if b.phase != "enemy":
@@ -196,15 +192,15 @@ func _screens() -> void:
 		DirAccess.make_dir_recursive_absolute(shots)
 	State.save_path = "user://campaign_first_fight.cfg"
 	Campaign.autoplay = false
-	await _play("blitzo", "", "")
-	await _play("vig", "blitzo", "b")      # the Reviewer goes first, who has more commands
-	await _play("blitzo", "torque", "c")   # the lead can't swap with the Harness, where the only Test skill is
-	await _play("torque", "blitzo", "d")   # the same the other way round
+	await _play("", "")
+	await _play("blitzo", "b")      # the Reviewer goes first, who has more commands
+	await _play("torque", "c")      # the only Test skill is on the Harness
+	await _play("vig", "d")
 	State.erase()
 
-func _play(lead: String, off: String, tag: String) -> void:
+func _play(off: String, tag: String) -> void:
 	started = Time.get_ticks_msec()
-	var st := State.new(State.fresh(lead, "normal"))
+	var st := State.new(State.fresh("vig", "normal"))
 	if off != "":
 		st.assign("harness", off)
 	st.data.step = "tutorial"
@@ -245,7 +241,7 @@ func _play(lead: String, off: String, tag: String) -> void:
 		await process_frame
 	await create_timer(0.8).timeout
 	await shot(tag + "4_one_more")
-	if v.core.teach_step().get("kind", "") != "baton":      # nobody the lead can pass to has it: the other way round
+	if v.core.teach_step().get("kind", "") != "baton":      # nobody he can pass to has it: the other way round
 		await _follow(v, tag)
 		return
 	tip_ok(v, "BATON PASS")

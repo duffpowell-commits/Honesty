@@ -164,10 +164,15 @@ func _run() -> void:
 	s.do_activity("shop", {"buy": "coffee"})
 	check(s.data.cash == cash - D.ITEM.coffee.price, "the supply run is free of time but not of budget")
 
-	# Every lead can lead: the lead is on the front line at the start.
-	for lead in D.FOXES:
-		var r := State.fresh(lead)
-		check(r.roles.harness != lead, "%s leads from the front line" % lead)
+	# Nobody picks a leader (Duff, Dec 30: "Cut it"): a new run is Vig's, and a save from when they could still loads.
+	check(State.fresh().lead == "vig", "a new run says its Lead lines as Vig")
+	for who in D.FOXES:
+		State.new(State.fresh(who)).save()
+		var old := State.new(State.load_run())
+		check(old.data.get("lead", "") == who, "a run begun with %s leading loads with %s leading" % [who, who])
+		old.assign("harness", who)
+		check(old.data.roles.harness == who and old.data.roles.values().size() == 5, "%s can sit out all the same" % who)
+	State.erase()
 
 	# A mood nobody has a picture for shows the resting one.
 	var UI = load("res://campaign/ui.gd")
@@ -237,13 +242,14 @@ func _run() -> void:
 	s.finish_spar()
 	check(s.data.day == before[0] + 1 and s.data.slot == 0, "loss, retry, win: exactly one slot charged across both attempts")
 
-	# Finding 2: the lead never ends up on the Harness, by the roles screen's swap or by a Baton Pass.
+	# Any fox can take any job or go on the Harness, Vig too, by the roles screen's swap or by a Baton Pass.
 	s = State.new(State.fresh("vig"))
 	check(s.role_of("vig") == "orchestrator" and s.data.roles.harness == "draper", "Vig leads as Orchestrator, Draper on the Harness")
-	check(not s.assign("orchestrator", "draper"), "giving the lead's role to the Harness fox is refused (it would bench the lead)")
-	check(s.role_of("vig") == "orchestrator", "the lead is still on the front line after the refused swap")
-	check(not s.assign("harness", "vig"), "putting the lead on the Harness directly is refused")
-	check(s.assign("builder", "draper") and s.data.roles.harness == "claude", "other swaps with the Harness still work")
+	s.assign("orchestrator", "draper")
+	check(s.role_of("vig") == "harness" and s.data.roles.orchestrator == "draper", "giving Vig's job to Draper puts Vig on the Harness")
+	s.assign("orchestrator", "vig")
+	s.assign("builder", "draper")
+	check(s.role_of("vig") == "orchestrator" and s.data.roles.harness == "claude", "and back again; Claude can go too")
 	b = s.new_battle([["lint", 3], ["lint", 3]], 5)
 	for i in b.alive(1):
 		b.units[i].hp = 5000
@@ -253,18 +259,21 @@ func _run() -> void:
 	b.extra = true
 	b.chain = [vig]
 	var to_bench := b.legal().filter(func(a): return a.kind == "baton" and a.to == b.bench)
-	check(to_bench.is_empty(), "the lead isn't offered a Baton Pass to the Harness")
+	check(to_bench.size() == 1, "Vig is offered a Baton Pass to the Harness like anybody else")
+	b.bench_stays = true
+	check(not b.can_baton(b.bench), "but not to one who stays where he is")
+	b.bench_stays = false
+	var in_now: int = b.bench
 	b.act({"kind": "baton", "to": b.bench})
-	check(b.units[vig].role == "orchestrator" and b.cur == vig, "a Baton Pass from the lead to the Harness does nothing")
+	check(b.units[vig].role == "harness" and b.cur == in_now and b.units[in_now].role == "orchestrator", "a Baton Pass from Vig to the Harness swaps them")
 	for i in b.alive(1):
 		b.units[i].ko = true
 		b.units[i].hp = 0
 	s.finish_battle(b)
 	s.save()
 	var again := State.new(State.load_run())
-	check(again.role_of("vig") == "orchestrator", "after the win and a reload, the lead is still on the front line")
-	check(again.data.roles.builder == "draper" and again.data.roles.harness == "claude",
-		"after the reload the Builder/Harness swap holds: Draper builds, Claude is on the Harness")
+	check(again.data.roles.builder == "draper" and again.data.roles.harness == "vig" and again.data.roles.orchestrator == "claude",
+		"after the win and a reload both swaps hold: Draper builds, Claude calls the shots, Vig is on the Harness")
 
 	# Finding 3: a Harness handoff rebuilds both kits at once.
 	b = fresh_battle([["lint", 3], ["lint", 3]])

@@ -1,5 +1,5 @@
 extends Node
-## Total Foxup: the campaign. One long run after the prologue episode: pick a lead, give the crew
+## Total Foxup: the campaign. One long run after the prologue episode: give the crew
 ## their roles, and take the fight to five pairs of the Full Automation, one arc each, with three
 ## studio days between arcs. This script is the running order and the screens; the rules live in
 ## state.gd and battle_core.gd, the words in story.gd, the 3D in arena.gd, the fights in battle_view.gd.
@@ -40,7 +40,7 @@ static var progress: Array = []
 static var demo_menus := false           # autoplay shows the command menu briefly (screenshots)
 static var linger := 0.0                 # autoplay holds each screen this long (screenshots)
 static var start_at := ""                # autoplay starts here: "field" (arc 1) or "days" (after arc 1)          # what autoplay has got through (the test reads it)
-static var title_first := false          # autoplay goes through the title, difficulty and lead screens first
+static var title_first := false          # autoplay goes through the title and difficulty screens first
 static var check_screen: Callable        # tests/campaign_layout.gd: called once each screen is drawn and settled
 
 ## The player's settings live in the opening's save file (episode/episode.gd), so a choice made there holds here.
@@ -490,8 +490,7 @@ func _title(loaded: Dictionary) -> void:
 					return
 			var diff := await card("DIFFICULTY", "Safe Mode: for the story.\nNormal: read the weakness chart and it rewards you.\nCrunch: every wasted turn hurts.\nYou can drop to Safe Mode after any loss.",
 				[["normal", "Normal"], ["safe", "Safe Mode"], ["hard", "Crunch"]])
-			var lead := await lead_screen()
-			state = State.new(State.fresh(lead, diff))
+			state = State.new(State.fresh("vig", diff))
 
 ## The crew's picture on the title. Sideways they stand in a row; upright a row that wide has no room for its ends, so
 ## they stand closer, three behind and two in front.
@@ -542,65 +541,6 @@ func _draw_title(has_save: bool) -> void:
 		tap_button(b[1], Rect2(x, H() - 76, bw, 64), b[0], b[2], px)
 		x += bw + 16.0
 
-func lead_screen() -> String:
-	_draw_lead(true)
-	redraw = func(): _draw_lead(false)
-	var id := await wait_for(D.FOXES, auto_lead)
-	return id
-
-func _draw_lead(animate: bool) -> void:
-	UI.clear(screen)
-	backdrop()
-	var tall := not wide()
-	UI.label(screen, "WHO LEADS?", Vector2(24, 24 if tall else 14), 46 if tall else 40, UI.GOLD, UI.SLANT)
-	var note := "Every fox can lead. The lead is always on the front line and says the lines that matter."
-	UI.label(screen, note, Vector2(24, 84 if tall else 64), 19 if tall else 17, UI.CREAM, UI.BODY, W() - 48)
-	var note_h := UI.BODY.get_multiline_string_size(note, HORIZONTAL_ALIGNMENT_LEFT, W() - 48, 17).y
-	var h := (H() - 170) / 5.0
-	var top := 64.0 + note_h + 12.0
-	var cw := (W() - 32.0) / 5.0
-	var lead_card_skew := -0.06
-	for k in D.FOXES.size():
-		var id: String = D.FOXES[k]
-		var f: Dictionary = D.FOX[id]
-		var b: Button
-		var ink: Color = UI.style(Color(f.color, 0.95)).ink()
-		if tall:
-			var y := 150 + k * h
-			b = tap_button("", Rect2(16, y, W() - 32, h - 10), id, Color(f.color, 0.95), 20, true)
-			UI.portrait(b, id, Rect2(10, 8, h - 26, h - 26))
-			UI.label(b, f.name + " · " + f.title, Vector2(h, 6), 26, ink, UI.SLANT, W() - h - 60)
-			# Strong and weak on their own lines: on one line the mono text wrapped under the blurb
-			# and the two overlapped on a phone (Duff, Dec 18).
-			UI.label(b, "Strong: %s\nWeak to: %s" % [D.TYPE_NAMES[f.native], D.TYPE_NAMES[f.weak]], Vector2(h, 40), 16, ink, UI.MONO, W() - h - 60)
-			UI.label(b, f.blurb, Vector2(h, 86), 15, ink, UI.BODY, W() - h - 60)
-		else:
-			# Sideways: five tall cards side by side, portrait on top.
-			var ch := H() - top - 12.0
-			var card_width := cw - 10.0
-			# Text stays inside both slanted edges, including the wrapped lines below the portrait.
-			var inset := ceilf(absf(lead_card_skew) * ch / 2.0) + 10.0
-			var inner := card_width - 2.0 * inset
-			var pic := minf(inner, ch * 0.32)
-			b = tap_button("", Rect2(16 + k * cw, top, card_width, ch), id, Color(f.color, 0.95), 20, true, lead_card_skew)
-			UI.portrait(b, id, Rect2((card_width - pic) / 2.0, 8, pic, pic))
-			var copy := VBoxContainer.new()
-			copy.position = Vector2(inset, pic + 14.0)
-			copy.size.x = inner
-			copy.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			copy.add_theme_constant_override("separation", 5)
-			b.add_child(copy)
-			var details := [[f.name, 24, UI.SLANT], [f.title, 15, UI.SLANT],
-				["Strong: %s\nWeak to: %s" % [D.TYPE_NAMES[f.native], D.TYPE_NAMES[f.weak]], 14, UI.MONO],
-				[f.blurb, 14, UI.BODY]]
-			for detail in details:
-				UI.label(copy, detail[0], Vector2.ZERO, detail[1], ink, detail[2], inner)
-		# Dark text on a light card: no dark outline on any of it, or the small lines smear (Duff, Dec 18).
-		for label in b.find_children("*", "Label", true, false):
-			label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0))
-		if animate:
-			UI.slide_in(b, Vector2(W(), 0) if tall else Vector2(0, H()), 0.25, k * 0.05)
-
 func arc_title() -> void:
 	var a: Dictionary = D.ARCS[state.data.arc]
 	UI.clear(screen)
@@ -625,6 +565,11 @@ func _arcs_won() -> int:
 
 # ---------------------------------------------------------------- story
 
+## Who "Lead:" is in the scene being told: the run's lead, or whoever `leads` puts there for one scene.
+var leads := ""
+func _lead() -> String:
+	return leads if leads != "" else state.data.lead
+
 func _speaker(line: String) -> Array:
 	var c := line.find(": ")
 	if c < 0 or c > 28:
@@ -632,7 +577,7 @@ func _speaker(line: String) -> Array:
 	var name := line.substr(0, c)
 	var words := line.substr(c + 2)
 	if name == "Lead":
-		return [state.data.lead, words]
+		return [_lead(), words]
 	for id in D.FOXES:
 		if D.FOX[id].name == name:
 			return [id, words]
@@ -666,7 +611,7 @@ func story(steps: Array) -> void:
 					for id in D.FOXES:
 						arena.pose(id, s.pose[1], "happy")
 				else:
-					arena.pose(state.data.lead if who == "lead" else who, s.pose[1])
+					arena.pose(_lead() if who == "lead" else who, s.pose[1])
 			if s.has("sfx"):
 				sfx(s.sfx)
 				if s.sfx == "boom":
@@ -674,7 +619,7 @@ func story(steps: Array) -> void:
 			if s.get("shot", "") == "wide":
 				arena.frame(Vector3(0.3, 2.4, 7.0), Vector3(0.3, 1.2, 0), 0.6, 48)
 			continue
-		var line: String = (s as String).replace("{lead}", D.FOX[state.data.lead].name)
+		var line: String = (s as String).replace("{lead}", D.FOX[_lead()].name)
 		var sp := _speaker(line)
 		await _say(sp[0], sp[1])
 	UI.clear(screen)
@@ -684,7 +629,7 @@ func _stage_cast(cast, foes) -> void:
 	if cast != null:
 		var ids := []
 		for c in cast:
-			var id: String = state.data.lead if c == "lead" else c
+			var id: String = _lead() if c == "lead" else c
 			if not id in ids:
 				ids.append(id)
 		arena.hide_foxes()
@@ -808,9 +753,7 @@ func roles_screen(note: String) -> void:
 			return
 		var r := id.trim_prefix("role:")
 		var who := await _pick_fox("Who takes %s?" % D.ROLE[r].name, D.FOXES, state.data.roles[r])
-		if not state.assign(r, who):
-			await card("THE LEAD FIGHTS", "%s is leading this run and stays on the front line." % D.FOX[state.data.lead].name, [["ok", "OK"]])
-			continue
+		state.assign(r, who)
 		state.save()
 
 ## One role row (upright) or grid cell (sideways). Upright: five rows and DONE under them. Sideways:
@@ -841,8 +784,7 @@ func _draw_roles(note: String) -> void:
 		var kit := []
 		for s in state.kit(who, r):
 			kit.append(D.SKILL[s].name)
-		# "Lead" sits with the skills: in the header it pushed "Lv" onto a second line (Duff, Dec 18).
-		UI.label(b, ("LEAD · " if who == state.data.lead else "") + ", ".join(kit), Vector2(h, h - 40), 13, UI.GOLD if who == state.data.lead else UI.DIM, UI.BODY, tw)
+		UI.label(b, ", ".join(kit), Vector2(h, h - 40), 13, UI.DIM, UI.BODY, tw)
 	if tall:
 		tap_button("DONE", Rect2(60, H() - 100, W() - 120, 70), "done", UI.GOLD, 30)
 	else:
@@ -914,7 +856,6 @@ func fight(foes: Array, seed: int, ambush: bool, kind: String, teach := false, o
 		view.game = self
 		view.auto = autoplay
 		view.show_menus = demo_menus
-		view.lead = state.data.lead
 		view.legend = state.data.arc == 0
 		view.dashboard_large_text = archive_choice_large
 		screen.add_child(view)
@@ -1261,9 +1202,11 @@ func _resume_pipeline_bond() -> void:
 ## The words before a big fight, and the last chance to change the lineup for it.
 func _before_boss(n: Dictionary) -> void:
 	if n.kind == "boss" and state.data.arc == 0 and state.data.field.floor == State.FLOORS.size():
-		await card("THE FINAL CHECK", "%s leads the crew to the last gate." % D.FOX[state.data.lead].name,
+		leads = state.data.roles.orchestrator      # who calls the shots is the player's own pick, on the ROLES screen
+		await card("THE FINAL CHECK", "%s leads the crew to the last gate." % D.FOX[leads].name,
 			[["ok", "Continue"]])
-		await story(Story.PIPELINE_LEAD[state.data.lead])
+		await story(Story.PIPELINE_LEAD[leads])
+		leads = ""
 	var pre: Array = Story.ARC[state.data.arc]["mid_pre" if n.kind == "mid" else "boss_pre"]
 	await story([{"cast": ["lead", state.data.roles.orchestrator, state.data.roles.reviewer, state.data.roles.builder]}] + pre)
 	var bench := state.suggest_bench(state.node_foes(n))
@@ -1271,7 +1214,7 @@ func _before_boss(n: Dictionary) -> void:
 		[["go", "Go"], ["lineup", "Change the lineup"], ["suggest", "Bench %s and go" % D.FOX[bench].name]], "suggest")
 	if choice == "lineup":
 		await roles_screen("Line up for the fight.")
-	elif choice == "suggest" and bench != state.data.lead:
+	elif choice == "suggest":
 		state.bench(bench)
 
 func _threat_note(foes: Array) -> String:

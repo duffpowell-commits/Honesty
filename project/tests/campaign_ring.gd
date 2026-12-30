@@ -89,7 +89,6 @@ func _line_up(arc: int, foes: Array) -> void:
 	view = BattleView.new()
 	view.core = st.new_battle(team, 5, false)
 	view.arena = arena
-	view.lead = "vig"
 	layer.add_child(view)
 	arena.set_reduced(true)        # the shots cut, so each one can be read at once
 	view.stand()

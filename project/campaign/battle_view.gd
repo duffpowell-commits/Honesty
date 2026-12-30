@@ -30,9 +30,11 @@ var intel: Label               # the warning about a big move, under the enemies
 var menu_mode := "main"
 var pending := {}              # a Baton Pass awaiting Dashboard confirmation
 var dashboard_large_text := false
-var lead := ""                 # who leads the run (the cards show the job alone: "ORCH LEAD" ran into the next one)
 var legend := false            # the first arc: INFO is gold, so a new player finds it
 var show_menus := false        # autoplay still draws the command menu for a moment (screenshots)
+var between := Callable()      # awaited before every turn: a story beat in the middle of a fight (the prologue)
+var coach := Callable()        # what to tell the player on this turn when the first fight's own tips have nothing to say
+var bench_seen := true        # false: the one on the Harness isn't in the room (the prologue: Draper is outside)
 var pick_no := 0               # which _pick_target call is the latest
 var picking := []              # [action, kind] while waiting for a target, so a turned phone redraws it
 var whole_cards := false       # every fox's numbers show (choosing who to heal), not only the one who's up
@@ -113,8 +115,9 @@ func stand() -> void:
 		f += 1
 	if core.bench >= 0:
 		var id: String = core.units[core.bench].id
-		arena.add_fox(id, Arena.BENCH_SPOT, atan2(Arena.FIGHT.x - Arena.BENCH_SPOT.x, Arena.FIGHT.z - Arena.BENCH_SPOT.z))
 		keys[core.bench] = id
+		arena.add_fox(id, Arena.BENCH_SPOT, atan2(Arena.FIGHT.x - Arena.BENCH_SPOT.x, Arena.FIGHT.z - Arena.BENCH_SPOT.z))
+		arena.actors[id].root.visible = bench_seen
 		arena.pose(id, "type")
 	var foes := core.alive(1)
 	var spots: Array = Arena.FOE_SPOTS[clampi(foes.size(), 1, 3) - 1]
@@ -143,6 +146,13 @@ func run() -> bool:
 	await _present(core.events.duplicate())
 	var seen := core.events.size()
 	while core.phase in ["input", "enemy"]:
+		if between.is_valid():
+			await between.call()
+			if core.events.size() > seen:      # somebody left, or came back
+				var news: Array = core.events.slice(seen)
+				seen = core.events.size()
+				await _present(news)
+				continue
 		if core.phase == "enemy":
 			await _wait(0.25)
 			core.enemy_turn()
@@ -319,7 +329,9 @@ func _draw_cards() -> void:
 		UI.bar(cards, Rect2(x + 8, y + 76, w - 20, 9), float(u.hp) / u.mhp, UI.GREEN if u.hp > u.mhp * 0.3 else UI.RED)
 		UI.label(cards, "SP %d" % u.sp, Vector2(x + 8, y + 86), 15, UI.CREAM, UI.MONO)
 		UI.bar(cards, Rect2(x + 8, y + 106, w - 20, 7), float(u.sp) / maxf(1, u.msp), Color("#5fb3ff"))
-		if u.ko:
+		if u.get("away", false):
+			UI.label(cards, "OFFLINE", Vector2(x + 2, y + 46), 22, UI.CYAN, UI.SLANT, w - 4, HORIZONTAL_ALIGNMENT_CENTER)
+		elif u.ko:
 			UI.label(cards, "OUT", Vector2(x + 10, y + 40), 34, UI.RED, UI.SLANT, w - 20, HORIZONTAL_ALIGNMENT_CENTER)
 		elif u.down:
 			UI.label(cards, "DOWN", Vector2(x + 10, y + 40), 28, UI.GOLD, UI.SLANT, w - 20, HORIZONTAL_ALIGNMENT_CENTER)
@@ -347,8 +359,9 @@ func _draw_tile(k: int) -> void:
 			UI.label(cards, "%s %d" % [row[0], row[1]], Vector2(tx, y + row[4]), 15, UI.CREAM, UI.MONO)
 			UI.bar(cards, Rect2(tx + 66, y + row[4] + 6, bw - 66, 8), row[2], row[3])
 	if u.ko or u.down:
-		var word := "OUT" if u.ko else "DOWN"
-		UI.label(cards, word, Vector2(x, y + face * 0.5 - 8), 24, UI.RED if u.ko else UI.GOLD, UI.SLANT, TILE_W, HORIZONTAL_ALIGNMENT_CENTER)
+		var away: bool = u.get("away", false)
+		var word := "OFFLINE" if away else "OUT" if u.ko else "DOWN"
+		UI.label(cards, word, Vector2(x, y + face * 0.5 - 8), 13 if away else 24, UI.CYAN if away else UI.RED if u.ko else UI.GOLD, UI.SLANT, TILE_W, HORIZONTAL_ALIGNMENT_CENTER)
 
 # ---------------------------------------------------------------- commands
 
@@ -553,7 +566,7 @@ const WHY_WEAK := {"tick": "A Ticket Tick is paperwork, and paperwork hates a st
 func _tip_words() -> String:
 	var a: Dictionary = core.teach_step()
 	if a.is_empty():
-		return ""
+		return coach.call() if coach.is_valid() else ""
 	if a.kind == "all_out":
 		return "They're all on the floor, so nobody can hit back. Tap SHIP IT! and everyone piles on at once."
 	var foe: Dictionary = core.units[a.target]
@@ -826,6 +839,15 @@ func _present(ev: Array) -> void:
 				arena.revive(keys[e.dst])
 				_sfx("up")
 				await _wait(0.4)
+			"leave":
+				arena.switch_off(keys[e.who], true)
+				_draw_cards()
+			"back":
+				arena.switch_off(keys[e.who], false)
+				arena.revive(keys[e.who])
+				_sfx("up")
+				_draw_cards()
+				await _wait(0.6)
 			"regen":
 				pass
 			"win":
@@ -1001,8 +1023,10 @@ func _result(h: Dictionary, by := "") -> void:
 
 ## A band under the enemies' bars, over the back wall: in the middle of the screen it hid the enemies.
 func _banner(text: String, color: Color) -> Panel:
-	var p := UI.panel(over, Rect2(-20, H() * (0.165 if not wide() else 0.205), W() + 40, 64), Color(color, 0.92), -0.25)
-	var l := UI.label(p, text, Vector2(30, 6), 34, UI.INK if color.get_luminance() > 0.45 else UI.CREAM, UI.SLANT, W() - 20, HORIZONTAL_ALIGNMENT_CENTER)
+	# As deep as its words: upright, "... is winding up ..." takes two lines.
+	var deep := maxf(64.0, UI.SLANT.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_CENTER, W() - 20, 34).y + 24)
+	var p := UI.panel(over, Rect2(-40, H() * (0.165 if not wide() else 0.205), W() + 80, deep), Color(color, 0.92), -0.25)
+	var l := UI.label(p, text, Vector2(50, 6), 34, UI.INK if color.get_luminance() > 0.45 else UI.CREAM, UI.SLANT, W() - 20, HORIZONTAL_ALIGNMENT_CENTER)
 	l.add_theme_constant_override("outline_size", 0)
 	UI.slide_in(p, Vector2(-W(), 0), 0.22)
 	var t := p.create_tween()
@@ -1142,3 +1166,5 @@ func _all_out(e: Dictionary, ev: Array, k: int) -> void:
 	arena.shake = 1.2
 	_banner("SHIPPED", UI.GOLD)
 	await _wait(0.9)
+	for i in core.alive(1):      # whoever is left gets up: the rules have him on his feet, and he lay there for the rest of the fight
+		arena.stand_up(keys[i])

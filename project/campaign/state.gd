@@ -13,7 +13,9 @@ static var unsaved := false    # the last step did not reach the file (the menu 
 
 var data := {}
 
-static func fresh(lead: String, difficulty := "normal") -> Dictionary:
+## `lead` says the lines marked "Lead:" and starts a little closer to everyone. That is Vig, who runs the studio. The
+## player used to pick (Duff, Dec 30: "pointless to the game"); a run begun then keeps whoever it had.
+static func fresh(lead := "vig", difficulty := "normal") -> Dictionary:
 	var foxes := {}
 	for id in D.FOXES:
 		foxes[id] = {"lv": 1, "xp": 0, "hp": -1, "sp": -1}
@@ -22,15 +24,10 @@ static func fresh(lead: String, difficulty := "normal") -> Dictionary:
 		for b in D.FOXES:
 			if a < b:
 				bonds[a + "|" + b] = 0
-	# The lead starts a little closer to everyone: they're who the crew looks to.
 	for k in bonds:
 		if lead in k.split("|"):
 			bonds[k] = 1
 	var roles := {"orchestrator": "vig", "builder": "claude", "reviewer": "torque", "playtester": "blitzo", "harness": "draper"}
-	# The lead always starts on the front line, in the slot their usual holder had.
-	if roles.harness == lead:
-		roles.harness = roles.orchestrator
-		roles.orchestrator = lead
 	return {"version": 1, "lead": lead, "difficulty": difficulty, "foxes": foxes, "bonds": bonds, "roles": roles,
 		"items": D.START_ITEMS.duplicate(), "cash": 60, "base": {}, "arc": 0, "step": "intro",
 		"field": {}, "day": 0, "slot": 0, "tired": false, "known": {}, "seen": [], "ranks_seen": {},
@@ -173,34 +170,20 @@ func bond_ranks() -> Dictionary:
 
 # ---------------------------------------------------------------- roles
 
-## True if giving `role` to `id` (a swap with its holder) would leave the lead on the front line.
-func can_assign(role: String, id: String) -> bool:
-	var lead: String = data.lead
-	if role == "harness":
-		return id != lead
-	# The reverse swap: the lead holds `role` and `id` comes off the Harness, so the lead would go there.
-	return not (data.roles[role] == lead and role_of(id) == "harness")
-
-## Gives `role` to `id`; whoever held it takes the slot `id` held. Refuses (returns false) any swap
-## that would put the lead on the Harness.
-func assign(role: String, id: String) -> bool:
-	if not can_assign(role, id):
-		return false
+## Gives `role` to `id`; whoever held it takes the slot `id` held.
+func assign(role: String, id: String) -> void:
 	var old: String = data.roles[role]
 	var other := role_of(id)
 	data.roles[role] = id
 	if other != "":
 		data.roles[other] = old
-	return true
 
 ## Which fox should sit this one out against `foes` ([[id, lv], ...]): the one whose attacks the foes
-## shrug off and whose weakness they hit. The lead never sits out. Returns the fox id.
+## shrug off and whose weakness they hit. Returns the fox id.
 func suggest_bench(foes: Array) -> String:
 	var worst := ""
 	var worst_s := INF
 	for id in D.FOXES:
-		if id == data.lead:
-			continue
 		var sc := 0.0
 		var types := {}
 		for sk in kit(id, ""):
@@ -325,7 +308,7 @@ func foundry_opening() -> String:
 
 func battle_opts(seed: int) -> Dictionary:
 	return {"difficulty": data.difficulty, "seed": seed, "hooks": data.field.get("hooks", {}), "base": data.base,
-		"known": data.known, "bonds": bond_ranks(), "items": data.items, "lead": data.lead}
+		"known": data.known, "bonds": bond_ranks(), "items": data.items}
 
 func new_battle(foes: Array, seed: int, ambush := false, teach := false, opening := "", kind := "") -> Core:
 	var b := Core.new()

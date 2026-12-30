@@ -66,7 +66,6 @@ func _fight(f: Array) -> void:
 	var view := BattleView.new()
 	view.core = st.new_battle(foes, 5, false)
 	view.arena = arena
-	view.lead = "vig"
 	layer.add_child(view)
 	view.run()
 	await _hold(0.12)

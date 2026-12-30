@@ -446,7 +446,6 @@ func _nothing_stirs() -> void:
 	view.core = st.new_battle(team, 5, false)
 	view.arena = c.arena
 	view.game = c
-	view.lead = "vig"
 	c.layer.add_child(view)
 	view.stand()
 	var fox: String = view.keys[view.core.front[1]]
