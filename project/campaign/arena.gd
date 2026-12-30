@@ -614,7 +614,7 @@ func shot_foe(key: String, time := 0.5, by := "") -> void:
 
 ## A blow, from the side: whoever throws it and whoever gets it, both in the picture from the wind-up to the hit.
 ## (From behind the crew, a fox hid his own paws and the hit itself; Duff, Dec 30: "they need combat animations".)
-const STRIKE_BACK := 3.8
+const STRIKE_BACK := 4.3
 const ROOM := Rect2(-4.3, -3.2, 8.6, 9.0)      # where a camera can stand: x and z, clear of the desks and the walls
 func shot_strike(key: String, target_key: String, time := 0.3, move := "attack") -> void:
 	var a: Dictionary = actors[key]
@@ -660,7 +660,7 @@ func shot_strike(key: String, target_key: String, time := 0.3, move := "attack")
 		frame(best, at + Vector3(0, 0.1, 0), time, 62)
 	else:                              # clear of the crew's cards down the left and the bars along the top
 		var right := (at - best).cross(Vector3.UP).normalized()
-		frame(best, at - right * 0.4 + Vector3(0, 0.62, 0), time, 62)
+		frame(best, at - right * 0.4 + Vector3(0, 0.48, 0), time, 62)
 	last_shot = func(): if actors.has(key) and (room or actors.has(target_key)): shot_strike(key, target_key, 0.2, move)
 
 ## The camera would fly right across the room, or through somebody: then the shot is a cut.
@@ -687,7 +687,7 @@ func shot_fox(key: String, time := 0.3) -> void:
 		frame(at + fwd * 3.3 + Vector3(0, 0.6, 0), at + Vector3(0, 0.05, 0), time, 56)
 	else:
 		var right := (-fwd).cross(Vector3.UP).normalized()
-		frame(at + fwd * 3.6 + Vector3(0, 0.6, 0), at - right * 0.4 + Vector3(0, 0.5, 0), time, 62)
+		frame(at + fwd * 4.1 + Vector3(0, 0.6, 0), at - right * 0.4 + Vector3(0, 0.46, 0), time, 62)
 	last_shot = func(): if actors.has(key): shot_fox(key, 0.2)
 
 ## The crew after a win, with the studio's own wall and the trophies behind them.
@@ -1190,8 +1190,10 @@ func _paw(key: String) -> Variant:
 func _trail(a: Dictionary) -> void:
 	if a.beats.clip == "" or reduced:
 		return
-	for tr in a.beats.facts(a.beats.clip).get("trail", []):
-		if a.beats.at < tr[1] or a.beats.at > tr[2]:
+	var f: Dictionary = a.beats.facts(a.beats.clip)
+	for tr in f.get("trail", []):
+		# Not on the way in: a paw that is only being carried there would leave a sheet across the room.
+		if a.beats.at < (tr[1] if f.hop > 0.25 else maxf(tr[1], f.go[1] + 0.02)) or a.beats.at > tr[2]:
 			continue
 		var id: String = "%s %s %.2f" % [a.key, tr[0], tr[1]]
 		var s = swooshes.get(id)
