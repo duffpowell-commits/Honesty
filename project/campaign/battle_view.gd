@@ -108,6 +108,7 @@ func stand() -> void:
 		var id: String = core.units[i].id
 		var at: Vector3 = Arena.FIGHT + Arena.RING_SPOTS[f]
 		arena.add_fox(id, at, atan2(Arena.FIGHT.x - at.x, Arena.FIGHT.z - at.z))
+		arena.stand_ready(id)
 		keys[i] = id
 		f += 1
 	if core.bench >= 0:
@@ -755,6 +756,7 @@ func _present(ev: Array) -> void:
 				_draw_cards()
 				_draw_top()
 				var who: String = keys[e.who]
+				arena.open_up(who)                # his guard was up until now
 				if core.units[e.who].side == 1:
 					arena.select(who, true, UI.RED)
 					arena.hem_in(null, who)
@@ -765,7 +767,7 @@ func _present(ev: Array) -> void:
 			"stand":
 				arena.stand_up(keys[e.who])
 				_float_text(core.units[e.who].name + " gets up", UI.DIM)
-				await _wait(0.4)
+				await _wait(0.5)
 			"act":
 				await _act(e, ev, k)
 				# _act shows the hits that belong to this move; skip them here.
@@ -783,7 +785,7 @@ func _present(ev: Array) -> void:
 				while j < ev.size() and ev[j].t in ["hit", "absorb", "heal", "buff", "sp", "guard_hook"]:
 					hits.append(ev[j])
 					j += 1
-				await _land(e.who, hits, "melee", UI.GOLD, e.partner)
+				await _land(e.who, hits, "melee", UI.GOLD, e.partner, null, "smash" if hits.size() < 2 or not _on_many(e.who, hits) else "all")
 				k = j
 				_draw_top()
 				_draw_cards()
@@ -830,9 +832,10 @@ func _present(ev: Array) -> void:
 				_sfx("win")
 				arena.select("", false)
 				arena.line_up(core.front.map(func(i): return keys[i]))
-				for i in core.front:
-					if not core.units[i].ko:
-						arena.pose(keys[i], ["arms_up", "hero", "salute", "present"][i % 4], "happy")
+				if arena.reduced:
+					for i in core.front:
+						if not core.units[i].ko:
+							arena.pose(keys[i], ["arms_up", "hero", "salute", "present"][i % 4], "happy")
 				_banner("CLEAR!", UI.GOLD)
 				await _wait(1.6)
 			"lose":
@@ -854,9 +857,11 @@ func _act(e: Dictionary, ev: Array, k: int) -> void:
 	var type: String = e.get("type", "")
 	var color: Color = D.TYPE_COLORS.get(type, UI.GREEN) if type != "" else UI.GREEN
 	if e.kind == "guard":
-		arena.pose(who, "cross")
+		if u.side == 0 and not auto:
+			arena.shot_fox(who, 0.2)
+		arena.guard(who)
 		_float_text(u.name + " guards", UI.DIM)
-		await _wait(0.45)
+		await _wait(0.55)
 		return
 	var action_banner: Panel
 	if e.name != "Attack":
@@ -866,14 +871,32 @@ func _act(e: Dictionary, ev: Array, k: int) -> void:
 		style = "cast"
 	if e.kind in ["debuff", "cut", "drain"] and u.side == 1:
 		style = "cast"
-	if u.side == 0 and style == "melee" and not auto:
-		arena.shot_turn(who, 0.25)
-	await _land(e.who, hits, style, color, -1, action_banner)
+	var move := move_of(e)
+	if u.side == 0 and move != "help":
+		style = "melee"
+	await _land(e.who, hits, style, color, -1, action_banner, move)
+
+## Which of a fox's own moves shows this: his plain attack, a skill on one, a heavy one, one for the whole room, or help.
+static func move_of(e: Dictionary) -> String:
+	var s: Dictionary = D.SKILL.get(e.get("skill", ""), {})
+	if e.kind in ["attack", "debuff"] and not s.is_empty() and e.skill != "poke":
+		if s.get("target", "") == "all":
+			return "all"
+		return "smash" if s.get("pow", 0) >= 80 else "skill"
+	return "attack" if e.kind in ["attack", "drain", "cut"] else "help"
+
+func _on_many(src: int, hits: Array) -> bool:
+	var who := {}
+	for h in hits:
+		if h.t == "hit" and core.units[h.dst].side != core.units[src].side:
+			who[h.dst] = true
+	return who.size() > 1
 
 ## Plays a move's travel, then each of its results in time with the impact.
 ## A dual tech's `partner` comes at the same enemy from their own side.
-func _land(src: int, hits: Array, style: String, color := UI.GOLD, partner := -1, action_banner: Panel = null) -> void:
+func _land(src: int, hits: Array, style: String, color := UI.GOLD, partner := -1, action_banner: Panel = null, move := "attack") -> void:
 	var who: String = keys[src]
+	var ours: bool = core.units[src].side == 0
 	var target := -1
 	for h in hits:
 		if h.has("dst") and core.units[h.dst].side != core.units[src].side:
@@ -882,27 +905,43 @@ func _land(src: int, hits: Array, style: String, color := UI.GOLD, partner := -1
 	var impact := 0.3
 	if target >= 0:
 		arena.face(who, arena.actors[keys[target]].home, 0.12)
-		if core.units[src].side == 0:
+		if ours:
 			arena.hem_in(arena.actors[who].home)
+	if not auto:
+		if target < 0:
+			if ours:
+				arena.shot_fox(who, 0.25)
+		elif move == "all" or _on_many(src, hits):
+			arena.shot_turn(who if ours else keys[target], 0.3)
 		else:
-			arena.shot_turn(keys[target], 0.2)      # an enemy's blow: back out to see who it goes for
+			arena.shot_strike(who, keys[target], 0.28, move)
+	arena.actors[who].trail_color = color
 	if style == "melee" and target >= 0:
 		_sfx("whoosh")
-		if partner >= 0:
-			arena.lunge(keys[partner], keys[target])
-		impact = arena.lunge(who, keys[target])
+		if partner >= 0:      # the two of them land together
+			arena.actors[keys[partner]].trail_color = color
+			var mine: float = arena.hits_at(who, move)
+			var theirs: float = arena.hits_at(keys[partner], move)
+			arena.lunge(keys[partner], keys[target], "melee", move, maxf(0.0, mine - theirs))
+			impact = arena.lunge(who, keys[target], "melee", move, maxf(0.0, theirs - mine))
+		else:
+			impact = arena.lunge(who, keys[target], "melee", move)
 	else:
 		_sfx("up" if hits.size() > 0 and hits[0].t in ["heal", "buff"] else "whoosh")
 		impact = arena.cast(who, color)
 	await _wait(impact)
-	if target >= 0 and core.units[src].side == 0 and hits.size() == 1:
-		arena.shot_foe(keys[target], 0.15, who)
+	if target < 0 and ours and not auto:
+		arena.shot_turn(who, 0.45)      # and out again, to see who it reached
+	if move == "all" and ours:
+		arena.ring_burst(Arena.FIGHT, color, 3.2)
+		arena.shake = maxf(arena.shake, 0.8)
 	for h in hits:
 		if h.t == "hit" and h.get("down", false) and is_instance_valid(action_banner):
 			action_banner.hide()
 		_result(h, who)
 		await _wait(0.12 if hits.size() > 1 else 0.05)
-	await _wait(0.5)
+	# Long enough to read the number, and for him to be back in his place.
+	await _wait(maxf(0.5, minf(arena.busy_for(who) - 0.12, 1.0)))
 	if style != "melee":
 		arena.face_yaw(who, arena.actors[who].rest, 0.25)
 
@@ -914,10 +953,12 @@ func _result(h: Dictionary, by := "") -> void:
 			var c: Color = D.TYPE_COLORS.get(h.type, UI.CREAM)
 			var big: bool = h.aff == "weak" or h.crit
 			if h.aff == "null":
+				if core.units[h.dst].side == 0:
+					arena.flinch(key, UI.DIM, false, by, true)
 				arena.number(at, "BLOCK", UI.DIM, 56)
 				_sfx("bad", 0.8)
 				return
-			arena.flinch(key, c, big, by)
+			arena.flinch(key, c, big, by, h.aff == "resist" and core.units[h.dst].side == 0)
 			arena.number(at, str(h.dmg), UI.CREAM if core.units[h.dst].side == 1 else UI.RED, 84 if big else 66)
 			if h.aff == "weak":
 				arena.number(at + Vector3(0, 0.45, 0), "WEAK!", Color("#ff5a4a"), 64)
@@ -926,8 +967,7 @@ func _result(h: Dictionary, by := "") -> void:
 			if h.crit:
 				arena.number(at + Vector3(0.3, 0.75, 0), "CRITICAL", UI.GOLD, 56)
 			_sfx("boom" if big else "stamp", 1.1 if big else 1.0)
-			if big:
-				arena.hit_stop(0.07)
+			arena.hit_stop(0.1 if big else 0.045)
 			if h.down:
 				arena.knock_down(key)
 				arena.number(at + Vector3(-0.3, 0.2, 0), "DOWN", UI.GOLD, 60)
@@ -1021,6 +1061,8 @@ func _baton(e: Dictionary) -> void:
 	if e.swap:
 		# The Harness and the passer trade places on the floor.
 		arena.swap_places(keys[e.from], keys[e.to])
+		arena.stand_ready(keys[e.from], false)
+		arena.stand_ready(keys[e.to])
 	else:
 		arena.hop(keys[e.to])
 	arena.pose(keys[e.from], "present")

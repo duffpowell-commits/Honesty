@@ -16,7 +16,8 @@ const RigMover = preload("res://fox_walk/rig_mover.gd")
 const FoxMover = preload("res://fox_walk/fox_mover.gd")
 const Place = preload("res://sets/place.gd")
 const Foe = preload("res://campaign/foe.gd")
-const Beats = preload("res://campaign/fox_beats.gd")
+const Moves = preload("res://campaign/fight_moves.gd")
+const Swoosh = preload("res://campaign/swoosh.gd")
 ## The hand-built foxes: the approved designs on the approved 25-bone skeletons (cast/hand/README.md). The
 ## prologue uses them too.
 const RIG := {"vig": "res://cast/hand/vig.glb", "blitzo": "res://cast/hand/blitzo.glb",
@@ -38,6 +39,7 @@ const FOE_SPOTS := [[Vector3(0, 0, 0)], [Vector3(-1.0, 0, 0.15), Vector3(1.0, 0,
 ## the camera can come close enough for three target buttons.
 const FOE_ROOM := [Vector2(1.5, 3.0), Vector2(0.92, 3.0), Vector2(0.64, 1.7)]
 
+var swooshes := {}             # the marks strikes are leaving in the air now
 var actors := {}               # key -> actor dictionary (see _actor)
 var cam := Camera3D.new()
 var cam_pos := Vector3(0, 4.5, 9.0)
@@ -188,8 +190,10 @@ func add_fox(id: String, at: Vector3, yaw := PI) -> Dictionary:
 	var root := Node3D.new()
 	root.name = id
 	add_child(root)
+	var pivot := Node3D.new()      # a fighting fox turns over and round inside his own spot (fight_moves.gd)
+	root.add_child(pivot)
 	var m := RigMover.new()
-	root.add_child(m)
+	pivot.add_child(m)
 	m.setup(load(RIG[id]).instantiate())
 	m.set_process(false)
 	m.snap_to(Vector3.ZERO, 0.0)
@@ -201,7 +205,7 @@ func add_fox(id: String, at: Vector3, yaw := PI) -> Dictionary:
 	var a := _actor(id, root, 1.85, "fox")
 	a.mover = m
 	a.act = act
-	a.beats = Beats.new()
+	a.beats = Moves.new(id, act, pivot)
 	place(id, at, yaw)
 	return a
 
@@ -261,7 +265,7 @@ func _soft_disc() -> GradientTexture2D:
 func _actor(key: String, root: Node3D, h: float, kind: String) -> Dictionary:
 	var a := {"key": key, "id": key, "root": root, "height": h, "kind": kind, "mover": null, "act": null, "beats": null, "rig": null, "aim": h * 0.55,
 		"home": Vector3.ZERO, "yaw": 0.0, "down": false, "ko": false,
-		"stars": null, "ring": null, "girth": 0.35, "turning": null}
+		"stars": null, "ring": null, "girth": 0.35, "turning": null, "trip": null, "free": 0.0}
 	var ring := Kit.disc(root, 0.75 if kind == "enemy" else 0.55, 0.01, Vector3(0, 0.05, 0), Color("#ffffff"), 32)
 	ring.material_override = Kit.mat(Color(1, 1, 1, 0.0), 0.8, true).duplicate()
 	ring.visible = false
@@ -283,6 +287,7 @@ func hide_foxes() -> void:
 	for k in actors:
 		if actors[k].kind == "fox":
 			actors[k].act.reset_hand_face()
+			actors[k].beats.ready(false)
 			actors[k].beats.reset()
 			actors[k].root.visible = false
 
@@ -295,8 +300,12 @@ func place(key: String, at: Vector3, yaw: float) -> void:
 		a.mover.carried = 0.0
 	a.rest = yaw
 	if a.beats != null:
+		a.beats.ready(false)
 		a.beats.reset()
 		a.act.mood("")
+	if a.trip != null and a.trip.is_valid():
+		a.trip.kill()
+	a.free = 0.0
 	if a.turning != null and a.turning.is_valid():
 		a.turning.kill()
 	a.root.rotation = Vector3(0, yaw, 0)
@@ -322,10 +331,16 @@ func pose(key: String, p: String, mood := "") -> void:
 ## The fox's own version of a move, if he has one; false means the caller should use a plain pose.
 func _beat(key: String, event: String, mood: String) -> bool:
 	var a: Dictionary = actors[key]
-	if a.beats == null or not a.beats.start(a.act, key, event, reduced):
+	if a.beats == null or not a.beats.start(event, reduced):
 		return false
 	a.act.mood(mood)
 	return true
+
+## Up on his toes with his paws up, or not: only the ones in the ring stand ready.
+func stand_ready(key: String, on := true) -> void:
+	var a: Dictionary = actors.get(key, {})
+	if a.get("beats") != null:
+		a.beats.ready(on and not reduced)
 
 func talk(key: String, seconds: float, words := "") -> void:
 	var a: Dictionary = actors.get(key, {})
@@ -370,8 +385,12 @@ func _process(delta: float) -> void:
 			a.mover.step(0.0 if reduced and a.mover.state() == "idle" else delta)
 			a.beats.step(delta, reduced)
 			a.act.apply(delta)
+			_trail(a)
 		if a.stars != null:
 			a.stars.rotation.y += 0.0 if reduced else delta * 4.0
+			if a.mover != null and a.beats.clip != "":      # round his head, wherever that has got to
+				var s: Skeleton3D = a.mover.skel
+				a.stars.global_position = s.global_transform * s.get_bone_global_pose(s.find_bone("Head")).origin + Vector3(0, 0.42, 0)
 	if arrow != null:
 		arrow.visible = marked != "" and actors.has(marked) and actors[marked].root.visible
 		if arrow.visible:
@@ -593,6 +612,83 @@ func shot_foe(key: String, time := 0.5, by := "") -> void:
 		frame(Vector3(x, 1.7 + a.height * 0.5, FIGHT.z + 3.8 + a.height * 0.9), p + Vector3(-0.45, a.height * 0.5, 0), time, 64)
 	last_shot = func(): if actors.has(key): shot_foe(key, 0.25, by)
 
+## A blow, from the side: whoever throws it and whoever gets it, both in the picture from the wind-up to the hit.
+## (From behind the crew, a fox hid his own paws and the hit itself; Duff, Dec 30: "they need combat animations".)
+const STRIKE_BACK := 3.8
+const ROOM := Rect2(-4.3, -3.2, 8.6, 9.0)      # where a camera can stand: x and z, clear of the desks and the walls
+func shot_strike(key: String, target_key: String, time := 0.3, move := "attack") -> void:
+	var a: Dictionary = actors[key]
+	var b: Dictionary = actors[target_key]
+	var way: Vector3 = b.home - a.home
+	way.y = 0.0
+	var gap := way.length()
+	way = way.normalized()
+	var at: Vector3 = b.home - way * minf(gap * 0.5, b.girth + 0.55)      # between the two when it lands
+	at.y = maxf(1.0, b.height * 0.5)
+	var lift: float = maxf(0.0, a.beats.facts(move).hop - 0.25) if a.beats != null else 0.0      # room over him for a leap
+	at.y += lift * 0.4
+	var back := (STRIKE_BACK if not tall() else 3.3) + maxf(b.height - 1.9, 0.0) * 1.1 + lift * 1.3
+	var best := Vector3.ZERO
+	var least := INF
+	for k in 24:
+		var turn := (30.0 + (k / 2) * 10.0) * (1.0 if k % 2 == 0 else -1.0)      # 30 to 140 degrees round from behind him
+		for near: float in [1.0, 0.85]:
+			var off: Vector3 = (-way).rotated(Vector3.UP, deg_to_rad(turn)) * back * near
+			var eye: Vector3 = at + off + Vector3(0, 0.75, 0)
+			var cost: float = (1.0 - near) * 3.0 + absf(absf(turn) - 72.0) / 30.0
+			var from := Vector2(eye.x, eye.z)
+			if not ROOM.has_point(from):
+				cost += 2.0 + from.distance_to(from.clamp(ROOM.position, ROOM.end)) * 6.0
+			cost += from.distance_to(Vector2(cam_pos.x, cam_pos.z)) * 0.12      # and the camera shouldn't have to fly
+			for o in actors:
+				if o == key or o == target_key or not actors[o].root.visible or (actors[o].ko and actors[o].kind == "enemy"):
+					continue
+				var there := Vector2(actors[o].home.x, actors[o].home.z) - from
+				var ahead := there.dot(Vector2(-off.x, -off.z).normalized())
+				var aside := absf(there.cross(Vector2(-off.x, -off.z).normalized()))
+				if there.length() < 0.8:
+					cost += 6.0
+				if ahead > 0.0 and ahead < back * near + 0.3 and aside < actors[o].girth + 0.3 + ahead * 0.2:
+					cost += 5.0 + 3.0 * (1.0 - aside / (actors[o].girth + 0.3 + ahead * 0.2))      # in front of them
+			if cost < least:
+				least = cost
+				best = eye
+	if _in_the_way(best):
+		time = 0.0
+	if tall():
+		frame(best, at + Vector3(0, 0.1, 0), time, 62)
+	else:                              # clear of the crew's cards down the left and the bars along the top
+		var right := (at - best).cross(Vector3.UP).normalized()
+		frame(best, at - right * 0.4 + Vector3(0, 0.62, 0), time, 62)
+	last_shot = func(): if actors.has(key) and actors.has(target_key): shot_strike(key, target_key, 0.2, move)
+
+## The camera would fly right across the room, or through somebody: then the shot is a cut.
+func _in_the_way(to: Vector3) -> bool:
+	if Vector2(to.x - cam_pos.x, to.z - cam_pos.z).length() > 4.2:
+		return true
+	for k in actors:
+		if actors[k].root.visible:
+			var body: Vector3 = actors[k].home + Vector3(0, minf(actors[k].height, 1.6), 0)
+			if Geometry3D.get_closest_point_to_segment(body, cam_pos, to).distance_to(body) < actors[k].girth + 0.6:
+				return true
+	return false
+
+## One of the crew on his own, from inside the ring: shutting his guard, or doing something for the others.
+func shot_fox(key: String, time := 0.3) -> void:
+	var a: Dictionary = actors[key]
+	var fwd := (FIGHT - (a.home as Vector3))
+	fwd.y = 0.0
+	fwd = fwd.normalized().rotated(Vector3.UP, 0.5 if a.home.x * a.home.z > 0.0 else -0.5)
+	var at: Vector3 = a.home + Vector3(0, 1.0, 0)
+	if _in_the_way(at + fwd * 3.4):
+		time = 0.0
+	if tall():
+		frame(at + fwd * 3.3 + Vector3(0, 0.6, 0), at + Vector3(0, 0.05, 0), time, 56)
+	else:
+		var right := (-fwd).cross(Vector3.UP).normalized()
+		frame(at + fwd * 3.6 + Vector3(0, 0.6, 0), at - right * 0.4 + Vector3(0, 0.5, 0), time, 62)
+	last_shot = func(): if actors.has(key): shot_fox(key, 0.2)
+
 ## The crew after a win, with the studio's own wall and the trophies behind them.
 func shot_party(time := 0.6) -> void:
 	if tall():
@@ -654,12 +750,17 @@ func hem_in(point = null, but := "") -> void:
 				foxes.remove_at(0)
 
 ## A fox (or enemy) runs at `target` and strikes, then goes back to its own spot. It lands on its own side
-## of the target, just clear of it, and jumps anyone standing in the way.
-func lunge(key: String, target_key: String, kind := "melee") -> float:
+## of the target, just clear of it, and jumps anyone standing in the way. `move` is which of a fox's own blows it is
+## (fight_book.gd): "attack", "skill", "smash", or "all", which goes for the middle of the ring and hits everybody.
+## `late` holds him back a little, so that two foxes land together. Returns the moment of impact.
+func lunge(key: String, target_key: String, kind := "melee", move := "attack", late := 0.0) -> float:
 	var a: Dictionary = actors[key]
 	var from: Vector3 = a.home
 	var fwd := Vector3(sin(a.yaw), 0, cos(a.yaw))
+	var own: bool = a.beats != null and not reduced and kind == "melee"
 	var to: Vector3 = actors[target_key].home if actors.has(target_key) else from + fwd * 2.0
+	if own and move == "all":
+		to = FIGHT
 	var dir := to - from
 	dir.y = 0
 	var gap: float = dir.length()
@@ -667,28 +768,63 @@ func lunge(key: String, target_key: String, kind := "melee") -> float:
 	var far := gap * 0.12
 	if kind == "melee":
 		far = maxf(gap * 0.3, gap - a.girth - 0.25 - (actors[target_key].girth if actors.has(target_key) else 0.4))
+	face(key, to, 0.1)
+	if own:
+		return _strike(key, target_key, move, dir, far, late)
 	var go := from + dir * far
 	var over := _over(key, target_key, from, go)
-	face(key, to, 0.1)
-	var own := kind == "melee" and _beat(key, "attack", "angry")
-	if not own:
-		pose(key, "reach" if kind == "melee" else "point", "angry")
+	pose(key, "reach" if kind == "melee" else "point", "angry")
 	var t := create_tween()
 	t.tween_property(a.root, "position", from - dir * 0.25 + Vector3(0, 0.05, 0), 0.12).set_trans(Tween.TRANS_SINE)
 	t.tween_method(_leap.bind(a.root, from - dir * 0.25, go, over), 0.0, 1.0, 0.16).set_trans(Tween.TRANS_EXPO if over == 0.0 else Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
 	t.tween_property(a.root, "position", go, 0.06)
-	t.tween_callback(func(): if not own: pose(key, "stamp_down" if kind == "melee" else "present"))
+	t.tween_callback(func(): pose(key, "stamp_down" if kind == "melee" else "present"))
 	t.tween_interval(0.22)
 	t.tween_method(_leap.bind(a.root, go, from, over), 0.0, 1.0, 0.32).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	t.tween_callback(func():
-		if not own:
-			pose(key, "")
+		pose(key, "")
 		_calm(key)
 		if a.has("rest") and not a.ko:
 			face_yaw(key, a.rest, 0.25))
 	if a.rig != null:
 		a.rig.act("attack")
 	return 0.34   # the moment of impact
+
+## A fox's own blow. He plants, winds up, leaves the floor, lands and lets go; his spot only travels while his paws
+## are in the air, so nothing slides.
+func _strike(key: String, target_key: String, move: String, dir: Vector3, far: float, late: float) -> float:
+	var a: Dictionary = actors[key]
+	var f: Dictionary = a.beats.facts(move)
+	var from: Vector3 = a.home
+	var go: Vector3 = from + dir * (f.get("reach", 0.0) if move == "all" else far - f.get("near", 0.0))
+	var over := maxf(_over(key, target_key, from, go) if move != "all" else 0.0, f.hop)
+	if a.trip != null and a.trip.is_valid():
+		a.trip.kill()
+	a.free = clock + late + f.len
+	a.trip = create_tween()
+	if late > 0.0:
+		a.trip.tween_interval(late)
+	a.trip.tween_callback(func(): _beat(key, move, "angry"))
+	a.trip.tween_interval(f.go[0])
+	a.trip.tween_callback(dust.bind(from, 4))
+	a.trip.tween_method(_leap.bind(a.root, from, go, over), 0.0, 1.0, f.go[1] - f.go[0])
+	a.trip.tween_callback(dust.bind(go, 6))
+	a.trip.tween_interval(f.back[0] + 0.03 - f.go[1])
+	a.trip.tween_method(_leap.bind(a.root, go, from, maxf(over * 0.6, 0.16)), 0.0, 1.0, f.back[1] - f.back[0] - 0.03)
+	a.trip.tween_callback(func():
+		dust(from, 3)
+		_calm(key)
+		if a.has("rest") and not a.ko:
+			face_yaw(key, a.rest, 0.25))
+	return late + f.hit
+
+## When a fox's blow lands, and how long until he is back in his place and ready again.
+func hits_at(key: String, move: String) -> float:
+	var a: Dictionary = actors[key]
+	return a.beats.facts(move).hit if a.beats != null and not reduced else 0.34
+
+func busy_for(key: String) -> float:
+	return maxf(0.0, actors[key].free - clock)
 
 ## The move is over: his face goes back to resting, unless he is down or out.
 func _calm(key: String) -> void:
@@ -717,9 +853,16 @@ func cast(key: String, color: Color) -> float:
 	var a: Dictionary = actors[key]
 	if a.rig != null:
 		a.rig.act("cast")
-	var own := _beat(key, "cast", "angry")
-	if not own:
-		pose(key, "point_up" if Kit.noise(int(clock * 10)) < 0.5 else "arms_up", "angry")
+	if _beat(key, "help", "happy"):
+		var f: Dictionary = a.beats.facts("help")
+		a.free = clock + f.len
+		var then := create_tween()
+		then.tween_interval(f.hit)
+		then.tween_callback(ring_burst.bind(a.root.position + Vector3(0, 0.05, 0), color, 1.4))
+		then.tween_interval(f.len - f.hit)
+		then.tween_callback(_calm.bind(key))
+		return f.hit
+	pose(key, "point_up" if Kit.noise(int(clock * 10)) < 0.5 else "arms_up", "angry")
 	var t := create_tween()
 	if reduced:
 		t.tween_interval(0.38)
@@ -728,35 +871,68 @@ func cast(key: String, color: Color) -> float:
 		t.tween_property(a.root, "position", a.home, 0.2).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
 	t.tween_interval(0.25)
 	t.tween_callback(func():
-		if not own:
-			pose(key, "")
+		pose(key, "")
 		_calm(key))
 	ring_burst(a.root.position + Vector3(0, 0.05, 0), color, 1.4)
 	return 0.38
 
-## Taking a hit: a flinch backwards, a twist, sparks; `big` for weak hits and crits.
-## The flinch is away from `by`, whoever landed it.
-func flinch(key: String, color: Color, big := false, by := "") -> void:
+## Taking a hit: a flinch backwards, a twist, sparks; `big` for weak hits and crits. `soft` is a blow he has the
+## measure of. The flinch is away from `by`, whoever landed it.
+func flinch(key: String, color: Color, big := false, by := "", soft := false) -> void:
 	var a: Dictionary = actors[key]
 	var away := Vector3(sin(a.yaw), 0, cos(a.yaw)) * -1.0
 	if actors.has(by) and by != key and actors[by].home.distance_to(a.home) > 0.1:
 		away = (a.home - actors[by].home).normalized()
 	var back := away * 0.35 * (1.6 if big else 1.0)
 	# One who is down or out stays as he lies: the shove and the sparks say it.
-	var own: bool = a.beats != null and ((a.beats.clip in Beats.HELD and (a.down or a.ko)) or _beat(key, "hit", "worried"))
+	var lying: bool = a.beats != null and a.beats.clip in ["down", "ko"] and (a.down or a.ko)
+	var shut: bool = soft or guarding(key)
+	var own: bool = lying or (a.beats != null and _beat(key, "block" if shut else ("stagger" if big else "hit"), "angry" if shut else "worried"))
 	if not own:
 		pose(key, "recoil", "worried")
+	if a.trip != null and a.trip.is_valid():
+		a.trip.kill()
 	var t := create_tween()
-	t.tween_property(a.root, "position", a.home + back, 0.08).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
-	t.tween_property(a.root, "position", a.home, 0.35).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+	a.trip = t
+	if own and not lying:
+		# He is shoved, keeps his feet, and steps back up.
+		back *= 0.5 if shut else 0.9
+		t.tween_property(a.root, "position", a.home + back, 0.1).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+		t.tween_interval(0.12)
+		t.tween_property(a.root, "position", a.home, 0.56 if big else 0.34).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		dust(a.home, 5 if big else 3)
+	else:
+		t.tween_property(a.root, "position", a.home + back, 0.08).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+		t.tween_property(a.root, "position", a.home, 0.35).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
 	t.tween_callback(func():
 		if not own:
 			pose(key, "slump" if a.down else "")
 		_calm(key))
 	if a.rig != null:
 		a.rig.act("hit")
-	sparks(chest(key), color, 14 if big else 8)
+	var at := chest(key)
+	if actors.has(by) and by != key:              # on the side it came from; a fox's, where his paw is
+		at += (actors[by].root.global_position - a.root.global_position).normalized() * a.girth * 0.7
+		var paw = _paw(by)
+		if paw != null and paw.distance_to(at) < 1.4:
+			at = paw
+	burst(at, color if not shut else Color("#e9dcc0"), big)
+	sparks(at, color, 14 if big else 8)
 	shake = maxf(shake, 0.7 if big else 0.35)
+
+## Shut up tight until his next turn.
+func guard(key: String) -> void:
+	if not _beat(key, "guard", "angry"):
+		pose(key, "cross")
+
+func guarding(key: String) -> bool:
+	var a: Dictionary = actors[key]
+	return a.beats != null and a.beats.clip in ["guard", "block"]
+
+func open_up(key: String) -> void:
+	if guarding(key):
+		actors[key].beats.end()
+		_calm(key)
 
 func knock_down(key: String) -> void:
 	var a: Dictionary = actors[key]
@@ -764,7 +940,7 @@ func knock_down(key: String) -> void:
 	if a.kind == "fox":
 		if not _beat(key, "down", "worried"):
 			pose(key, "slump", "worried")
-		_tip(a, -0.32, 0.25, Tween.TRANS_BOUNCE)
+			_tip(a, -0.32, 0.25, Tween.TRANS_BOUNCE)
 	else:
 		a.rig.act("down")
 	_stars(a, true)
@@ -775,7 +951,8 @@ func stand_up(key: String) -> void:
 	_stars(a, false)
 	if a.kind == "fox":
 		_tip(a, 0.0, 0.35)
-		pose(key, "")
+		if not _beat(key, "rise", ""):
+			pose(key, "")
 		_calm(key)
 	else:
 		a.rig.rise()
@@ -808,7 +985,7 @@ func knock_out(key: String) -> void:
 	if a.kind == "fox":
 		if not _beat(key, "ko", "worried"):
 			pose(key, "slump", "worried")
-		_tip(a, -0.55, 0.4, Tween.TRANS_BOUNCE)
+			_tip(a, -0.55, 0.4, Tween.TRANS_BOUNCE)
 	else:
 		# It goes down its own way, then what is left of it folds into the floor.
 		a.rig.act("ko")
@@ -927,13 +1104,15 @@ func line_up(keys: Array) -> void:
 		place(keys[k], PARTY_SPOTS[k % 4], PI)
 		a.ko = out
 		if out:
-			a.root.rotation.x = fell
-			pose(keys[k], "slump", "worried")
+			if _beat(keys[k], "ko", "worried"):
+				a.beats.at = a.beats.length      # he was lying there already
+			else:
+				a.root.rotation.x = fell
+				pose(keys[k], "slump", "worried")
 		else:
 			_stars(a, false)
-			if a.act != null:
+			if not _beat(keys[k], "win", "happy"):
 				a.act.mood("happy")
-			hop(keys[k])
 	shot_party(0.0)
 
 # ---------------------------------------------------------------- effects
@@ -950,6 +1129,81 @@ func sparks(at: Vector3, color: Color, n := 10) -> void:
 		t.tween_property(b, "scale", Vector3.ZERO, 0.4)
 		t.tween_property(b, "rotation", Vector3(3, 2, 1), 0.4)
 		t.chain().tween_callback(b.queue_free)
+
+## Where it lands: a flash with points, gone in a blink. Bigger when it matters.
+func burst(at: Vector3, color: Color, big := false) -> void:
+	if reduced:
+		return
+	for k in 2:
+		var s := MeshInstance3D.new()
+		s.mesh = Swoosh.star(9 if k == 0 else 7, 0.34)
+		s.material_override = Swoosh.paint(color.lightened(0.25) if k == 0 else Color("#fff6e0"), true)
+		s.position = at
+		s.rotation.z = clock * 7.0 + k
+		s.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		fx.add_child(s)
+		var size := (1.2 if big else 0.75) * (1.0 if k == 0 else 0.55)
+		s.scale = Vector3.ONE * size * 0.35
+		var t := s.create_tween()
+		t.tween_property(s, "scale", Vector3.ONE * size, 0.06).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+		t.tween_interval(0.04)
+		t.tween_property(s, "scale", Vector3.ONE * size * 1.25, 0.16)
+		t.parallel().tween_property(s.material_override, "albedo_color:a", 0.0, 0.16)
+		t.tween_callback(s.queue_free)
+
+## Puffs off the rug where paws leave it or land.
+func dust(at: Vector3, n := 4) -> void:
+	if reduced:
+		return
+	for k in n:
+		var p := MeshInstance3D.new()
+		var card := QuadMesh.new()
+		card.size = Vector2.ONE * 0.42
+		p.mesh = card
+		var m := Swoosh.paint(Color(0.80, 0.70, 0.56, 0.34), false)
+		m.albedo_texture = _soft_disc()
+		p.material_override = m
+		p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		fx.add_child(p)
+		var ang := TAU * (k + Kit.noise(k, 11)) / n
+		var out := Vector3(cos(ang), 0, sin(ang))
+		p.position = at + out * 0.16 + Vector3(0, 0.1, 0)
+		p.scale = Vector3.ONE * 0.4
+		var t := p.create_tween().set_parallel(true)
+		t.tween_property(p, "position", at + out * (0.5 + Kit.noise(k, 12) * 0.25) + Vector3(0, 0.22, 0), 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		t.tween_property(p, "scale", Vector3.ONE * 1.3, 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		t.tween_property(m, "albedo_color:a", 0.0, 0.45)
+		t.chain().tween_callback(p.queue_free)
+
+## Where the paw or foot a fox is striking with has got to; null when he isn't striking.
+func _paw(key: String) -> Variant:
+	var a: Dictionary = actors[key]
+	if a.beats == null or a.beats.clip == "" or a.beats.facts(a.beats.clip).get("trail", []).is_empty():
+		return null
+	var skel: Skeleton3D = a.mover.skel
+	var b := skel.find_bone(a.beats.facts(a.beats.clip).trail[-1][0])
+	var at: Transform3D = skel.global_transform * skel.get_bone_global_pose(b)
+	return at.origin + (at.origin - (skel.global_transform * skel.get_bone_global_pose(skel.get_bone_parent(b))).origin).normalized() * 0.12
+
+## What a paw draws in the air while it strikes, in the colour of the move.
+func _trail(a: Dictionary) -> void:
+	if a.beats.clip == "" or reduced:
+		return
+	for tr in a.beats.facts(a.beats.clip).get("trail", []):
+		if a.beats.at < tr[1] or a.beats.at > tr[2]:
+			continue
+		var id: String = "%s %s %.2f" % [a.key, tr[0], tr[1]]
+		var s = swooshes.get(id)
+		if not is_instance_valid(s) or s.closed:
+			s = Swoosh.new()
+			fx.add_child(s)
+			s.begin(a.get("trail_color", Color("#ffe2a8")), 0.17 if tr[0].begins_with("hand") else 0.24)
+			swooshes[id] = s
+		var skel: Skeleton3D = a.mover.skel
+		var at: Transform3D = skel.global_transform * skel.get_bone_global_pose(skel.find_bone(tr[0]))
+		var root_bone := skel.find_bone(tr[0].replace("hand", "lowerarm").replace("foot", "calf"))
+		var from: Vector3 = skel.global_transform * skel.get_bone_global_pose(root_bone).origin
+		s.add(at.origin, (at.origin - from).normalized())
 
 func ring_burst(at: Vector3, color: Color, size := 1.5) -> void:
 	var r := MeshInstance3D.new()
@@ -1027,9 +1281,12 @@ func set_reduced(on: bool) -> void:
 	for k in actors:
 		if actors[k].act != null:
 			actors[k].act.still = on
-			if on and actors[k].beats.clip != "":
+			if on:
+				var clip: String = actors[k].beats.clip
+				actors[k].beats.ready(false)
 				actors[k].beats.reset()
-				if actors[k].down or actors[k].ko:
+				if clip != "" and (actors[k].down or actors[k].ko):
 					pose(k, "slump", "worried")
+					_tip(actors[k], -0.55 if actors[k].ko else -0.32, 0.0)
 		if actors[k].rig != null:
 			actors[k].rig.still = on
