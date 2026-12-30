@@ -8,7 +8,7 @@ extends SceneTree
 ##     what the marks mean; BACK returns to the commands;
 ##   - choosing who to heal shows everyone's numbers;
 ##   - a big move being wound up is told on a plate of its own, in letters that stand out from it, clear of the enemies'
-##     bars, the crew's cards, the commands and the Baton Pass count (Vig, Dec 30: gold words straight over the room
+##     bars, the crew's cards, the commands and the longest lists, and so is the Baton Pass count (Vig, Dec 30: gold words straight over the room
 ##     were faint; Codex: sideways the first fox's open card lay over them);
 ##   - every command stays in its own place whatever else is on offer (Vig, Dec 23: SKILL moved when SCAN came).
 ##   xvfb-run -a godot --path project --rendering-driver opengl3 --resolution 844x390 \
@@ -19,6 +19,7 @@ const D = preload("res://campaign/data.gd")
 const State = preload("res://campaign/state.gd")
 const Arena = preload("res://campaign/arena.gd")
 const BattleView = preload("res://campaign/battle_view.gd")
+const UI = preload("res://campaign/ui.gd")
 const Campaign = preload("res://campaign/campaign.gd")
 const MOST := 16
 var fails := 0
@@ -32,8 +33,11 @@ func contrast(a: Color, b: Color) -> float:
 	var light := [a, b].map(func(c: Color): var l := c.srgb_to_linear(); return 0.2126 * l.r + 0.7152 * l.g + 0.0722 * l.b)
 	return (maxf(light[0], light[1]) + 0.05) / (minf(light[0], light[1]) + 0.05)
 
+## The Dashboard's Baton Pass count takes a warning's place: that rule is off in boss fights, and only bosses wind up.
+const COUNT := {"name": "Metric", "big": ""}
+
 ## Every wind-up any enemy has, told with the Harness and without it, on each fox's turn (sideways the one who's up has a
-## wide card, and the first one's is the nearest to the warning), with the Dashboard's count under it.
+## wide card, and the first one's is the nearest to the warning), and the Dashboard's count.
 ## All of it again with One More in hand and every enemy down, when SHIP IT! and BATON PASS stack the commands highest.
 func warnings(one_more: bool) -> void:
 	var core = view.core
@@ -42,14 +46,15 @@ func warnings(one_more: bool) -> void:
 	var was := [u.name, core.dashboard_baton, core.cur]
 	var bosses := D.ENEMY.values().filter(func(e): return e.get("big", "") != "")
 	ok(bosses.size() > 3, "%d enemies wind up a move" % bosses.size())
-	core.dashboard_baton = true
+	ok(bosses.all(func(e): return e.get("boss", false)), "something that isn't a boss winds up a move, so the count can meet a warning")
+	bosses.append(COUNT)
 	core.extra = one_more
 	for f in core.alive(1):
 		core.units[f].down = one_more
 	for i in core.front:
 		core.cur = i
 		view._show_menu("main")
-		await create_timer(1.0).timeout      # the buttons slide in
+		await process_frame
 		var offered: Array = view.menu.get_children().filter(func(b): return b is Button and not b.is_queued_for_deletion()).map(func(b): return b.text)
 		for want in ["SHIP IT!", "BATON PASS"]:
 			ok((want in offered) == one_more, "%s with%s One More: %s" % [want, "" if one_more else "out", offered])
@@ -65,24 +70,11 @@ func warnings(one_more: bool) -> void:
 			for boss in bosses:
 				u.name = boss.name
 				u.charging = boss.big
+				core.dashboard_baton = boss == COUNT
 				view._draw_top()
 				await process_frame
-				warned("%s's %s on %s's turn%s, Harness %s" % [boss.name, D.SKILL[boss.big].name, core.units[i].name, " with One More" if one_more else "", "on" if told else "off"], boss, told)
+				warned("%s's %s on %s's turn%s, Harness %s" % [boss.name, D.SKILL[boss.big].name if boss.big != "" else "Baton Pass count", core.units[i].name, " with One More" if one_more else "", "on" if told else "off"], boss, told)
 	spare.ko = false
-	# The lists that open over the commands, at their longest.
-	var items: Dictionary = core.items.duplicate(true)
-	for it in D.ITEM:
-		core.items[it] = 1
-	for boss in bosses:
-		u.name = boss.name
-		u.charging = boss.big
-		for mode in ["skill", "item"] + (["baton"] if one_more else []):
-			for i in core.front:
-				core.cur = i
-				view._show_menu(mode)
-				await create_timer(0.5).timeout
-				warned("%s's %s over %s's %s list%s, Harness on" % [boss.name, D.SKILL[boss.big].name, core.units[i].name, mode, " with One More" if one_more else ""], boss, true)
-	core.items = items
 	core.extra = false
 	for f in core.alive(1):
 		core.units[f].down = false
@@ -92,6 +84,79 @@ func warnings(one_more: bool) -> void:
 	core.cur = was[2]
 	view._show_menu("main")
 	await process_frame
+
+## The lists that open over the commands, at their longest: every item, and every skill a fox has at the end of the
+## campaign, in his role, under each warning, with One More in hand and without, with the Harness and without.
+func lists() -> void:
+	var core = view.core
+	var u: Dictionary = core.units[core.alive(1)[0]]
+	var spare: Dictionary = core.units[core.bench]
+	var was := [u.name, core.dashboard_baton, core.cur, core.items.duplicate(true)]
+	var grown := State.new(State.fresh("vig", "normal"))
+	for id in D.FOXES:
+		grown.data.foxes[id].lv = 31
+	var skills := {}
+	for i in core.front:
+		skills[i] = [core.units[i].skills, core.units[i].sp]
+		core.units[i].skills = grown.kit(core.units[i].id, core.units[i].role)
+		core.units[i].sp = 99
+		ok(core.units[i].skills.size() >= 7, "%s has only %d skills at level 31" % [core.units[i].name, core.units[i].skills.size()])
+	ok(core.front.any(func(i): return core.units[i].skills.size() == 8), "nobody has eight skills: this tests nothing")
+	for it in D.ITEM:
+		core.items[it] = 1
+	for boss in D.ENEMY.values().filter(func(e): return e.get("big", "") != "") + [COUNT]:
+		u.name = boss.name
+		u.charging = boss.big
+		core.dashboard_baton = boss == COUNT
+		for told in [true, false]:
+			spare.ko = not told
+			for one_more in [false, true]:
+				core.extra = one_more
+				for f in core.alive(1):
+					core.units[f].down = one_more
+				for mode in ["skill", "item"] + (["baton"] if one_more else []):
+					for i in core.front:
+						core.cur = i
+						view._show_menu(mode)
+						await process_frame
+						await process_frame
+						var which := "%s's %s over %s's %s list%s, Harness %s" % [boss.name, D.SKILL[boss.big].name if boss.big != "" else "Baton Pass count", core.units[i].name, mode, " with One More" if one_more else "", "on" if told else "off"]
+						warned(which, boss, told)
+						var names: Array = {"skill": core.units[i].skills.map(func(s): return D.SKILL[s].name), "item": D.ITEM.values().map(func(d): return d.name), "baton": []}[mode]
+						offered(which, names)
+	for i in skills:
+		core.units[i].skills = skills[i][0]
+		core.units[i].sp = skills[i][1]
+	spare.ko = false
+	core.items = was[3]
+	core.extra = false
+	for f in core.alive(1):
+		core.units[f].down = false
+	u.name = was[0]
+	u.charging = ""
+	core.dashboard_baton = was[1]
+	core.cur = was[2]
+	view._show_menu("main")
+	await process_frame
+
+## Every one of `names` has a button, its words whole and big enough, and no two buttons touch.
+func offered(which: String, names: Array) -> void:
+	var rows: Array = view.menu.get_children().filter(func(b): return b is Button and not b.is_queued_for_deletion())
+	for n in names:
+		ok(rows.any(func(b): return b.text.begins_with(n)), "%s: no %s" % [which, n])
+	for k in rows.size():
+		var b: Button = rows[k]
+		var r := b.get_global_rect()
+		ok(root.get_visible_rect().encloses(r) and r.size.y >= UI.MIN_TAP - 0.5, "%s: %s is at %s" % [which, b.text, r])
+		var name_w := b.get_theme_font("font").get_string_size(b.text, HORIZONTAL_ALIGNMENT_LEFT, -1, b.get_theme_font_size("font_size")).x
+		ok(name_w <= r.size.x - 20.0, "%s: '%s' needs %.0f and has %.0f" % [which, b.text, name_w, r.size.x - 20.0])
+		for l in b.get_children():
+			if l is Label and l.text != "":
+				var px: int = l.get_theme_font_size("font_size")
+				var need: float = l.get_theme_font("font").get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
+				ok(need <= l.size.x and px >= 12, "%s: '%s' needs %.0f of %.0f at %d px" % [which, l.text, need, l.size.x, px])
+		for other in rows.slice(k + 1):
+			ok(not r.intersects(other.get_global_rect()), "%s: %s at %s and %s at %s touch" % [which, b.text, r, other.text, other.get_global_rect()])
 
 ## The plate a label sits on, or null.
 func plate_of(l: Label) -> Panel:
@@ -111,20 +176,23 @@ func ink_of(l: Label) -> Rect2:
 
 func warned(which: String, boss: Dictionary, told: bool) -> void:
 	var l: Label = view.intel
-	if l == null:
-		ok(false, "nothing says %s is coming" % which)
-		return
-	ok((boss.name in l.text and D.SKILL[boss.big].name in l.text) == told, "%s is told as '%s'" % [which, l.text])
 	var count: Label = null
 	for n in view.top.get_children():
 		if n is Label and not n.is_queued_for_deletion() and n.text.begins_with("BATON PASSES"):
 			count = n
-	ok(count != null, "%s: no Baton Pass count" % which)
+	if boss == COUNT:
+		ok(count != null and l == null, "%s: the count is missing, or a warning isn't" % which)
+	elif l == null:
+		ok(false, "nothing says %s is coming" % which)
+	else:
+		ok((boss.name in l.text and D.SKILL[boss.big].name in l.text.replace("\n", " ")) == told, "%s is told as '%s'" % [which, l.text])
 	var plates := []
-	for words in [l, count]:
-		var plate := plate_of(words) if words != null else null
+	for words in ([count] if boss == COUNT else [l]):
+		if words == null:
+			continue
+		var plate := plate_of(words)
 		if plate == null:
-			ok(false, "%s: '%s' has no plate" % [which, words.text if words != null else ""])
+			ok(false, "%s: '%s' has no plate" % [which, words.text])
 			continue
 		plates.append(plate)
 		var c := contrast(words.get_theme_color("font_color"), plate.get_theme_stylebox("panel").color)
@@ -235,8 +303,11 @@ func _run() -> void:
 			ok(has(w, view.core.units[f].name), "%s isn't named" % view.core.units[f].name)
 		ok(not has(w, "Weak"), "a weak spot nobody has found yet is on the screen")
 	await places()
+	UI.still = true             # nothing slides: what's measured is where it stays
 	await warnings(false)
 	await warnings(true)
+	await lists()
+	UI.still = false
 	# The Tick's weak spot, once it's been hit there.
 	var foe: Dictionary = view.core.units[view.core.alive(1)[0]]
 	var weak: String = D.TYPES.filter(func(t): return foe.aff.get(t, "") == "weak")[0]

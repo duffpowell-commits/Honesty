@@ -225,7 +225,7 @@ func _draw_top() -> void:
 			bar_w -= nw + 8.0
 		UI.bar(top, Rect2(x + 14, y + 33, bar_w, 9), float(u.hp) / u.mhp, UI.RED)
 	var below := _draw_warning(all.end.y)
-	under_top = below if intel != null else all.end.y
+	under_top = below - 6.0 if intel != null else all.end.y
 	if core.dashboard_baton:
 		var progress := "BATON PASSES %d/%d" % [mini(core.stats.batons, Core.DASHBOARD_BATON_LIMIT), Core.DASHBOARD_BATON_LIMIT]
 		var px := 22 if dashboard_large_text else 18
@@ -241,27 +241,27 @@ func _draw_warning(from: float) -> float:
 	var words := _warning()
 	intel = null
 	if words == "":
-		return from + 42.0
+		return from + 14.0
 	var left := COL_W + 16.0 if wide() else 12.0
 	var right := W() - 12.0
-	if wide() and core.extra and core.phase == "input":      # One More's own commands reach up here
+	if wide() and core.extra and core.phase == "input" and menu_mode == "main":      # One More's own commands reach up here
 		right -= COMMAND_W + 8.0
 	var room := right - left - 28.0
 	var px := 21
 	while px > 18 and wide() and _lines(words, px, room) > 1:
 		px -= 1
 	if _lines(words, px, room) > 1:          # what's coming on one line, what to do about it on the next
-		px = 21
+		px = 18 if wide() else 21
 		words = words.replace(". ", ".\n")
 	while px > 18 and _lines(words, px, room) > 2:
 		px -= 1
 	if _lines(words, px, room) > 2:
 		words = words.replace("winding up ", "winding up\n")
 	var need := UI.BODY.get_multiline_string_size(words, HORIZONTAL_ALIGNMENT_CENTER, room, px)
-	var plate := Rect2(clampf((W() - need.x - 28.0) / 2.0, left, right - need.x - 28.0), from + 8.0, need.x + 28.0, need.y + 12.0)
+	var plate := Rect2(clampf((W() - need.x - 28.0) / 2.0, left, right - need.x - 28.0), from + (4.0 if wide() else 8.0), need.x + 28.0, need.y + 8.0)
 	UI.panel(top, plate, Color(UI.RED.darkened(0.45), 0.96), -0.1, UI.GOLD)
-	intel = UI.label(top, words, plate.position + Vector2(13, 5), px, UI.CREAM, UI.BODY, plate.size.x - 26.0, HORIZONTAL_ALIGNMENT_CENTER)
-	return maxf(from + 42.0, plate.end.y + 6.0)
+	intel = UI.label(top, words, plate.position + Vector2(13, 3), px, UI.CREAM, UI.BODY, plate.size.x - 26.0, HORIZONTAL_ALIGNMENT_CENTER)
+	return plate.end.y + 6.0
 
 func _lines(words: String, px: int, room: float) -> int:
 	return roundi(UI.BODY.get_multiline_string_size(words, HORIZONTAL_ALIGNMENT_CENTER, room, px).y / UI.BODY.get_height(px))
@@ -591,7 +591,7 @@ func _tip() -> void:
 const LIST_W := 420.0
 func _list_wide(rows: Array) -> void:
 	var foot := H() - 8.0 - 74.0                 # over BACK
-	var per := maxi(1, int((foot - maxf(72.0, under_top + 8.0)) / 72.0))
+	var per := maxi(1, floori((foot - maxf(72.0, under_top + 10.0)) / 72.0 + 0.05))      # clear of the words along the top
 	var cols := maxi(1, ceili(rows.size() / float(per)))
 	var per_col := ceili(rows.size() / float(cols))
 	var room := W() - (COL_W + 20.0) - 8.0 - 20.0 - (cols - 1) * 10.0
@@ -611,7 +611,7 @@ func _list_wide(rows: Array) -> void:
 ## (Under the button, the words ran into the next one.) `r` is [name, colour, usable, what it does, on tap].
 func _row(r: Array, rect: Rect2) -> Button:
 	var big := 22
-	while big > 16 and UI.SLANT.get_string_size(r[0], HORIZONTAL_ALIGNMENT_LEFT, -1, big).x > rect.size.x - 32.0:
+	while big > 14 and UI.SLANT.get_string_size(r[0], HORIZONTAL_ALIGNMENT_LEFT, -1, big).x > rect.size.x - 32.0:
 		big -= 1
 	var b := UI.button(menu, r[0], rect, r[1], big, -0.1, r[2])
 	b.pressed.connect(r[4])
