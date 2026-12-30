@@ -40,6 +40,9 @@ var length := 0.0
 var keys := []                # [[seconds, easing, row], ...], the first one is how he stood when it began
 var is_ready := false
 var keep := false             # his guard is really up: after a blow on it he goes back behind it
+var tired := 0.0              # nearly out: 0 to 1, how much of it shows
+var spent := false
+var breath := 0.0             # turns of his own rocking
 var weight := 0.0             # how much of the legs is this and not the rig's own clip
 var now := PackedFloat32Array()
 var stance := PackedFloat32Array()
@@ -61,6 +64,7 @@ func _init(fox_id: String, fox_act, middle: Node3D) -> void:
 	stance = _row(Book.STANCE[id])
 	now = stance.duplicate()
 	clock = Book.STANCE.keys().find(id) * 0.77
+	breath = clock * Book.BOB[id].pace
 	for s in ["_l", "_r"]:
 		var leg := {"m": 1.0 if s == "_l" else -1.0}
 		for b in ["thigh", "calf", "foot"]:
@@ -217,6 +221,7 @@ func step(delta: float, reduced: bool) -> void:
 			reset()
 		return
 	clock += delta
+	breath += delta * lerpf(Book.BOB[id].pace, Book.TIRED.pace, tired)
 	var walking: bool = act.mover.has_method("state") and act.mover.state() != "idle"
 	var want := 1.0 if clip != "" or (is_ready and not walking) else 0.0
 	weight = move_toward(weight, want, delta * (9.0 if clip != "" else 5.0))
@@ -244,6 +249,7 @@ func step(delta: float, reduced: bool) -> void:
 			for k in 3:
 				pose[SPIN + k] = 0.0
 	elif is_ready:
+		tired = move_toward(tired, 1.0 if spent else 0.0, delta * 1.5)
 		var to := _breathing()
 		var w := 1.0 - exp(-10.0 * delta)
 		for k in SIZE:
@@ -262,8 +268,9 @@ func _breathing() -> PackedFloat32Array:
 	var out := stance.duplicate()
 	if clip in HELD:
 		return out
-	var s := sin(clock * b.pace * TAU)
-	var c := cos(clock * b.pace * PI)      # half as fast: the weight goes from paw to paw
+	var t: Dictionary = Book.TIRED
+	var s := sin(breath * TAU)
+	var c := cos(breath * PI)      # half as fast: the weight goes from paw to paw
 	out[HIP] += c * b.sway
 	out[HIP + 1] += -absf(s) * b.dip
 	out[HIP + 2] += s * b.sway * 0.5
@@ -274,6 +281,13 @@ func _breathing() -> PackedFloat32Array:
 	for arm in [ARM_L, ARM_R]:
 		out[arm] += s * b.paws * (1.0 if arm == ARM_L else -1.0)
 		out[arm + 2] += absf(s) * b.paws
+		out[arm] += t.arms * tired
+	for k in 3:
+		out[HIP + k] += t.hip[k] * tired
+		out[HIP_TURN + k] += t.turn[k] * tired
+		out[CHEST + k] += (t.chest[k] + (t.heave * s if k == 0 else 0.0)) * tired
+		out[HEAD + k] += (t.head[k] - (t.heave * 0.6 * s if k == 0 else 0.0)) * tired
+	out[TAIL] += t.tail[0] * tired
 	if b.get("feet", 0.0) > 0.0:          # Blitzo: never both paws down
 		out[FOOT_L + 1] += maxf(0.0, s) * b.feet
 		out[FOOT_R + 1] += maxf(0.0, -s) * b.feet

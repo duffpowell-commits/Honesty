@@ -8,7 +8,7 @@ const D = preload("res://campaign/data.gd")
 const BattleView = preload("res://campaign/battle_view.gd")
 const State = preload("res://campaign/state.gd")
 const Book = preload("res://campaign/fight_book.gd")
-const MOVES := ["attack", "skill", "smash", "all", "help", "guard", "block", "hit", "stagger", "down", "rise", "ko", "revive", "win"]
+const MOVES := ["attack", "skill", "smash", "all", "help", "guard", "block", "hit", "stagger", "down", "rise", "ko", "revive", "win", "call", "pour", "pass", "take", "fidget"]
 const CREW := ["vig", "blitzo", "torque", "claude", "draper"]
 const FASTEST := 110.0         # degrees a second a standing fox's tail may turn at
 var arena: Node3D
@@ -137,6 +137,10 @@ func _blow(id: String, move: String) -> void:
 
 var stand_at := {}
 
+func ok_start(id: String, move: String) -> void:
+	arena.gesture(id, move, "point")
+	check(arena.actors[id].beats.clip == move, "%s does his %s" % [id, move])
+
 func _moves() -> void:
 	# Nobody shares a move: the same instant of the same kind of move is a different shape on each fox.
 	# And the fight asks for them: a plain hit, a skill, a heavy one, one for everybody and a kind one are five moves.
@@ -146,7 +150,7 @@ func _moves() -> void:
 		var k: Dictionary = D.SKILL[skill]
 		var move: String = BattleView.move_of({"kind": k.kind, "skill": skill})
 		var due: String = "attack" if skill in ["poke", "spam", "slop"] else "all" if k.kind in ["attack", "debuff"] and k.target == "all" \
-			else ("smash" if k.get("pow", 0) > 90 else "skill") if k.kind in ["attack", "debuff"] else "help"
+			else ("smash" if k.get("pow", 0) > 90 else "skill") if k.kind in ["attack", "debuff"] else "call" if k.kind == "mark" else "help"
 		if k.kind in ["attack", "heal", "buff", "debuff", "mark"] and skill not in ["spam", "slop", "close_loop"]:
 			check(move == due, "%s is shown with his %s, not his %s" % [k.name, move, due])
 	for id in CREW:
@@ -175,6 +179,32 @@ func _moves() -> void:
 		check(bone(id, "pelvis").y < before - 0.03, "%s is ready again when motion comes back in the same fight" % id)
 		for move in ["attack", "skill", "smash", "all"]:
 			await _blow(id, move)
+		# Scan, an item, the baton and waiting: his paws stay out of the floor, nothing whips, and he ends as he stood.
+		for move in ["call", "pour", "pass", "take", "fidget"]:
+			var low := INF
+			var fast := 0.0
+			var paw := {}
+			ok_start(id, move)
+			for k in int((a.beats.facts(move).len + 0.3) * 60.0):
+				await process_frame
+				for b in ["foot_l", "foot_r", "hand_l", "hand_r"]:
+					var at := bone(id, b)
+					if b.begins_with("foot"):
+						low = minf(low, at.y)
+					elif paw.has(b):
+						fast = maxf(fast, at.distance_to(paw[b]) * 60.0)
+					paw[b] = at
+			check(low > stand_at[id] - 0.06, "%s: %s puts a paw %.2f m through the floor" % [id, move, stand_at[id] - low])
+			check(fast < 26.0, "%s: %s throws a paw at %.0f m/s" % [id, move, fast])
+			check(a.beats.clip == "" and a.beats.pivot.transform.is_equal_approx(Transform3D()), "%s is standing again after %s" % [id, move])
+		# Nearly out: he stands lower for it, and up again when he's better.
+		var tall := bone(id, "Head").y
+		arena.spent(id, true)
+		await wait(2.0)
+		check(bone(id, "Head").y < tall - 0.05, "%s looks well and is nearly out (%.2f, then %.2f)" % [id, tall, bone(id, "Head").y])
+		arena.spent(id, false)
+		await wait(1.5)
+		check(bone(id, "Head").y > tall - 0.05, "%s stands up again" % id)
 		arena.lunge(id, "foe")
 		await wait(a.beats.facts("attack").hit)
 		check(face.get_blend_shape_value(glare) > 0.2, "%s means it" % id)
@@ -343,6 +373,31 @@ func _shown(shape: Vector2i, still: bool) -> void:
 			var a: Dictionary = arena.actors[view.keys[i]]
 			check(a.root.position.distance_to(a.home) < 0.03, "%s is in his place after %s" % [view.keys[i], k.name] + how)
 		turn += 1
+	# What is no blow at all is his own too: a Scan, an item, a Baton Pass, a dual tech.
+	for part in [[{"t": "scan", "who": crew[2], "dst": foes[0]}, {crew[2]: "call"}], [{"t": "act", "who": crew[1], "name": "Coffee", "kind": "item", "type": ""}, {crew[1]: "pour"}],
+			[{"t": "baton", "from": crew[0], "to": crew[3], "swap": false}, {crew[0]: "pass", crew[3]: "take"}]]:
+		var did := {}
+		var through := [false]
+		var go := func(): await view._present([part[0]]); through[0] = true
+		go.call()
+		while not through[0]:
+			await process_frame
+			for i in part[1]:
+				var c: String = arena.actors[view.keys[i]].beats.clip
+				if c != "":
+					did[i] = c
+		check(did == ({} if still else part[1]), "%s is shown with %s, not %s" % [part[0].t, did, part[1]] + how)
+		await wait(1.3)
+	# Nobody asks anything of them for a while: one does something about it, and it isn't the one who's up.
+	arena.select(view.keys[crew[0]], true)
+	var idle := {}
+	for k in 660:
+		await process_frame
+		for i in crew:
+			if arena.actors[view.keys[i]].beats.clip != "":
+				idle[view.keys[i]] = arena.actors[view.keys[i]].beats.clip
+	check(idle.is_empty() if still else (idle.size() >= 1 and idle.values().all(func(c): return c == "fidget") and not idle.has(view.keys[crew[0]])), "left alone for eleven seconds: %s" % idle + how)
+	arena.select("", false)
 	# SHIP IT on two who are down, and one of them lives through it: he gets up, as the rules have him.
 	for i in foes:
 		arena.knock_down(view.keys[i])

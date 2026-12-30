@@ -88,7 +88,9 @@ func _moves() -> void:
 	ok(a.rig.down and p.current_animation in ["", "down"], "a hit doesn't stand a downed enemy up (%s)" % p.current_animation)
 	arena.stand_up("e")
 	await create_timer(0.2).timeout
-	ok(p.current_animation == "idle", "it gets up when the rules say so")
+	ok(p.current_animation == "more/rise" and not a.rig.down, "it gets up when the rules say so")
+	await create_timer(1.0).timeout
+	ok(p.current_animation == "idle", "and is itself again after it")
 	arena.set_reduced(true)
 	await create_timer(0.7).timeout
 	var at := p.current_animation_position

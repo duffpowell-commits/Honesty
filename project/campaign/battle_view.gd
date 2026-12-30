@@ -14,12 +14,14 @@ const Core = preload("res://campaign/battle_core.gd")
 const Auto = preload("res://campaign/autoplayer.gd")
 const Arena = preload("res://campaign/arena.gd")
 const Filigree = preload("res://campaign/filigree.gd")
+const Foe = preload("res://campaign/foe.gd")
 
 var core: Core
 var arena: Arena
 var game: Node                 # campaign.gd, for sound
 var auto := false
 var keys := {}                 # unit index -> arena key
+var blows := {}                # unit index -> how many each enemy has thrown, so that they alternate
 var trim := Filigree.new()     # gold scrollwork in the corners
 var top := Control.new()       # enemy chips
 var cards := Control.new()     # party cards
@@ -310,6 +312,8 @@ func _warning() -> String:
 
 func _draw_cards() -> void:
 	UI.clear(cards)
+	for i in core.front:                    # what the red bar says shows on him too
+		arena.spent(keys.get(i, ""), not core.units[i].ko and core.units[i].hp <= core.units[i].mhp * 0.3)
 	if wide():
 		for k in core.front.size():
 			_draw_tile(k)
@@ -817,13 +821,17 @@ func _present(ev: Array) -> void:
 				continue
 			"scan":
 				_sfx("scan")
-				arena.ring_burst(arena.actors[keys[e.dst]].root.position, Color("#c58cff"), 1.8)
+				arena.gesture(keys[e.who], "call", "point")
+				var seen := create_tween()
+				seen.tween_interval(0.0 if arena.reduced else 0.4)
+				seen.tween_callback(func(): if arena.actors.has(keys[e.dst]): arena.ring_burst(arena.actors[keys[e.dst]].root.position, Color("#c58cff"), 1.8))
 				_banner("SCAN: " + core.units[e.dst].name, Color("#c58cff"))
 				_draw_top()
 				await _wait(0.6)
 			"charge":
 				_sfx("creak")
 				_banner(core.units[e.who].name + " is winding up " + e.name + "!", UI.RED)
+				arena.wind_up(keys[e.who])
 				arena.ring_burst(arena.actors[keys[e.who]].root.position, UI.RED, 2.4)
 				_draw_top()
 				await _wait(0.9)
@@ -834,6 +842,7 @@ func _present(ev: Array) -> void:
 				await _wait(0.8)
 			"enrage":
 				_banner(core.units[e.who].name + " stops holding back.", UI.RED)
+				arena.cast(keys[e.who], UI.RED, "big")
 				await _wait(0.7)
 			"revive":
 				arena.revive(keys[e.dst])
@@ -863,6 +872,7 @@ func _present(ev: Array) -> void:
 			"lose":
 				_sfx("lose")
 				_banner("THE CREW IS DOWN", UI.RED)
+				arena.gloat()
 				await _wait(1.4)
 			_:
 				pass
@@ -891,21 +901,35 @@ func _act(e: Dictionary, ev: Array, k: int) -> void:
 	var style := "melee"
 	if e.kind in ["heal", "buff", "item", "mark", "revive"] or (e.kind == "attack" and D.SKILL.get(e.get("skill", ""), {}).get("target", "") == "all"):
 		style = "cast"
-	if e.kind in ["debuff", "cut", "drain"] and u.side == 1:
+	if e.kind in ["debuff", "cut"] and u.side == 1:
 		style = "cast"
 	var move := move_of(e)
-	if u.side == 0 and move != "help":
+	if u.side == 0 and move not in KIND:
 		style = "melee"
+	elif u.side == 1:
+		move = blow_of(e, style)
 	await _land(e.who, hits, style, color, -1, action_banner, move)
 
-## Which of a fox's own moves shows this: his plain attack, a skill on one, a heavy one, one for the whole room, or help.
+const KIND := ["help", "call", "pour"]      # done from his own place, to nobody who minds
+## Which of a fox's own moves shows this: his plain attack, a skill on one, a heavy one, one for the whole room, showing
+## them something, handing something over, or help.
 static func move_of(e: Dictionary) -> String:
 	var s: Dictionary = D.SKILL.get(e.get("skill", ""), {})
 	if e.kind in ["attack", "debuff"] and not s.is_empty() and e.skill != "poke":
 		if s.get("target", "") == "all":
 			return "all"
 		return "smash" if s.get("pow", 0) >= 80 else "skill"
-	return "attack" if e.kind in ["attack", "drain", "cut"] else "help"
+	return {"attack": "attack", "drain": "attack", "cut": "attack", "mark": "call", "item": "pour"}.get(e.kind, "help")
+
+## Which of an enemy's own: one of its two blows, the big one it was winding up, shutting itself up tight, or showing off.
+func blow_of(e: Dictionary, style: String) -> String:
+	if style == "cast":
+		if e.get("skill", "").begins_with("big_") or e.get("skill", "") == "close_loop":
+			return "big"
+		return "brace" if e.get("skill", "") == "e_guard" else "cast"
+	var id: String = core.units[e.who].id
+	blows[e.who] = blows.get(e.who, -1) + 1
+	return Foe.Moves.blow(D.ENEMY[id].moves, e.get("skill", ""), blows[e.who]) if D.ENEMY.has(id) else "attack"
 
 func _on_many(src: int, hits: Array) -> bool:
 	var who := {}
@@ -935,7 +959,7 @@ func _land(src: int, hits: Array, style: String, color := UI.GOLD, partner := -1
 				arena.shot_fox(who, 0.25)
 		elif ours and (move == "all" or _on_many(src, hits)):
 			arena.shot_strike(who, "", 0.28, move)
-		elif _on_many(src, hits) or (ours and move == "help"):      # he does it from his place, to one of them
+		elif _on_many(src, hits) or (ours and move in KIND):      # he does it from his place, to one of them
 			arena.shot_turn(who, 0.3)
 		else:
 			arena.shot_strike(who, keys[target], 0.28, move)
@@ -952,7 +976,7 @@ func _land(src: int, hits: Array, style: String, color := UI.GOLD, partner := -1
 			impact = arena.lunge(who, keys[target], "melee", move)
 	else:
 		_sfx("up" if hits.size() > 0 and hits[0].t in ["heal", "buff"] else "whoosh")
-		impact = arena.cast(who, color)
+		impact = arena.cast(who, color, "cast" if ours else move, move if move in KIND else "help")
 	await _wait(impact)
 	if target < 0 and ours and not auto:
 		arena.shot_turn(who, 0.45)      # and out again, to see who it reached
@@ -979,10 +1003,12 @@ func _result(h: Dictionary, by := "") -> void:
 			if h.aff == "null":
 				if core.units[h.dst].side == 0:
 					arena.flinch(key, UI.DIM, false, by, true)
+				else:
+					arena.react(key, "shrug")
 				arena.number(at, "BLOCK", UI.DIM, 56)
 				_sfx("bad", 0.8)
 				return
-			arena.flinch(key, c, big, by, h.aff == "resist" and core.units[h.dst].side == 0)
+			arena.flinch(key, c, big, by, h.aff == "resist")
 			arena.number(at, str(h.dmg), UI.CREAM if core.units[h.dst].side == 1 else UI.RED, 84 if big else 66)
 			if h.aff == "weak":
 				arena.number(at + Vector3(0, 0.45, 0), "WEAK!", Color("#ff5a4a"), 64)
@@ -1003,6 +1029,7 @@ func _result(h: Dictionary, by := "") -> void:
 		"absorb":
 			arena.number(arena.head(keys[h.dst]), "DRAIN +%d" % h.n, UI.GREEN, 56)
 			arena.heal_fx(keys[h.dst])
+			arena.react(keys[h.dst], "soak")
 			_sfx("bad")
 		"heal":
 			arena.heal_fx(keys[h.dst])
@@ -1089,10 +1116,11 @@ func _baton(e: Dictionary) -> void:
 		arena.swap_places(keys[e.from], keys[e.to])
 		arena.stand_ready(keys[e.from], false)
 		arena.stand_ready(keys[e.to])
+		arena.pose(keys[e.from], "present")
+		arena.pose(keys[e.to], "hero", "smug")
 	else:
-		arena.hop(keys[e.to])
-	arena.pose(keys[e.from], "present")
-	arena.pose(keys[e.to], "hero", "smug")
+		arena.gesture(keys[e.from], "pass", "present")
+		arena.gesture(keys[e.to], "take", "hero", "smug")
 	await _wait(0.85 if not auto else 0.3)
 	var t := layer.create_tween()
 	t.tween_property(layer, "modulate:a", 0.0, 0.18)
@@ -1121,9 +1149,8 @@ func _dual_cutin(e: Dictionary) -> void:
 	var n := UI.label(layer, e.name, Vector2(0, H() * 0.6), 52, UI.CREAM, UI.SLANT, W(), HORIZONTAL_ALIGNMENT_CENTER)
 	UI.pop_in(n, 0.25, 0.2)
 	UI.label(layer, e.line, Vector2(30, H() * 0.69), 20, UI.CREAM, UI.BODY, W() - 60, HORIZONTAL_ALIGNMENT_CENTER)
-	arena.pose(keys[e.who], "point", "angry")
-	arena.pose(keys[e.partner], "point_up", "angry")
-	arena.hop(keys[e.partner])
+	arena.gesture(keys[e.who], "call", "point", "angry")
+	arena.gesture(keys[e.partner], "take", "point_up", "angry")
 	await _wait(1.3 if not auto else 0.35)
 	var t := layer.create_tween()
 	t.tween_property(layer, "modulate:a", 0.0, 0.2)

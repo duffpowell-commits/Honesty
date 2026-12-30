@@ -68,6 +68,8 @@ var deco := Node3D.new()
 var fx := Node3D.new()
 var arrow: Label3D      # over whoever's turn it is
 var marked := ""               # their key
+var quiet := 0.0               # how long since anybody in the ring did anything
+var last_fidget := 0
 
 func _ready() -> void:
 	env.background_mode = Environment.BG_COLOR
@@ -360,6 +362,35 @@ func stand_ready(key: String, on := true) -> void:
 		a.fights = on
 		a.beats.ready(on and not reduced)
 
+## Nearly out of health, or not any more: it shows in how he stands.
+func spent(key: String, on: bool) -> void:
+	if actors.has(key) and actors[key].get("beats") != null:
+		actors[key].beats.spent = on
+
+## Nobody has asked anything of him for a while: he does what he does. One at a time, and never the one who's up.
+const QUIET := 3.5
+func _fidget(delta: float) -> void:
+	if reduced:
+		return
+	quiet += delta
+	var who := []
+	for k in actors:
+		var a: Dictionary = actors[k]
+		if a.get("beats") == null or not a.get("fights", false):
+			continue
+		if a.beats.clip in a.beats.HELD:              # out cold, or behind his guard: that isn't anything going on
+			continue
+		if a.beats.clip != "" or a.act.pose_name != "" or (a.trip != null and a.trip.is_valid()):
+			quiet = 0.0
+			return
+		if k != marked and not a.ko and not a.down and not a.beats.spent and a.root.visible:
+			who.append(k)
+	if who.is_empty() or quiet < QUIET:
+		return
+	last_fidget += 1
+	actors[who[last_fidget % who.size()]].beats.start("fidget")
+	quiet = 0.0
+
 func talk(key: String, seconds: float, words := "") -> void:
 	var a: Dictionary = actors.get(key, {})
 	if a.get("act") != null:
@@ -414,6 +445,7 @@ func _process(delta: float) -> void:
 		arrow.visible = marked != "" and actors.has(marked) and actors[marked].root.visible
 		if arrow.visible:
 			arrow.position = head(marked) + Vector3(sin(actors[marked].yaw), 0, cos(actors[marked].yaw)) * 0.12 + Vector3(0, actors[marked].height * 0.15 + 0.2 + (0.0 if reduced else absf(sin(clock * 3.2)) * 0.1), 0)
+	_fidget(delta)
 	shake = maxf(0.0, shake - delta * 2.5)
 	var jitter := Vector3.ZERO
 	if shake > 0.0 and not reduced:
@@ -634,6 +666,7 @@ func shot_foe(key: String, time := 0.5, by := "") -> void:
 ## A blow, from the side: whoever throws it and whoever gets it, both in the picture from the wind-up to the hit.
 ## (From behind the crew, a fox hid his own paws and the hit itself; Duff, Dec 30: "they need combat animations".)
 const STRIKE_BACK := 4.3
+const FUR := 0.15              # from the middle of a fox to the front of him
 const ROOM := Rect2(-4.3, -3.2, 8.6, 9.0)      # where a camera can stand: x and z, clear of the desks and the walls
 func shot_strike(key: String, target_key: String, time := 0.3, move := "attack") -> void:
 	var a: Dictionary = actors[key]
@@ -813,6 +846,8 @@ func lunge(key: String, target_key: String, kind := "melee", move := "attack", l
 	if kind == "melee":
 		far = maxf(gap * 0.3, gap - a.girth - 0.25 - (actors[target_key].girth if actors.has(target_key) else 0.4))
 	face(key, to, 0.1)
+	if a.rig != null and actors.has(target_key) and kind == "melee":      # so that what it hits with is what touches him
+		far = clampf(gap - FUR - a.rig.reach("heavy" if move == "heavy" else "attack"), gap * 0.06, gap - a.girth * 0.55 - 0.3)
 	if own:
 		return _strike(key, target_key, move, dir, far, late)
 	var go := from + dir * far
@@ -831,7 +866,7 @@ func lunge(key: String, target_key: String, kind := "melee", move := "attack", l
 		if a.has("rest") and not a.ko:
 			face_yaw(key, a.rest, 0.25))
 	if a.rig != null:
-		a.rig.act("attack")
+		a.rig.act("heavy" if move == "heavy" else "attack")
 	return 0.34   # the moment of impact
 
 ## A fox's own blow. He plants, winds up, leaves the floor, lands and lets go; his spot only travels while his paws
@@ -893,12 +928,21 @@ func _over(key: String, target_key: String, from: Vector3, to: Vector3) -> float
 	return high
 
 ## A spell-like move: wind-up pose and a hop, a ring of the move's colour.
-func cast(key: String, color: Color) -> float:
+func cast(key: String, color: Color, clip := "cast", move := "help") -> float:
 	var a: Dictionary = actors[key]
 	if a.rig != null:
-		a.rig.act("cast")
-	if _beat(key, "help", "happy"):
-		var f: Dictionary = a.beats.facts("help")
+		a.rig.act(clip)
+		if clip != "cast":                      # it does its own jumping
+			var after := create_tween()
+			after.tween_interval(0.38 if clip == "big" else 0.0)
+			after.tween_callback(func():
+				ring_burst(a.root.position + Vector3(0, 0.05, 0), color, 3.0 if clip == "big" else 1.4)
+				if clip == "big":
+					dust(a.home, 10)
+					shake = maxf(shake, 0.9))
+			return 0.38
+	if _beat(key, move, "happy"):
+		var f: Dictionary = a.beats.facts(move)
 		a.free = clock + f.len
 		var then := create_tween()
 		then.tween_interval(f.hit)
@@ -955,7 +999,7 @@ func flinch(key: String, color: Color, big := false, by := "", soft := false) ->
 			pose(key, "slump" if a.down else ("cross" if guarding(key) else ""))
 		_calm(key))
 	if a.rig != null:
-		a.rig.act("hit")
+		a.rig.act("shrug" if soft else ("stagger" if big else "hit"))
 	var at := chest(key)
 	if actors.has(by) and by != key:              # on the side it came from; a fox's, where his paw is
 		at += (actors[by].root.global_position - a.root.global_position).normalized() * a.girth * 0.7
@@ -965,6 +1009,28 @@ func flinch(key: String, color: Color, big := false, by := "", soft := false) ->
 	burst(at, color if not shut else Color("#e9dcc0"), big)
 	sparks(at, color, 14 if big else 8)
 	shake = maxf(shake, 0.7 if big else 0.35)
+
+## An enemy does something about it without being shoved: a blow that did nothing, or one it liked, or good news.
+func react(key: String, clip: String) -> void:
+	if actors[key].rig != null:
+		actors[key].rig.act(clip)
+
+## It stands there holding a big one, until it lets go or is knocked out of it.
+func wind_up(key: String) -> void:
+	if actors[key].rig != null:
+		actors[key].rig.wind_up()
+
+## Nobody is left to stop them.
+func gloat() -> void:
+	for k in actors:
+		if actors[k].rig != null and not actors[k].ko:
+			actors[k].rig.cheer()
+
+## A move with nothing to land: the baton, a Scan. In reduced motion it is the pose he had for it before.
+func gesture(key: String, move: String, still: String, mood := "") -> void:
+	quiet = 0.0
+	if not _beat(key, move, mood):
+		pose(key, still, mood)
 
 ## Shut up tight until his next turn.
 func guard(key: String) -> void:
@@ -1040,10 +1106,11 @@ func knock_out(key: String) -> void:
 			_tip(a, -0.55, 0.4, Tween.TRANS_BOUNCE)
 	else:
 		# It goes down its own way, then what is left of it folds into the floor.
+		var last: float = a.rig.lasts("fold" if a.rig.down else "ko")
 		a.rig.act("ko")
 		sparks(chest(key), Color("#ffe9c4"), 16)
 		var t := create_tween()
-		t.tween_interval(a.rig.player.get_animation("ko").length)
+		t.tween_interval(last)
 		t.tween_property(a.rig, "scale", Vector3(1.15, 0.05, 1.15), 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 		t.tween_callback(func(): a.root.visible = false)
 		ring_burst(a.root.position, Color("#ffe9c4"), 2.0)

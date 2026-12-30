@@ -52,7 +52,7 @@ jobs:
       - name: Each arc's own rule, the crew's movement and every card's words
         run: |
           for t in dashboard_baton_tests history_notes_tests foundry_scan_tests foundry_retry_route arc_rules_route \
-              archive_cross_check_tests archive_field_events_tests pipeline_opening_tests pipeline_slice_tests pipeline_arc_tests \
+              foe_moves_tests campaign_strike_shot archive_cross_check_tests archive_field_events_tests pipeline_opening_tests pipeline_slice_tests pipeline_arc_tests \
               pipeline_arc_route_tests pipeline_event_resume_tests pipeline_ui_polish_tests campaign_card_words crew_motion_tests; do
             code=0; timeout 600 godot --headless --path project --fixed-fps 60 --script "res://tests/$t.gd" > "$t.log" 2>&1 || code=$?
             grep -E '^FAIL|SCRIPT ERROR|Parse Error' "$t.log" && { echo "$t FAIL"; exit 1; }
