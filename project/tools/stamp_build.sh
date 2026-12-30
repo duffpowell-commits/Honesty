@@ -10,4 +10,7 @@ if [ -n "$(git status --porcelain --untracked-files=no -- .)" ]; then
 fi
 sha=$(git rev-parse HEAD)
 printf '%s %s\n' "${sha:0:12}" "$(git show -s --format=%cd --date=format:%Y-%m-%d HEAD)" > build_stamp.txt
+# CI passes its build number: only a build that has one looks for updates (updater.gd).
+rm -f build_code.txt
+if [ -n "${BUILD_CODE:-}" ]; then printf '%s\n' "$BUILD_CODE" > build_code.txt; fi
 echo "STAMP $(cat build_stamp.txt) (full $sha)"
