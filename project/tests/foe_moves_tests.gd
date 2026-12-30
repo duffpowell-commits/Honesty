@@ -46,6 +46,8 @@ func _run() -> void:
 	for id in Table.FOES:
 		_clips(id)
 	await _touch()
+	for id in Table.FOES:
+		await _into(id)
 	await _does()
 	await _screen()
 	print("FOE MOVES PASS (%d checks)" % checks if fails == 0 else "FOE MOVES FAIL (%d of %d)" % [fails, checks])
@@ -171,6 +173,27 @@ func _touch() -> void:
 			layer.queue_free()
 			arena.clear_enemies()
 			await frames(2)
+
+## Mid-idle, and then a blow, a flinch, a fall: it goes into each from where it is. (Claude's animation census, Dec 30: 13 of
+## them were in the first frame of their attack in one frame.)
+func _into(id: String) -> void:
+	arena.add_enemy("e", id, Vector3(0, 0, -0.4))
+	var rig: Node3D = arena.actors.e.rig
+	for clip in ["attack", "heavy", "cast", "hit", "stagger"]:
+		await wait(0.9 + 0.13 * clip.length())
+		var was := stands(rig)
+		rig.act(clip)
+		await process_frame
+		var now := stands(rig)
+		ok(apart(was, now) < 0.8, "%s snaps into its %s: %.0f degrees in a frame" % [id, clip, rad_to_deg(apart(was, now))])
+		await wait(1.6)
+	# The same blow twice running starts over.
+	rig.act("attack")
+	await wait(0.4)
+	rig.act("attack")
+	await process_frame
+	ok(rig.player.current_animation_position < 0.1, "%s: the second of two starts over (%.2f)" % [id, rig.player.current_animation_position])
+	arena.remove("e")
 
 ## One enemy through everything the arena asks of it.
 func _does() -> void:

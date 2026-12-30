@@ -50,6 +50,26 @@ win() {  # size, log, script, args...
 	timeout "$((secs + 240))" xvfb-run -a godot --path . --rendering-driver opengl3 --resolution "$size" \
 		--script "res://tests/$script" -- "$@" > "$log" 2>&1
 }
+# Everything that needs no window runs beside the ones that do, one at a time, with saves of its own.
+rules="campaign_save campaign_to_prologue campaign_clear_card campaign_places campaign_fight_route campaign_foes campaign_first_fight"
+without() {  # seconds, log, arguments for godot...
+	local secs="$1" log="$2"; shift 2
+	timeout "$secs" godot --headless --path . "$@" > "$out/$log.log" 2>&1
+}
+(
+	export XDG_DATA_HOME; XDG_DATA_HOME="$(mktemp -d)"
+	mkdir -p "$XDG_DATA_HOME/godot"; ln -s "$HOME/.local/share/godot/export_templates" "$XDG_DATA_HOME/godot/" 2>/dev/null
+	without 400 ring-moves --fixed-fps 60 --script res://tests/campaign_ring.gd
+	without 300 episode-settings --fixed-fps 30 --script res://tests/episode_settings.gd
+	without 300 episode-board --fixed-fps 30 --script res://tests/episode_board.gd
+	without 60 browser-save --script res://tests/browser_save.gd
+	for run in win:844x390 win:390x844 lose:844x390 lose:390x844; do
+		without 600 "prologue-${run%%:*}-${run##*:}" --fixed-fps 20 --script res://tests/episode_touch_run.gd -- "${run%%:*}" "${run##*:}"
+	done
+	for t in $rules four_fox_tests fox_arms_tests fox_cast_tests fox_parts_tests; do
+		without 400 "$t" --script "res://tests/$t.gd"
+	done
+) & quiet=$!
 for size in 390x844 844x390 768x400 1920x1080 2340x1000; do
 	win "$size" "$out/title-$size.log" title_layout.gd "$out/title-$size.png"
 	judge "title $size" "$out/title-$size.log" "^TITLE LAYOUT PASS"
@@ -101,28 +121,19 @@ for size in 390x844 844x390; do
 done
 win 390x844 "$out/turn-pick.log" campaign_turn_pick.gd
 judge "turning the phone while picking a target" "$out/turn-pick.log" "^CAMPAIGN TURN PICK PASS"
-timeout 400 godot --headless --fixed-fps 60 --path . --script res://tests/campaign_ring.gd > "$out/ring-moves.log" 2>&1
+wait "$quiet"
 judge "ring, every attack" "$out/ring-moves.log" "^CAMPAIGN RING PASS"
-timeout 300 godot --headless --fixed-fps 30 --path . --script res://tests/episode_settings.gd > "$out/episode-settings.log" 2>&1
 judge "the opening's settings: a save is never lost to a switch, Reduce motion holds still" "$out/episode-settings.log" "^EPISODE SETTINGS PASS"
-timeout 300 godot --headless --fixed-fps 30 --path . --script res://tests/episode_board.gd > "$out/episode-board.log" 2>&1
 judge "the build board, in every state the story shows it in" "$out/episode-board.log" "^EPISODE BOARD PASS"
-timeout 60 godot --headless --path . --script res://tests/browser_save.gd > "$out/browser-save.log" 2>&1
 judge "a browser closed right after a step" "$out/browser-save.log" "^BROWSER SAVE PASS"
-for run in win:844x390 win:390x844 lose:844x390 lose:390x844; do      # two at a time: the runner has the cores for it
-	timeout 600 godot --headless --fixed-fps 20 --path . --script res://tests/episode_touch_run.gd -- "${run%%:*}" "${run##*:}" > "$out/prologue-${run%%:*}-${run##*:}.log" 2>&1 &
-	[ "$(jobs -rp | wc -l)" -lt 2 ] || wait -n
-done; wait
 for run in win:844x390 win:390x844 lose:844x390 lose:390x844; do
 	judge "the prologue by touch, $run" "$out/prologue-${run%%:*}-${run##*:}.log" "^EPISODE TOUCH PASS"
 done
-for t in campaign_save campaign_to_prologue campaign_clear_card campaign_places campaign_fight_route campaign_foes campaign_first_fight; do      # where fights, stories and maps happen; no window needed
-	timeout 400 godot --headless --path . --script "res://tests/$t.gd" > "$out/$t.log" 2>&1
+for t in $rules; do      # where fights, stories and maps happen
 	judge "$t" "$out/$t.log" "^CAMPAIGN .* PASS"
 	grep -E "^route|^PASS  " "$out/$t.log" | sed 's/^/      /'
 done
 for t in four_fox_tests:'FOUR FOX' fox_arms_tests:'FOX ARMS' fox_cast_tests:'FOX CAST' fox_parts_tests:'FOX PARTS'; do      # the crew stands, walks and gestures like people do, each as himself
-	timeout 400 godot --headless --path . --script "res://tests/${t%%:*}.gd" > "$out/${t%%:*}.log" 2>&1
 	judge "${t%%:*}" "$out/${t%%:*}.log" "^${t##*:} PASS"
 done
 if [ -n "${WIDE_SHOTS:-}" ]; then

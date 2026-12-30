@@ -105,8 +105,9 @@ func act(clip: String) -> void:
 	elif clip in ["attack", "heavy", "big", "cast"]:
 		wound = false
 	player.speed_scale = 1.0
-	player.stop(true)
-	player.play(called(clip), 0.06)
+	if player.current_animation == called(clip):      # the same one again: from the top. (Only then: stopping loses the blend.)
+		player.stop(true)
+	player.play(called(clip), 0.07 if clip in ["hit", "stagger", "shrug", "down", "ko", "fold"] else 0.11)
 
 ## A clip's name as the player has it, and how long it is.
 func called(clip: String) -> String:
