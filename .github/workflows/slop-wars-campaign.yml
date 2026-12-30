@@ -195,7 +195,10 @@ jobs:
           print("game files: debug", len(a), "release", len(b))
           print("contents that differ:", sorted(k for k in a.keys() & b.keys() if a[k] != b[k])[:40])
           print("only in one:", sorted(a.keys() ^ b.keys()))
-          sys.exit(a.keys() != b.keys() or not a)
+          # Godot's release template carries two Android startup profiles; they are not game files.
+          extra = {"assets/dexopt/baseline.prof", "assets/dexopt/baseline.profm"}
+          a, b = ({k: v for k, v in d.items() if k not in extra} for d in (a, b))
+          sys.exit(a != b or not a)
           PY
       - name: Verify the signature is the studio keystone
         run: |
