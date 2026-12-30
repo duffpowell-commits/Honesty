@@ -6,6 +6,7 @@ extends SceneTree
 const Arena = preload("res://campaign/arena.gd")
 const D = preload("res://campaign/data.gd")
 const BattleView = preload("res://campaign/battle_view.gd")
+const State = preload("res://campaign/state.gd")
 const Book = preload("res://campaign/fight_book.gd")
 const MOVES := ["attack", "skill", "smash", "all", "help", "guard", "block", "hit", "stagger", "down", "rise", "ko", "revive", "win"]
 const CREW := ["vig", "blitzo", "torque", "claude", "draper"]
@@ -39,6 +40,7 @@ func _run() -> void:
 	if arena.has_method("_beat"):
 		await _faces()
 		await _moves()
+		await _shown()
 	else:
 		check(false, "the foxes have no moves of their own")
 	print("CREW MOTION %s (%d checks, %d failed)" % ["PASS" if fails == 0 else "FAIL", checks, fails])
@@ -234,3 +236,60 @@ func _moves() -> void:
 			worst = maxf(worst, now.distance_to(was) * 60.0)
 			was = now
 	check(worst < 8.0, "called off mid-cast, a paw moves at %.1f m/s" % worst)
+
+## Every move in the game, shown by the fight's own screen: a fox plays his own move for it and ends at home.
+func _shown() -> void:
+	for id in CREW:
+		arena.remove(id)
+	arena.remove("foe")
+	await process_frame
+	var st := State.new(State.fresh("vig", "normal"))
+	st.start_arc(0)
+	var layer := CanvasLayer.new()
+	root.add_child(layer)
+	var view := BattleView.new()
+	view.core = st.new_battle([["tick", 1], ["flaky", 1]], 5, false)
+	view.arena = arena
+	layer.add_child(view)
+	view.stand()
+	view.core.phase = "show"
+	await wait(0.5)
+	var crew: Array = view.core.front
+	var foes: Array = view.core.alive(1)
+	var turn := 0
+	for skill in D.SKILL:
+		var k: Dictionary = D.SKILL[skill]
+		if k.kind not in ["attack", "heal", "buff", "debuff", "mark", "drain", "revive"]:
+			continue
+		var theirs: bool = skill.begins_with("e_") or skill.begins_with("big_") or skill in ["spam", "slop", "close_loop"]
+		var who: int = foes[turn % 2] if theirs else crew[turn % 4]
+		var other: int = crew[turn % 4] if theirs else foes[turn % 2]
+		var ev := [{"t": "act", "who": who, "name": k.name, "kind": k.kind, "type": k.get("type", ""), "skill": skill}]
+		if k.kind in ["attack", "drain"]:
+			for d in (([crew[0], crew[1]] if theirs else foes) if k.target == "all" else [other]):
+				ev.append({"t": "hit", "src": who, "dst": d, "dmg": 9, "aff": ["", "weak", "resist", "null"][turn % 4], "crit": false, "down": false, "ko": false, "type": "none"})
+		elif k.kind == "mark":
+			ev.append({"t": "mark", "dst": other})
+		elif k.kind == "heal":
+			ev.append({"t": "heal", "dst": who, "n": 5})
+		else:
+			ev.append({"t": "buff", "dst": other if k.kind == "debuff" else who, "stat": "def", "dir": -1 if k.kind == "debuff" else 1})
+		var over := [false]
+		var play := func(): await view._present(ev); over[0] = true
+		play.call()
+		var seen := ""
+		var frames := 0
+		while not over[0] and frames < 600:
+			await process_frame
+			frames += 1
+			if not theirs and arena.actors[view.keys[who]].beats.clip != "":
+				seen = arena.actors[view.keys[who]].beats.clip
+		check(over[0], "%s is over in ten seconds" % k.name)
+		if not theirs:
+			check(seen == BattleView.move_of(ev[0]), "%s plays %s, not %s" % [k.name, seen, BattleView.move_of(ev[0])])
+		await wait(0.7)
+		for i in crew:
+			var a: Dictionary = arena.actors[view.keys[i]]
+			check(a.root.position.distance_to(a.home) < 0.03, "%s is in his place after %s" % [view.keys[i], k.name])
+		turn += 1
+	layer.queue_free()

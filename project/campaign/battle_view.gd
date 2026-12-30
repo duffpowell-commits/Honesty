@@ -913,7 +913,7 @@ func _land(src: int, hits: Array, style: String, color := UI.GOLD, partner := -1
 				arena.shot_fox(who, 0.25)
 		elif ours and (move == "all" or _on_many(src, hits)):
 			arena.shot_strike(who, "", 0.28, move)
-		elif _on_many(src, hits):
+		elif _on_many(src, hits) or (ours and move == "help"):      # he does it from his place, to one of them
 			arena.shot_turn(who, 0.3)
 		else:
 			arena.shot_strike(who, keys[target], 0.28, move)

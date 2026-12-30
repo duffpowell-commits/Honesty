@@ -627,7 +627,7 @@ func shot_strike(key: String, target_key: String, time := 0.3, move := "attack")
 	way = way.normalized()
 	var at: Vector3 = b.home - way * minf(gap * 0.5, b.girth + 0.55)      # between the two when it lands
 	at.y = maxf(1.0, b.height * 0.5)
-	var lift: float = maxf(0.0, a.beats.facts(move).hop - 0.25) if a.beats != null else 0.0      # room over him for a leap
+	var lift: float = maxf(0.0, a.beats.facts(move).get("hop", 0.0) - 0.25) if a.beats != null else 0.0      # room over him for a leap
 	at.y += lift * 0.4
 	var back := (STRIKE_BACK if not tall() else 3.3) + maxf(b.height - 1.9, 0.0) * 1.1 + lift * 1.3 + ((1.9 if tall() else 0.9) if room else 0.0)
 	var best := Vector3.ZERO
