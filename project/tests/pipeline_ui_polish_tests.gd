@@ -4,7 +4,7 @@ const View = preload("res://campaign/battle_view.gd")
 const Arena = preload("res://campaign/arena.gd")
 const Core = preload("res://campaign/battle_core.gd")
 
-class LeadProbe extends Campaign:
+class ScreenProbe extends Campaign:
 	func _ready() -> void:
 		add_child(layer)
 		layer.add_child(screen)
@@ -59,41 +59,14 @@ func check(ok: bool, details: String) -> void:
 		failures += 1
 
 func _run() -> void:
-	var lead := LeadProbe.new()
-	root.add_child(lead)
-	for canvas in [Vector2(900, 500), Vector2(1082, 500), Vector2(540, 960)]:
-		lead.screen.size = canvas
-		lead._draw_lead(false)
-		await process_frame
-		await process_frame
-		var cards := 0
-		for card in lead.screen.get_children():
-			if not card is Button:
-				continue
-			cards += 1
-			var style: StyleBox = card.get_theme_stylebox("normal")
-			var safe_x: float = absf(style.skew.x) * card.size.y / 2.0 + 6.0
-			var labels: Array[Node] = card.find_children("*", "Label", true, false)
-			var ok := labels.size() == (4 if canvas.x > canvas.y else 3)
-			var previous_bottom := 0.0
-			for label in labels:
-				var at: Vector2 = label.global_position - card.global_position
-				var bottom: float = at.y + label.get_combined_minimum_size().y
-				var right: float = at.x + label.size.x
-				var fits: bool = at.x >= safe_x and right <= card.size.x - safe_x
-				fits = fits and bottom <= card.size.y - 6.0 and at.y >= previous_bottom - 0.05
-				if not fits:
-					print("  ", label.text, " at ", at, " right/bottom ", Vector2(right, bottom),
-						" prior bottom ", previous_bottom, " margins ", safe_x, " card ", card.size)
-				ok = ok and fits
-				previous_bottom = bottom
-			check(ok, "%s card %d keeps text in its slanted margins" % [canvas, cards])
-		check(cards == 5, "all five lead cards remain selectable at %s" % canvas)
-	lead.dialogue_skip_text = "TO CHOICE"
-	lead._draw_say("blitzo", "A line before the choice.", false)
+	var probe := ScreenProbe.new()
+	root.add_child(probe)
+	probe.screen.size = Vector2(540, 960)
+	probe.dialogue_skip_text = "TO CHOICE"
+	probe._draw_say("blitzo", "A line before the choice.", false)
 	await process_frame
 	var choice_button: Button
-	for node in lead.screen.get_children():
+	for node in probe.screen.get_children():
 		if node is Button and node.text == "TO CHOICE":
 			choice_button = node
 	var label_fits := false
@@ -104,7 +77,7 @@ func _run() -> void:
 		var style := choice_button.get_theme_stylebox("normal")
 		label_fits = width <= choice_button.size.x - style.get_minimum_size().x
 	check(label_fits, "the TO CHOICE caption fits within the dialogue button")
-	lead.free()
+	probe.free()
 
 	var view := HitProbe.new()
 	view.auto = true

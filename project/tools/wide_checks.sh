@@ -9,7 +9,7 @@
 #     are never asked for twice; Skip anywhere in the printer's swap leaves each ring on its own burger
 #   - tests/campaign_fight_screen.gd: only what the turn needs is on the fight screen, and INFO has the rest
 #   - tests/campaign_first_fight.gd: following the first fight's tip, and nothing else, gets One More; also its
-#     rules, without a window, for every lead and difficulty
+#     rules, without a window, for every difficulty
 #   - tests/campaign_turn_pick.gd: the phone turned while picking a target, then a tap picks the right enemy
 #   - tests/campaign_ring.gd at 390x844 and 844x390: the crew boxes in every line-up, no fox hides an enemy, the
 #     fox whose turn it is shows; and without a window: every attack lands on its own side and goes home
@@ -19,8 +19,10 @@
 #   - tests/fox_cast_tests.gd: every fox has his own body and his own face, in the scene, in dialogue and on ROLES
 #   - tests/fox_parts_tests.gd: the foxes keep every face and paw shape and stay small in the download
 #   - tests/episode_settings.gd: the opening's switches never cost a saved run, and Reduce motion holds the room still
-#   - tests/episode_board.gd at 390x844, 844x390 and 1386x780, and without a window: the build board's words stay on
-#     it, what Vig says after Continue agrees with its lights, and no line, menu or guide box covers it held sideways
+#   - tests/episode_board.gd at 844x390 and 390x844, without a window: the build board's words stay on it, and no line
+#     covers them held sideways
+#   - tests/episode_touch_run.gd at 844x390 and 390x844, without a window: the whole prologue by real taps, doing what
+#     the fights' tips say and winning, and again losing every fight once and trying it again
 #   - tests/browser_save.gd: a browser closed right after a step keeps it (tools/web_close_check.mjs tries it in a real one)
 #   - tests/campaign_save.gd: a full disk never costs the campaign's save, and leaving unsaved asks first
 #   - tests/campaign_clear_card.gd: a won fight closed on its CLEAR card comes back to that card, and is paid once
@@ -104,12 +106,15 @@ judge "ring, every attack" "$out/ring-moves.log" "^CAMPAIGN RING PASS"
 timeout 300 godot --headless --fixed-fps 30 --path . --script res://tests/episode_settings.gd > "$out/episode-settings.log" 2>&1
 judge "the opening's settings: a save is never lost to a switch, Reduce motion holds still" "$out/episode-settings.log" "^EPISODE SETTINGS PASS"
 timeout 300 godot --headless --fixed-fps 30 --path . --script res://tests/episode_board.gd > "$out/episode-board.log" 2>&1
-judge "the build board and the line after Continue, every pair of lights" "$out/episode-board.log" "^EPISODE BOARD PASS"
+judge "the build board, in every state the story shows it in" "$out/episode-board.log" "^EPISODE BOARD PASS"
 timeout 60 godot --headless --path . --script res://tests/browser_save.gd > "$out/browser-save.log" 2>&1
 judge "a browser closed right after a step" "$out/browser-save.log" "^BROWSER SAVE PASS"
-for size in 390x844 844x390 1386x780; do
-	win "$size" "$out/episode-board-$size.log" episode_board.gd ${WIDE_SHOTS:+"$WIDE_SHOTS/board"}
-	judge "the build board $size" "$out/episode-board-$size.log" "^EPISODE BOARD PASS"
+for run in win:844x390 win:390x844 lose:844x390 lose:390x844; do      # two at a time: the runner has the cores for it
+	timeout 600 godot --headless --fixed-fps 20 --path . --script res://tests/episode_touch_run.gd -- "${run%%:*}" "${run##*:}" > "$out/prologue-${run%%:*}-${run##*:}.log" 2>&1 &
+	[ "$(jobs -rp | wc -l)" -lt 2 ] || wait -n
+done; wait
+for run in win:844x390 win:390x844 lose:844x390 lose:390x844; do
+	judge "the prologue by touch, $run" "$out/prologue-${run%%:*}-${run##*:}.log" "^EPISODE TOUCH PASS"
 done
 for t in campaign_save campaign_to_prologue campaign_clear_card campaign_places campaign_fight_route campaign_foes campaign_first_fight; do      # where fights, stories and maps happen; no window needed
 	timeout 400 godot --headless --path . --script "res://tests/$t.gd" > "$out/$t.log" 2>&1

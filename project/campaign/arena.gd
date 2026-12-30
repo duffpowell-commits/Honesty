@@ -652,29 +652,27 @@ func shot_strike(key: String, target_key: String, time := 0.3, move := "attack")
 	var back := (STRIKE_BACK if not tall() else 3.3) + maxf(b.height - 1.9, 0.0) * 1.1 + lift * 1.3 + ((1.9 if tall() else 0.9) if room else 0.0)
 	var best := Vector3.ZERO
 	var least := INF
-	for k in 24:
-		var turn := (30.0 + (k / 2) * 10.0) * (1.0 if k % 2 == 0 else -1.0)      # 30 to 140 degrees round from behind him
-		for near: float in [1.0, 0.85]:
-			var off: Vector3 = (-way).rotated(Vector3.UP, deg_to_rad(turn)) * back * near
-			var eye: Vector3 = at + off + Vector3(0, 0.75, 0)
-			var cost: float = (1.0 - near) * 3.0 + absf(absf(turn) - 72.0) / 30.0
-			var from := Vector2(eye.x, eye.z)
-			if not ROOM.has_point(from):
-				cost += 2.0 + from.distance_to(from.clamp(ROOM.position, ROOM.end)) * 6.0
-			cost += from.distance_to(Vector2(cam_pos.x, cam_pos.z)) * 0.12      # and the camera shouldn't have to fly
-			for o in actors:
-				if o == key or o == target_key or not actors[o].root.visible or (actors[o].ko and actors[o].kind == "enemy"):
-					continue
-				var there := Vector2(actors[o].home.x, actors[o].home.z) - from
-				var ahead := there.dot(Vector2(-off.x, -off.z).normalized())
-				var aside := absf(there.cross(Vector2(-off.x, -off.z).normalized()))
-				if there.length() < 0.8:
-					cost += 6.0
-				if ahead > 0.0 and ahead < back * near + 0.3 and aside < actors[o].girth + 0.3 + ahead * 0.2:
-					cost += 5.0 + 3.0 * (1.0 - aside / (actors[o].girth + 0.3 + ahead * 0.2))      # in front of them
-			if cost < least:
-				least = cost
-				best = eye
+	var land: Vector3 = b.home - way * minf(gap * 0.7, a.girth + 0.25 + b.girth)      # where he stands as it lands
+	for up: float in [0.0, 0.8, 1.6]:                # over their heads, when somebody is in front from every side
+		if least < 4.0:
+			break
+		for k in 24:
+			var turn := (30.0 + (k / 2) * 10.0) * (1.0 if k % 2 == 0 else -1.0)      # 30 to 140 degrees round from behind him
+			for near: float in [1.0, 0.85]:
+				var off: Vector3 = (-way).rotated(Vector3.UP, deg_to_rad(turn)) * back * near
+				var eye: Vector3 = at + off + Vector3(0, 0.75 + up, 0)
+				var cost: float = (1.0 - near) * 3.0 + absf(absf(turn) - 72.0) / 30.0 + up * 1.5
+				var from := Vector2(eye.x, eye.z)
+				if not ROOM.has_point(from):
+					cost += 2.0 + from.distance_to(from.clamp(ROOM.position, ROOM.end)) * 6.0
+				cost += from.distance_to(Vector2(cam_pos.x, cam_pos.z)) * 0.12      # and the camera shouldn't have to fly
+				if cost < least:                 # only then is it worth looking along
+					cost += 9.0 * _hidden(eye, land, a.height, key, target_key)
+				if cost < least and not room:
+					cost += 9.0 * _hidden(eye, b.home, b.height, key, target_key)
+				if cost < least:
+					least = cost
+					best = eye
 	if _in_the_way(best):
 		time = 0.0
 	if tall():
@@ -683,6 +681,30 @@ func shot_strike(key: String, target_key: String, time := 0.3, move := "attack")
 		var right := (at - best).cross(Vector3.UP).normalized()
 		frame(best, at - right * 0.4 + Vector3(0, 0.48, 0), time, 62)
 	last_shot = func(): if actors.has(key) and (room or actors.has(target_key)): shot_strike(key, target_key, 0.2, move)
+
+## How much of somebody standing at `spot` is behind the others from `eye`, 0 to 1: everybody but the two in it.
+func _hidden(eye: Vector3, spot: Vector3, height: float, key: String, target_key: String) -> float:
+	var from := Vector2(eye.x, eye.z)
+	var to := Vector2(spot.x, spot.z)
+	var far := from.distance_to(to)
+	var lost := 0.0
+	for o in actors:
+		var it: Dictionary = actors[o]
+		if o == key or o == target_key or not it.root.visible or (it.ko and it.kind == "enemy"):
+			continue
+		var there := Vector2(it.home.x, it.home.z)
+		var ahead := (there - from).dot((to - from) / far)
+		if from.distance_to(there) < 0.8:
+			lost += 1.0
+		if ahead <= 0.0 or ahead >= far - 0.1:
+			continue
+		var wide: float = it.girth + 0.25 if it.kind == "enemy" else 0.6
+		var aside := absf((there - from).cross((to - from) / far))
+		if aside > wide:
+			continue
+		var top: float = eye.y + (it.height - eye.y) * far / ahead      # as high up him as the one in front reaches
+		lost += clampf(top / height, 0.0, 1.0) * clampf((wide - aside) / 0.35, 0.0, 1.0)
+	return minf(lost, 1.0)
 
 ## The camera would fly right across the room, or through somebody: then the shot is a cut.
 func _in_the_way(to: Vector3) -> bool:

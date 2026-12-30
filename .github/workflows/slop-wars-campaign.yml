@@ -77,10 +77,10 @@ jobs:
           timeout 300 godot --headless --path project --script res://tests/updater_tests.gd 2>&1 | tee updater.log
           grep -q '^UPDATER PASS' updater.log
           ! grep -E 'SCRIPT ERROR|Parse Error' updater.log
-      - name: Prologue episode rules
+      - name: The prologue's four fights
         run: |
-          timeout 600 godot --headless --path project --script res://tests/episode_rules_tests.gd 2>&1 | tee rules.log
-          grep -q 'EPISODE RULES PASS' rules.log
+          timeout 600 godot --headless --path project --script res://tests/episode_fights_tests.gd 2>&1 | tee rules.log
+          grep -q 'EPISODE FIGHTS PASS' rules.log
       - name: Leaving after a win and pressing Continue
         run: |
           timeout 600 godot --headless --path project --script res://tests/episode_resume_tests.gd 2>&1 | tee resume.log

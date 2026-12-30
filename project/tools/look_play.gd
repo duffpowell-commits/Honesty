@@ -3,7 +3,7 @@ extends SceneTree
 ## build board, the IN tray, the Creep's tickets, the mess.
 ##   xvfb-run -a godot --path . --rendering-driver opengl3 --resolution 390x844 --script res://tools/look_play.gd -- <folder>
 const Stage = preload("res://episode/stage.gd")
-const Rules = preload("res://episode/rules.gd")
+const Props = preload("res://episode/props.gd")
 var stage: Node3D
 var out := ""
 func _initialize() -> void:
@@ -50,18 +50,14 @@ func _run() -> void:
 	await snap("7_mess")
 	for i in 3:
 		stage.open_drawer(i, 0.0)
-	var r := Rules.new()
-	r.start("green")
 	stage.sync_board(["red", "proven", "fixed", "green"], true)
 	stage.cut("threat")
 	await snap("8_build_board")
 	stage.hide_board()
-	r.start("backlog", 2, true)
-	stage.sync_mobs(r.mobs, false)
+	stage.sync_mobs(Props.new("backlog").mobs, false)
 	await snap("9_in_tray")
 	stage.hide_mobs()
-	r.start("scope", 2, true)
-	stage.sync_creep(r)
+	stage.sync_creep(Props.new("scope"))
 	stage.creep_size = stage.creep_goal
 	stage.cut("battle")
 	await snap("a_scope_creep")
