@@ -489,16 +489,16 @@ func _title(loaded: Dictionary) -> void:
 ## The crew's picture on the title. Sideways they stand in a row; upright a row that wide has no room for its ends, so
 ## they stand closer, three behind and two in front.
 func _title_crew() -> void:
-	var spots := [Vector3(-2.4, 0, 0.6), Vector3(-1.2, 0, 1.1), Vector3(0, 0, 1.3), Vector3(1.2, 0, 1.1), Vector3(2.4, 0, 0.6)]
+	var spots := [Vector3(-2.4, 0, 0.6), Vector3(-1.2, 0, 0.85), Vector3(0, 0, 0.95), Vector3(1.2, 0, 0.85), Vector3(2.4, 0, 0.6)]
 	if not wide():
 		spots = [Vector3(-1.3, 0, 0.3), Vector3(-0.68, 0, 1.6), Vector3(0, 0, 0.1), Vector3(0.68, 0, 1.6), Vector3(1.3, 0, 0.3)]
 	for k in D.FOXES.size():
 		arena.add_fox(D.FOXES[k], spots[k], 0.0)
 		arena.pose(D.FOXES[k], ["cross", "hero", "scan", "think", "steeple"][k])
 	if wide():
-		arena.frame(Vector3(0, 1.6, 6.5), Vector3(0, 1.2, 0), 0.0, 56)
+		arena.frame(Vector3(0, 1.6, 6.5), Vector3(0, 1.05, 0), 0.0, 64)
 	else:
-		arena.frame(Vector3(0, 3.3, 7.6), Vector3(0, 0.75, 0.6), 0.0, 28.5)
+		arena.frame(Vector3(0, 3.3, 7.6), Vector3(0, 0.75, 0.6), 0.0, 30)
 	arena.last_shot = _title_crew         # the phone turned: stand them the other way
 
 func _draw_title(has_save: bool) -> void:
@@ -532,7 +532,7 @@ func _draw_title(has_save: bool) -> void:
 		var px: int = b[3]            # three buttons on a 16:9 screen are narrower: the words shrink to fit
 		while px > 14 and UI.SLANT.get_string_size(b[1], HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > bw - 30.0:
 			px -= 1
-		tap_button(b[1], Rect2(x, H() - 90, bw, 64), b[0], b[2], px)
+		tap_button(b[1], Rect2(x, H() - 76, bw, 64), b[0], b[2], px)
 		x += bw + 16.0
 
 func lead_screen() -> String:

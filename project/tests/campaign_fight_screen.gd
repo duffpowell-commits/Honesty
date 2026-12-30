@@ -185,8 +185,14 @@ func warned(which: String, boss: Dictionary, told: bool) -> void:
 	elif l == null:
 		ok(false, "nothing says %s is coming" % which)
 	else:
+		var sign: Array = view.top.get_children().filter(func(n): return n is Label and n.text == "!" and not n.is_queued_for_deletion())
+		ok(sign.size() == 1 and plate_of(l) != null and plate_of(sign[0]) == plate_of(l) and not ink_of(sign[0]).intersects(ink_of(l)), "%s: its warning sign is missing or under its words" % which)
 		ok((boss.name in l.text and D.SKILL[boss.big].name in l.text.replace("\n", " ")) == told, "%s is told as '%s'" % [which, l.text])
 	var plates := []
+	for l2 in view.find_children("*", "Control", true, false):
+		if (l2 is Label or l2 is Button) and not l2.is_queued_for_deletion():
+			for c in l2.text:
+				ok(c == "\n" or l2.get_theme_font("font").has_char(c.unicode_at(0)), "%s: '%s' draws %s as an empty box in a browser" % [which, l2.text, c])
 	for words in ([count] if boss == COUNT else [l]):
 		if words == null:
 			continue
@@ -201,7 +207,7 @@ func warned(which: String, boss: Dictionary, told: bool) -> void:
 		var r := plate.get_global_rect()
 		ok(root.get_visible_rect().encloses(r), "%s runs off the screen" % which)
 		for other in view.cards.get_children() + view.menu.get_children() + view.top.get_children():
-			if other == plate or other == words or other.is_queued_for_deletion() or not other.is_visible_in_tree() or other in [l, count]:
+			if other == plate or other == words or (other is Label and other.text == "!") or other.is_queued_for_deletion() or not other.is_visible_in_tree() or other in [l, count]:
 				continue
 			var at: Rect2 = ink_of(other) if other is Label else other.get_global_rect()
 			if at.has_area() and not (other is Label and other.text == ""):

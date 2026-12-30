@@ -13,13 +13,19 @@ func check(ok: bool, what: String) -> void:
 	if not ok:
 		fails += 1
 		print("FAIL  ", what)
-## All five foxes show, and every point of each one's body as it is posed now lands inside the picture, with his face
-## clear of the words above and the buttons below.
+## All five foxes show, and every point of each one's body as it is posed now lands inside the picture and
+## clear of the words above and the buttons below, tail and boots too (Vig, Dec 30).
 func whole(at: String) -> void:
 	var arena: Node3D = current_scene.arena
 	var view := root.get_visible_rect().size
 	var in_view: Transform3D = arena.cam.get_camera_transform().affine_inverse()
 	var project: Projection = arena.cam.get_camera_projection()
+	var solid := []        # the title's plate and the buttons, a little larger than drawn
+	for c in current_scene.screen.get_children():
+		if (c is Button or c is Panel) and not c.is_queued_for_deletion() and c.is_visible_in_tree():
+			var r: Rect2 = c.get_global_rect().grow(4.0)
+			solid.append([Rect2(r.position / view, r.size / view), c.text if c is Button else "the title's plate"])
+	check(solid.size() >= 3, "%s: only %d plates and buttons" % [at, solid.size()])
 	var shown := 0
 	for key in arena.actors:
 		var a: Dictionary = arena.actors[key]
@@ -29,6 +35,7 @@ func whole(at: String) -> void:
 		var low := Vector2(INF, INF)
 		var high := -low
 		var points := 0
+		var under := {}
 		for part: MeshInstance3D in a.root.find_children("*", "MeshInstance3D", true, false):
 			if part.skin == null or not part.is_visible_in_tree():
 				continue
@@ -41,13 +48,12 @@ func whole(at: String) -> void:
 					var p := Vector2(project.x.x * v.x, -project.y.y * v.y) / -v.z * 0.5 + Vector2(0.5, 0.5)
 					low = low.min(p)
 					high = high.max(p)
+					for c in solid:
+						if c[0].has_point(p):
+							under[c[1]] = under.get(c[1], 0) + 1
 		check(points > 1000, "%s: %s has no body to look at" % [at, key])
-		check(low.x > 0.005 and high.x < 0.995 and low.y > 0.005 and high.y < 0.995, "%s: %s reaches from %s to %s of the picture" % [at, key, low, high])
-		var skel: Skeleton3D = a.root.find_children("*", "Skeleton3D", true, false)[0]
-		var face: Vector2 = arena.cam.unproject_position(skel.global_transform * skel.get_bone_global_pose(a.act.bones["head"]).origin)
-		for c in current_scene.screen.get_children():
-			if c is Control and not c.is_queued_for_deletion() and c.is_visible_in_tree() and (c is Button or c is Panel):
-				check(not c.get_global_rect().has_point(face), "%s: %s's face is behind %s" % [at, key, c.text if c is Button else "the words"])
+		check(low.x > 0.02 and high.x < 0.98 and low.y > 0.02 and high.y < 0.98, "%s: %s reaches from %s to %s of the picture" % [at, key, low, high])
+		check(under.is_empty(), "%s: part of %s is behind %s" % [at, key, under])
 	check(shown == 5, "%s: %d foxes show" % [at, shown])
 
 ## Each button's words fit inside it, and it is on the screen. Returns what the buttons say.

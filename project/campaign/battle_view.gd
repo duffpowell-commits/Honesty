@@ -43,6 +43,7 @@ var whole_cards := false       # every fox's numbers show (choosing who to heal)
 const COL_W := 236.0
 const COL_TOP := 84.0
 const COMMAND_W := 236.0
+const SIGN_W := 22.0           # the warning's sign, before its words
 const TILE_W := 84.0
 const STRIP_W := 290.0         # the widest one enemy's bar gets, sideways
 const STRIP_H := 50.0
@@ -246,7 +247,7 @@ func _draw_warning(from: float) -> float:
 	var right := W() - 12.0
 	if wide() and core.extra and core.phase == "input" and menu_mode == "main":      # One More's own commands reach up here
 		right -= COMMAND_W + 8.0
-	var room := right - left - 28.0
+	var room := right - left - 28.0 - SIGN_W
 	var px := 21
 	while px > 18 and wide() and _lines(words, px, room) > 1:
 		px -= 1
@@ -258,9 +259,13 @@ func _draw_warning(from: float) -> float:
 	if _lines(words, px, room) > 2:
 		words = words.replace("winding up ", "winding up\n")
 	var need := UI.BODY.get_multiline_string_size(words, HORIZONTAL_ALIGNMENT_CENTER, room, px)
-	var plate := Rect2(clampf((W() - need.x - 28.0) / 2.0, left, right - need.x - 28.0), from + (4.0 if wide() else 8.0), need.x + 28.0, need.y + 8.0)
+	var long := need.x + 28.0 + SIGN_W
+	var plate := Rect2(clampf((W() - long) / 2.0, left, right - long), from + (4.0 if wide() else 8.0), long, need.y + 8.0)
 	UI.panel(top, plate, Color(UI.RED.darkened(0.45), 0.96), -0.1, UI.GOLD)
-	intel = UI.label(top, words, plate.position + Vector2(13, 3), px, UI.CREAM, UI.BODY, plate.size.x - 26.0, HORIZONTAL_ALIGNMENT_CENTER)
+	# A "!" and not the warning triangle: none of the fonts that slant or read well has one, and a browser has no other
+	# to borrow it from, so it drew an empty box there (Vig, Dec 30).
+	UI.label(top, "!", Vector2(plate.position.x + 14.0, plate.get_center().y - UI.SLANT.get_height(30) / 2.0), 30, UI.GOLD, UI.SLANT)
+	intel = UI.label(top, words, plate.position + Vector2(13.0 + SIGN_W, 3), px, UI.CREAM, UI.BODY, need.x + 2.0, HORIZONTAL_ALIGNMENT_CENTER)
 	return plate.end.y + 6.0
 
 func _lines(words: String, px: int, room: float) -> int:
@@ -287,7 +292,7 @@ func _warning() -> String:
 	for i in core.alive(1):
 		var u: Dictionary = core.units[i]
 		if u.charging != "":
-			return "⚠ %s is winding up %s. Guard, or knock it down first." % [u.name, D.SKILL[u.charging].name] if core.harness_live() else "Something big is coming."
+			return "%s is winding up %s. Guard, or knock it down first." % [u.name, D.SKILL[u.charging].name] if core.harness_live() else "Something big is coming."
 	return ""
 
 # ---------------------------------------------------------------- the bottom: the crew
