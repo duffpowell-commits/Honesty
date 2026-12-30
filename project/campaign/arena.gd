@@ -265,7 +265,7 @@ func _soft_disc() -> GradientTexture2D:
 func _actor(key: String, root: Node3D, h: float, kind: String) -> Dictionary:
 	var a := {"key": key, "id": key, "root": root, "height": h, "kind": kind, "mover": null, "act": null, "beats": null, "rig": null, "aim": h * 0.55,
 		"home": Vector3.ZERO, "yaw": 0.0, "down": false, "ko": false,
-		"stars": null, "ring": null, "girth": 0.35, "turning": null, "trip": null, "free": 0.0}
+		"stars": null, "ring": null, "girth": 0.35, "turning": null, "trip": null, "free": 0.0, "fights": false}
 	var ring := Kit.disc(root, 0.75 if kind == "enemy" else 0.55, 0.01, Vector3(0, 0.05, 0), Color("#ffffff"), 32)
 	ring.material_override = Kit.mat(Color(1, 1, 1, 0.0), 0.8, true).duplicate()
 	ring.visible = false
@@ -287,7 +287,7 @@ func hide_foxes() -> void:
 	for k in actors:
 		if actors[k].kind == "fox":
 			actors[k].act.reset_hand_face()
-			actors[k].beats.ready(false)
+			stand_ready(k, false)
 			actors[k].beats.reset()
 			actors[k].root.visible = false
 
@@ -300,7 +300,7 @@ func place(key: String, at: Vector3, yaw: float) -> void:
 		a.mover.carried = 0.0
 	a.rest = yaw
 	if a.beats != null:
-		a.beats.ready(false)
+		stand_ready(key, false)
 		a.beats.reset()
 		a.act.mood("")
 	if a.trip != null and a.trip.is_valid():
@@ -340,6 +340,7 @@ func _beat(key: String, event: String, mood: String) -> bool:
 func stand_ready(key: String, on := true) -> void:
 	var a: Dictionary = actors.get(key, {})
 	if a.get("beats") != null:
+		a.fights = on
 		a.beats.ready(on and not reduced)
 
 func talk(key: String, seconds: float, words := "") -> void:
@@ -1284,9 +1285,9 @@ func set_reduced(on: bool) -> void:
 	for k in actors:
 		if actors[k].act != null:
 			actors[k].act.still = on
+			actors[k].beats.ready(actors[k].fights and not on)
 			if on:
 				var clip: String = actors[k].beats.clip
-				actors[k].beats.ready(false)
 				actors[k].beats.reset()
 				if clip != "" and (actors[k].down or actors[k].ko):
 					pose(k, "slump", "worried")

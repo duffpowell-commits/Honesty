@@ -163,6 +163,12 @@ func _moves() -> void:
 		arena.face(id, Vector3.ZERO, 0.1, true)
 		await wait(0.8)
 		check(bone(id, "pelvis").y < before - 0.03, "%s stands ready on bent knees" % id)
+		arena.set_reduced(true)
+		await wait(0.3)
+		check(bone(id, "pelvis").y > before - 0.02, "reduced motion stands %s up straight" % id)
+		arena.set_reduced(false)
+		await wait(0.8)
+		check(bone(id, "pelvis").y < before - 0.03, "%s is ready again when motion comes back in the same fight" % id)
 		for move in ["attack", "skill", "smash", "all"]:
 			await _blow(id, move)
 		arena.lunge(id, "foe")
