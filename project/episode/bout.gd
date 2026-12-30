@@ -11,7 +11,6 @@ const Fights = preload("res://episode/fights.gd")
 const State = preload("res://campaign/state.gd")
 const TALL_BASE := Vector2i(540, 960)      # the campaign's two canvases (campaign.gd): the same buttons at the same size
 const WIDE_BASE := Vector2i(900, 500)
-const TIPS := 3                # how many turns one idea is explained on, in one incident
 
 signal shape_changed           # battle_view.gd draws its bars and buttons again on this
 signal met                     # an introduction has been tapped past
@@ -21,8 +20,7 @@ var arena: Arena
 var layer := CanvasLayer.new()
 var screen := Control.new()
 var view: BattleView
-var told := {}                 # idea -> how many turns it has been explained on
-var told_at := ""              # the turn the last one was explained on
+var told := {}                 # which ideas have been explained in this incident, and how often (fights.gd)
 var left_on := -1              # the round Claude went offline in
 var back := false              # he has come back, as Fable
 var to_meet: Array = []
@@ -83,7 +81,6 @@ func play(enc: String, wave: int, st: State, seed: int) -> bool:
 	left_on = -1
 	back = enc in ["backlog", "scope"]          # by then he has been Fable for a while
 	told = {} if wave == 0 else told
-	told_at = ""
 	to_meet = Fights.LIST[enc].waves[wave].get("meet", []).duplicate()
 	if view != null:
 		view.queue_free()
@@ -131,18 +128,9 @@ func _fable() -> void:
 	show_fight(true)
 	Fights.upgrade(view.core)
 
-## The tip for this turn, at most TIPS turns for each idea.
 func _coach(enc: String) -> String:
-	var t := Fights.tip(enc, view.core)
-	if t.is_empty():
-		return ""
-	var turn := "%s %d %d" % [t[0], view.core.round_no, view.core.cur]
-	if turn != told_at:
-		if told.get(t[0], 0) >= TIPS:
-			return ""
-		told[t[0]] = told.get(t[0], 0) + 1
-		told_at = turn
-	return t[1]
+	var t := Fights.say(enc, view.core, told)
+	return "" if t.is_empty() else t[1]
 
 # ---------------------------------------------------------------- introductions
 

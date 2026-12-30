@@ -694,7 +694,7 @@ func battle(enc: String) -> void:
 		play_music("boss" if enc != "backlog" and wave == waves - 1 else "battle")
 		var before := st.snapshot()
 		at_controls = true
-		var won: bool = await bout.play(enc, wave, st, hash(enc) + wave * 7 + tries * 31)
+		var won: bool = await bout.play(enc, wave, st, Fights.seed_for(enc, wave, tries))
 		at_controls = false
 		stats.turns += bout.view.core.stats.turns
 		stats.ship_its += bout.view.core.stats.all_outs

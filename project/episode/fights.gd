@@ -21,7 +21,7 @@ const LIST := {
 			{"foes": [["flaky", 1], ["flaky", 1]], "teach": true, "meet": ["torque"]},
 			{"foes": [["false_green", 1, {"hp": 0.2, "atk": 0.7, "acts": 1}]]}]},
 	"drift": {"lv": 2, "coffee": 2, "outage": true, "waves": [
-			{"foes": [["hydra", 1, {"hp": 0.29, "atk": 0.62, "aff": {"ship": "weak", "build": "weak", "break": "weak"}}]], "read": ["hydra"], "meet": ["claude"]}]},
+			{"foes": [["hydra", 1, {"hp": 0.43, "atk": 0.5, "aff": {"ship": "weak", "build": "weak", "break": "weak"}}]], "read": ["hydra"], "meet": ["claude"]}]},
 	"backlog": {"lv": 3, "coffee": 2, "waves": [
 			{"foes": [["tick", 2], ["tick", 2], ["tick", 2]], "read": ["tick"], "meet": ["blitzo"]},
 			{"foes": [["brute", 3], ["tick", 3]], "read": ["brute"]}]},
@@ -39,6 +39,10 @@ static func crew(enc: String, difficulty: String) -> State:
 		st.data.foxes[id].lv = LIST[enc].lv
 	st.data.items = {"coffee": LIST[enc].coffee} if LIST[enc].has("coffee") else {}
 	return st
+
+## The dice of each try. The first is the same for everybody, so tests/episode_fights_tests.gd plays that very fight.
+static func seed_for(enc: String, wave: int, tries: int) -> int:
+	return 1000 * (LIST.keys().find(enc) + 1) + 10 * wave + 131 * tries
 
 static func core_for(enc: String, wave: int, st: State, seed: int) -> Core:
 	var w: Dictionary = LIST[enc].waves[wave]
@@ -91,6 +95,23 @@ static func upgrade(b: Core) -> void:
 		b.come_back(c)
 
 # ---------------------------------------------------------------- what to tell the player this turn
+
+## How many turns an idea is explained on in one incident. After that he knows; what's left are the ones that would cost him
+## the fight to miss.
+const OFTEN := {"weak": 9, "baton": 4, "scan": 2, "dark": 2, "feed": 2}
+
+## The tip for this turn, or []: tip()'s, unless it has been given often enough. `told` is the incident's own tally.
+static func say(enc: String, b: Core, told: Dictionary) -> Array:
+	var t := tip(enc, b)
+	if t.is_empty():
+		return []
+	var turn := "%s %d %d %d" % [t[0], b.round_no, b.cur, b.stats.turns]
+	if told.get("turn", "") != turn:
+		if told.get(t[0], 0) >= OFTEN.get(t[0], 99):
+			return []
+		told[t[0]] = told.get(t[0], 0) + 1
+		told.turn = turn
+	return t
 
 ## Which idea this turn is a chance to use, as [key, words], or []. One at a time, the most pressing first. The words say what to
 ## tap and why. The first incident's first fight has the campaign's own tips (battle_core.teach_step) instead.

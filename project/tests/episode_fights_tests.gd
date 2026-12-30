@@ -1,7 +1,7 @@
 extends SceneTree
 ## The prologue's four fights, as rules (episode/fights.gd): what they are for is to teach the campaign's combat (Duff, Dec
 ## 30: "I want it to explain the combat and introduce the foxes for the main campaign").
-##   - Doing only what the tips say, a new player wins them, and by the end has used every part of the campaign's fights:
+##   - Doing only what the tips say, and pressing ATTACK when there is none, a new player wins them, and by the end has used every part of the campaign's fights:
 ##     a weak spot, One More, SHIP IT, Scan, Baton Pass, Guard, a heal and Coffee.
 ##   - Every tip is true when it's given: the move it names can be made, and does what it says.
 ##   - Only pressing ATTACK loses somewhere, so there is something to learn, but never in the first fight.
@@ -14,6 +14,7 @@ const Fights = preload("res://episode/fights.gd")
 const Auto = preload("res://campaign/autoplayer.gd")
 const SEEDS := 60
 var fails := {}
+var told := {}
 var used := {}              # what the tips had a new player do, over all four
 
 func check(ok: bool, what: String) -> void:
@@ -51,6 +52,8 @@ func _initialize() -> void:
 			if how == "attack" and enc == "scope":
 				check(won <= SEEDS * 0.6, "%s: only pressing ATTACK wins %d of %d" % [enc, won, SEEDS])
 		print(line)
+		for tries in 4:      # the very fights the game deals: the first try, and the next three
+			check(play(enc, "tips", 0, tries).won, "%s: following the tips loses try %d as it's dealt" % [enc, tries + 1])
 	print("used by the tips: ", used)
 	for part in ["skill", "all_out", "scan", "baton", "guard", "heal", "coffee"]:
 		check(used.get(part, 0) > 0, "no tip ever has the player try %s" % part)
@@ -59,11 +62,12 @@ func _initialize() -> void:
 	print("EPISODE FIGHTS PASS" if fails.is_empty() else "EPISODE FIGHTS FAIL")
 	quit(0 if fails.is_empty() else 1)
 
-func play(enc: String, how: String, seed: int) -> Dictionary:
+func play(enc: String, how: String, seed: int, dealt := -1) -> Dictionary:
 	var st := Fights.crew(enc, "normal")
+	told = {}
 	var r := {"won": true, "rounds": 0, "turns": 0, "out": 0}
 	for w in Fights.LIST[enc].waves.size():
-		var b := Fights.core_for(enc, w, st, seed + w)
+		var b := Fights.core_for(enc, w, st, seed + w if dealt < 0 else Fights.seed_for(enc, w, dealt))
 		var left_on := -1
 		var back := enc in ["backlog", "scope"]
 		if back:
@@ -132,7 +136,7 @@ func same(l: Dictionary, a: Dictionary) -> bool:
 
 ## The tip of this turn, as the action it asks for.
 func follow(enc: String, b) -> Dictionary:
-	var t := Fights.tip(enc, b)
+	var t := Fights.say(enc, b, told)
 	if t.is_empty():
 		return {}
 	var hit := Fights.weak_move(b, b.cur)
