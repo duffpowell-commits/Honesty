@@ -445,6 +445,7 @@ func set_offline(on: bool) -> void:
 		crew.cue("claude", [])
 		m.stop()
 		gesture(Props.CLAUDE, "reach", 0.05)
+		acts[Props.CLAUDE].look_at(m.global_position + Vector3(0.2, 1.6, 1.6))      # his face to the room as it goes out
 		acts[Props.CLAUDE].apply(0.2)
 	acts[Props.CLAUDE].freeze(on)
 	if RIGS.has(Props.CLAUDE):
@@ -1352,7 +1353,7 @@ func talk_shot(i: int, time := 0.35) -> void:
 ## The camera in front of one fox, looking back at its face and whatever hangs over its head.
 func face_up(i: int, time := 0.6) -> void:
 	var at := mover(i).global_position
-	SHOTS["close"] = [at + Vector3(1.9, 1.5, 2.3), at + Vector3(0, 1.72, 0), 40.0]
+	SHOTS["close"] = [at + Vector3(1.05, 1.7, 1.35), at + Vector3(0.12, 1.66, 0), 44.0]
 	shot("close", time)
 
 func jolt(amount := 0.25) -> void:

@@ -1034,17 +1034,22 @@ func outage() -> void:
 	stage.set_offline(true)
 	sfx("down")
 	stage.jolt(0.15)
-	stage.face_up(C, 0.6)
+	stage.face_up(C, 0.0)
 	stage.watch(stage.head_point(C))
 	await say("Claude reaches for the big head, and stops. The light in his third eye goes out.")
 	stage.gesture(B, "point")
 	await scene([
+		speaker_shot(B),
 		"Blitzo: Claude? ...Right. Torque, is this him concentrating, or is something wrong?",
+		speaker_shot(T),
 		"Torque: He's offline. Budget ran out.",
+		speaker_shot(V),
 		"Vig: Duff, we've got a slightly bigger problem than the printer.",
 		"Duff: Hang on. Give me three rounds.",
 		"Vig: Okay. Lads, we're on our own for a minute.",
+		speaker_shot(B),
 		"Blitzo: He had the patches! Who's got the patches?",
+		speaker_shot(T),
 		"Torque: There's coffee. Coffee's in the bag, under ITEM.",
 	])
 	stage.set_offline(true)
