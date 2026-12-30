@@ -911,8 +911,10 @@ func _land(src: int, hits: Array, style: String, color := UI.GOLD, partner := -1
 		if target < 0:
 			if ours:
 				arena.shot_fox(who, 0.25)
-		elif move == "all" or _on_many(src, hits):
-			arena.shot_turn(who if ours else keys[target], 0.3)
+		elif ours and (move == "all" or _on_many(src, hits)):
+			arena.shot_strike(who, "", 0.28, move)
+		elif _on_many(src, hits):
+			arena.shot_turn(who, 0.3)
 		else:
 			arena.shot_strike(who, keys[target], 0.28, move)
 	arena.actors[who].trail_color = color

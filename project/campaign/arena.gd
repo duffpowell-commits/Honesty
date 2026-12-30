@@ -618,7 +618,8 @@ const STRIKE_BACK := 3.8
 const ROOM := Rect2(-4.3, -3.2, 8.6, 9.0)      # where a camera can stand: x and z, clear of the desks and the walls
 func shot_strike(key: String, target_key: String, time := 0.3, move := "attack") -> void:
 	var a: Dictionary = actors[key]
-	var b: Dictionary = actors[target_key]
+	var room: bool = not actors.has(target_key)      # it's for all of them: him and the middle of the ring
+	var b: Dictionary = actors[target_key] if not room else {"home": FIGHT, "girth": 0.9, "height": 1.6}
 	var way: Vector3 = b.home - a.home
 	way.y = 0.0
 	var gap := way.length()
@@ -627,7 +628,7 @@ func shot_strike(key: String, target_key: String, time := 0.3, move := "attack")
 	at.y = maxf(1.0, b.height * 0.5)
 	var lift: float = maxf(0.0, a.beats.facts(move).hop - 0.25) if a.beats != null else 0.0      # room over him for a leap
 	at.y += lift * 0.4
-	var back := (STRIKE_BACK if not tall() else 3.3) + maxf(b.height - 1.9, 0.0) * 1.1 + lift * 1.3
+	var back := (STRIKE_BACK if not tall() else 3.3) + maxf(b.height - 1.9, 0.0) * 1.1 + lift * 1.3 + ((1.9 if tall() else 0.9) if room else 0.0)
 	var best := Vector3.ZERO
 	var least := INF
 	for k in 24:
@@ -660,7 +661,7 @@ func shot_strike(key: String, target_key: String, time := 0.3, move := "attack")
 	else:                              # clear of the crew's cards down the left and the bars along the top
 		var right := (at - best).cross(Vector3.UP).normalized()
 		frame(best, at - right * 0.4 + Vector3(0, 0.62, 0), time, 62)
-	last_shot = func(): if actors.has(key) and actors.has(target_key): shot_strike(key, target_key, 0.2, move)
+	last_shot = func(): if actors.has(key) and (room or actors.has(target_key)): shot_strike(key, target_key, 0.2, move)
 
 ## The camera would fly right across the room, or through somebody: then the shot is a cut.
 func _in_the_way(to: Vector3) -> bool:
