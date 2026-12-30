@@ -169,7 +169,7 @@ func _run() -> void:
 		var r := State.fresh(lead)
 		check(r.roles.harness != lead, "%s leads from the front line" % lead)
 
-	# Expression portraits fall back to the neutral painting until a mood's file exists.
+	# A mood nobody has a picture for shows the resting one.
 	var UI = load("res://campaign/ui.gd")
 	for id in D.FOXES:
 		check(UI.PORTRAITS.has(id), "%s has a painting for his lines, not a letter" % id)
@@ -179,6 +179,17 @@ func _run() -> void:
 			var own := "res://portraits/%s_%s.png" % [id, mood]
 			var want: Texture2D = load(own) if mood in UI.MOODS and ResourceLoader.exists(own) else UI.PORTRAITS[id]
 			check(tex == want, "portrait %s %s shows %s" % [id, mood if mood != "" else "neutral", "its own painting" if want != UI.PORTRAITS[id] else "the neutral painting"])
+	# Every mood has its picture for every fox, and every line with a mood is still in the script.
+	for id in D.FOXES:
+		for mood in UI.MOODS:
+			check(ResourceLoader.exists("res://portraits/%s_%s.png" % [id, mood]), "%s has a picture for %s" % [id, mood])
+	check(UI.portrait_texture("duff") == UI.DOOR, "Duff has a picture, not a letter")
+	var Moods = load("res://campaign/moods.gd")
+	var script := FileAccess.get_file_as_string("res://campaign/story.gd") + FileAccess.get_file_as_string("res://campaign/archive_events.gd")
+	for mood in Moods.LINES:
+		check(mood in UI.MOODS, "%s is a mood" % mood)
+		for words in Moods.LINES[mood]:
+			check(": " + words in script, "a %s line is still said: %s" % [mood, words])
 	# Codex review of 8d7fc12, finding 1: night shift sparring costs exactly the evening it's on, and
 	# its opponents are tonight's, not tomorrow's.
 	s = State.new(State.fresh("vig"))

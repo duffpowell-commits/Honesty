@@ -4,6 +4,7 @@ extends RefCounted
 ## episode's HUD, so the layout follows the screen's real size.
 
 const D = preload("res://campaign/data.gd")
+const Plate = preload("res://skin/plate.gd")
 const TITLE := preload("res://fonts/DejaVuSerif-Bold.ttf")
 const BODY := preload("res://fonts/Lato-Bold.ttf")
 const MONO := preload("res://fonts/DejaVuSansMono-Bold.ttf")
@@ -12,37 +13,28 @@ const INK := Color("#141219")
 const CHAR := Color("#221f2b")
 const GOLD := Color("#f2bf73")
 const CREAM := Color("#f7f2df")
-const DIM := Color("#a79fb3")
+const DIM := Color("#b9a792")
 const RED := Color("#ff5a4a")
 const GREEN := Color("#8fe3b4")
 const CYAN := Color("#3fe6ff")
 const PORTRAITS := {"vig": preload("res://portraits/vig.png"), "blitzo": preload("res://portraits/blitzo.png"),
 	"torque": preload("res://portraits/torque.png"), "claude": preload("res://portraits/claude.png"),
 	"draper": preload("res://portraits/draper.png")}
+const DOOR := preload("res://skin/duff.png")      # Duff talks through his office door
+const LOGO := preload("res://title/logo.png")
 const MIN_TAP := 64.0
 
-static func style(color: Color, skew := 0.0, border := Color(0, 0, 0, 0), radius := 6) -> StyleBoxFlat:
-	var s := StyleBoxFlat.new()
-	s.bg_color = color
-	s.skew = Vector2(skew, 0)
-	s.corner_radius_top_left = radius
-	s.corner_radius_top_right = radius
-	s.corner_radius_bottom_left = radius
-	s.corner_radius_bottom_right = radius
-	if border.a > 0:
-		s.border_color = border
-		s.set_border_width_all(3)
-	s.content_margin_left = 14
-	s.content_margin_right = 14
-	s.content_margin_top = 8
-	s.content_margin_bottom = 8
-	return s
+## A board of walnut, a brass plate or an enamel one, from the colour asked for (skin/plate.gd).
+static func style(color: Color, skew := 0.0, border := Color(0, 0, 0, 0), radius := 6) -> StyleBox:
+	return Plate.make(color, skew, border, radius)
 
 static func panel(parent: Node, rect: Rect2, color := Color(0.08, 0.07, 0.1, 0.92), skew := 0.0, border := Color(0, 0, 0, 0)) -> Panel:
 	var p := Panel.new()
 	p.position = rect.position
 	p.size = rect.size
-	p.add_theme_stylebox_override("panel", style(color, skew, border))
+	var board := style(color, skew, border)
+	board.studs = border.a > 0.0 and skew == 0.0
+	p.add_theme_stylebox_override("panel", board)
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(p)
 	return p
@@ -56,7 +48,7 @@ static func label(parent: Node, text: String, at: Vector2, size: int, color := C
 	l.add_theme_font_size_override("font_size", size)
 	l.add_theme_color_override("font_color", color)
 	l.add_theme_color_override("font_outline_color", INK)
-	l.add_theme_constant_override("outline_size", maxi(4, size / 6))
+	l.add_theme_constant_override("outline_size", maxi(4, size / 6) if color.get_luminance() > 0.1 else 0)      # dark letters on a light plate need none
 	l.horizontal_alignment = align
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if width > 0:
@@ -79,15 +71,26 @@ static func button(parent: Node, text: String, rect: Rect2, color := GOLD, size 
 	b.size = Vector2(rect.size.x, maxf(rect.size.y, MIN_TAP))
 	b.add_theme_font_override("font", SLANT)
 	b.add_theme_font_size_override("font_size", size)
-	var ink := INK if color.get_luminance() > 0.45 else CREAM
+	var plate := style(color, skew)
+	if rect.size.x < 90.0:      # INFO, upright: the words need the room more than the margins do
+		plate.content_margin_left = 6
+		plate.content_margin_right = 6
+	var ink: Color = plate.ink()
 	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 		b.add_theme_color_override(state, ink)
-	b.add_theme_color_override("font_disabled_color", Color(ink, 0.45))
-	b.add_theme_stylebox_override("normal", style(color, skew))
-	b.add_theme_stylebox_override("hover", style(color.lightened(0.12), skew))
-	b.add_theme_stylebox_override("pressed", style(color.darkened(0.18), skew, CREAM))
-	b.add_theme_stylebox_override("focus", style(color, skew, CREAM))
-	b.add_theme_stylebox_override("disabled", style(Color(color.darkened(0.55), 0.8), skew))
+	b.add_theme_color_override("font_disabled_color", Color(CREAM, 0.4))
+	b.add_theme_stylebox_override("normal", plate)
+	b.add_theme_stylebox_override("hover", plate)
+	var held := style(color.darkened(0.12), skew, CREAM)
+	held.material = plate.material
+	held.color = plate.color.darkened(0.12)
+	held.inlay = Color(0, 0, 0, 0)
+	held.sunk = true
+	b.add_theme_stylebox_override("pressed", held)
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	var off := style(Color(0.16, 0.12, 0.10, 0.85), skew)
+	off.edge = Color(off.edge, 0.35)
+	b.add_theme_stylebox_override("disabled", off)
 	b.disabled = not enabled
 	b.clip_text = true
 	b.focus_mode = Control.FOCUS_NONE
@@ -141,6 +144,8 @@ static func portrait_texture(id: String, mood := "") -> Texture2D:
 		var path := "res://portraits/%s_%s.png" % [id, mood]
 		if ResourceLoader.exists(path):
 			return load(path)
+	if id == "duff":
+		return DOOR
 	if PORTRAITS.has(id):
 		return PORTRAITS[id]
 	var foe := "res://foes/portraits/%s.webp" % id      # the enemies who talk: pictures of their own models
@@ -170,17 +175,42 @@ static func portrait(parent: Node, id: String, rect: Rect2, mood := "") -> Contr
 		t.size = rect.size
 		t.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		holder.add_child(t)
-	else:
-		var stripe := ColorRect.new()
-		stripe.size = Vector2(rect.size.x * 1.6, rect.size.y * 0.22)
-		stripe.position = Vector2(-rect.size.x * 0.3, rect.size.y * 0.62)
-		stripe.rotation = -0.35
-		stripe.color = color_of(id)
-		stripe.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		holder.add_child(stripe)
-		var initial := label(holder, name_of(id).substr(0, 1), Vector2.ZERO, int(rect.size.y * 0.62), CREAM, SLANT, rect.size.x, HORIZONTAL_ALIGNMENT_CENTER)
+	else:      # nobody left without a picture of his own; a brass plate with an initial, if there ever is
+		back.color = color_of(id).darkened(0.45)
+		var initial := label(holder, name_of(id).substr(0, 1), Vector2.ZERO, int(rect.size.y * 0.62), GOLD, TITLE, rect.size.x, HORIZONTAL_ALIGNMENT_CENTER)
 		initial.position.y = rect.size.y * 0.08
+	# A brass frame round it, inside the picture's own space.
+	var frame := Panel.new()
+	frame.size = rect.size
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var rim := StyleBoxFlat.new()
+	rim.draw_center = false
+	rim.border_color = Plate.EDGE
+	rim.set_border_width_all(3 if rect.size.y > 80 else 2)
+	rim.border_width_bottom -= 1
+	rim.shadow_color = Color(0.05, 0.02, 0.01, 0.0)
+	frame.add_theme_stylebox_override("panel", rim)
+	holder.add_child(frame)
 	return holder
+
+## The game's own name, in the gold Duff picked, as wide as `w` and centred on `mid`.
+static func logo(parent: Node, mid: float, y: float, w: float) -> TextureRect:
+	var t := TextureRect.new()
+	t.texture = LOGO
+	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	t.size = Vector2(w, w * LOGO.get_height() / LOGO.get_width())
+	t.position = Vector2(mid - w / 2.0, y)
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(t)
+	return t
+
+## A name on a small walnut plate of its own, so it reads over whatever is behind it.
+static func nameplate(parent: Node, text: String, at: Vector2, size: int, color: Color) -> void:
+	var w := SLANT.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+	var tall := SLANT.get_height(size)
+	panel(parent, Rect2(at - Vector2(12, 2), Vector2(w + 24, tall + 3)), Color(0.07, 0.05, 0.09, 0.95), -0.12)
+	label(parent, text, at, size, color.lightened(0.18) if color.get_luminance() < 0.5 else color, SLANT)
 
 ## The dialogue box, laid out so the words and SKIP never share space (Codex review of PR #22:
 ## SKIP covered the third wrapped line). The box grows to fit the wrapped text, and SKIP sits in its

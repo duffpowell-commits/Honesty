@@ -94,11 +94,8 @@ xvfb-run -a godot --path project --rendering-driver opengl3 --resolution 390x844
 - Length: the autoplayer gets through 88 fights in about 55 minutes of game time at 1x. A person reading,
   choosing and exploring will take longer, but the 15 to 20 hour target needs the deepening pass (more
   floors and fights, more events and bond scenes). Nobody has timed a human play.
-- Faces (Duff, Dec 18, "Both"): expression portraits now, 3D face rigging in the deepening pass. A
-  line's mood picks `portraits/<id>_<mood>.png` (angry, worried, smug, happy) and falls back to the
-  neutral painting, so the sixteen paintings can land one file at a time. The approved rigs have no face
-  bones or blend shapes (Vig: third-eye blink only), so 3D faces need rigging work on all four rigs;
-  that overlaps the fox LOD/skeleton lane (PR #20) and waits for it.
+- Faces: done Dec 29 (Duff: "3D, stronger moods"). `portraits/<id>.png` and `<id>_<mood>.png` are taken from the 3D foxes by
+  `tools/fox_portraits.gd`; `moods.gd` lists by hand which line has which mood. The paintings they replace are in the history.
 - Art: Draper on a stand-in rig, no walk clips (moves are tweened), no
   voice. Battle and boss music are synthesized placeholders.
 - Writing: draft by Claude, for Torque or Blitzo to review.

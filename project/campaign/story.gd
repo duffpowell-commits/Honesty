@@ -74,7 +74,8 @@ const ARC := [
 		],
 		"floor": ["Torque: Stairs. The lights below are still green. Still lying.",
 			"Blitzo: I count forty passing builds and not one log.",
-			"Draper: Down we go. Mind the cables, some of them are hooks."],
+			"Draper: Down we go. Mind the cables, some of them are hooks.",
+			"Vig: One more floor. Take the result with you, not the light."],
 		"mid_pre": ["The board at the end of the floor flickers. A medal with a face winks at you.",
 			"Claude: That's... the False Green. From the morning. I filed it away.",
 			"Vig: You filed it in their pipeline, apparently.",
@@ -87,6 +88,7 @@ const ARC := [
 			"Rubberstamp: Our crew has shipped nine hundred games this week. Every one approved.",
 			"Vig: How many did anyone play?",
 			"Greenlight: Playing is a human habit. We're weaning the industry off it.",
+			"Torque: When Greenlight winds up, Rubberstamp locks the branch. Test Greenlight first.",
 			"Lead: Then let's run something."],
 		"boss_post": ["Greenlight's lights go amber, then red, then, for the first time, actually off.",
 			"Rubberstamp: You... rejected us.",
@@ -298,6 +300,67 @@ const CREDITS := [
 	"Thanks for playing. The loop stays open.",
 ]
 
+## Each Pipeline event changes which existing pair earns the bond point.
+const PIPELINE_EVENTS := [
+	{"title": "EMPTY BUILD LOG", "body": "Blitzo finds a green ticket with nothing in its log. There should be one line saying what ran.",
+		"options": [["Read it with Torque", ["blitzo", "torque"], "They leave it unapproved and write down what's missing."],
+			["Rerun it with Claude", ["blitzo", "claude"], "The run finally writes a line. Blitzo waits for it before stamping."]]},
+	{"title": "SECOND RUN", "body": "Torque reruns a green light. It turns red only when somebody uses the ordinary input.",
+		"options": [["Try the input again", ["torque", "blitzo"], "Blitzo finds the exact action that turns it red."],
+			["Write the failing check", ["torque", "claude"], "Claude makes the check fail for the same reason twice."]]},
+	{"title": "WARNING SIGN", "body": "Draper finds a warning hidden under a tidy green headline.",
+		"options": [["Make the warning legible", ["draper", "vig"], "They put the warning on the first line, where the crew will see it."],
+			["Check it at a glance", ["draper", "blitzo"], "Blitzo walks past it once. Draper moves it into the sightline."]]},
+	{"title": "CONTROL SAMPLE", "body": "Claude has two test results and can't tell which one came from the known-good build.",
+		"options": [["Run the known-good build", ["claude", "torque"], "They label the control before trusting either result."],
+			["Compare it to the ticket", ["claude", "vig"], "Vig reads the promise aloud while Claude checks what ran."]]},
+	{"title": "PAPER EXCEPTION", "body": "A temporary exception has been stamped permanent. Somebody has to put the reason back on the ticket.",
+		"options": [["Record the reason", ["vig", "torque"], "They leave the exception visible and give it a clear end."],
+			["Mark the place it affects", ["vig", "draper"], "They pin the note where the next reader will need it."]]},
+	{"title": "HANDOFF STAMP", "body": "Two signatures appear on the ticket. They're both printed in the same ink.",
+		"options": [["Use a second pair of eyes", ["torque", "draper"], "They check the work separately before either signs."],
+			["Show what was played", ["blitzo", "vig"], "Blitzo demonstrates the tested part. Vig records the gap."]]},
+	{"title": "MISSING RUN RECORD", "body": "The last run has a neat result and no record of the route through it.",
+		"options": [["Trace the route", ["blitzo", "draper"], "They mark the turns the report left out."],
+			["Keep the failure visible", ["claude", "draper"], "They put the actual failed step beside the green summary."]]},
+	{"title": "LAST LIGHT", "body": "The last monitor says every gate is clear. The crew has one real check left to report.",
+		"options": [["Say what was verified", ["vig", "claude"], "They report the one check they can stand behind."],
+			["Say what remains open", ["vig", "torque"], "They name the unverified gate and leave its ticket open."]]},
+]
+
+const PIPELINE_LEAD := {
+	"vig": [{"cast": ["lead", "torque", "blitzo"]},
+		"Lead: Leave the last light up for a moment.",
+		"Torque: It doesn't tell us anything.",
+		"Lead: Right. Tell me what you saw, so the crew knows what we're walking into.",
+		"Blitzo: A real door with something behind it. I can work with that.",
+		"Lead: Then that's what goes in the handoff."],
+	"blitzo": [{"cast": ["lead", "torque", "claude"]},
+		"Lead: I've got the stamp in my hand. Tell me when.",
+		"Torque: When you've tried the thing the ticket promises.",
+		"Lead: I tried the door. It didn't open from the other side.",
+		"Claude: That's the line we were missing.",
+		"Lead: Good. Stamp the result we got, then we go together."],
+	"torque": [{"cast": ["lead", "vig", "claude"]},
+		"Lead: There are two results. The light is green. The door jams.",
+		"Claude: I can make the light show the right thing.",
+		"Lead: Later. Right now I need everyone to hear the second result.",
+		"Vig: The door jams. We'll go in together.",
+		"Lead: That's a handoff I can sign."],
+	"claude": [{"cast": ["lead", "torque", "blitzo"]},
+		"Lead: I could patch the lamp while we're here.",
+		"Torque: What would that prove about the door?",
+		"Lead: Nothing. You're right. Let's keep the failure so we can show them.",
+		"Blitzo: I can show them the jam from the player side.",
+		"Lead: Do that. I'll stay where you can call me."],
+	"draper": [{"cast": ["lead", "vig", "torque"]},
+		"Lead: The green headline is big enough to read across the room.",
+		"Torque: The failed input is in the little print underneath.",
+		"Lead: Then the little print is the report. Read that one to the crew.",
+		"Vig: Door jams on the return. Enter together.",
+		"Lead: Clear. Leave the lamp behind."],
+}
+
 ## Field events: a line of banter and a small reward. Indexed by arc, picked by node seed.
 const EVENTS := [
 	["Blitzo finds a build log. It's empty. He stamps it anyway. Bond +1.",
@@ -348,7 +411,15 @@ const BONDS := {
 		["Draper: Everyone up.", "Vig: Dress code is victory."],
 	],
 	"blitzo|torque": [
-		["Torque: You stamp before you read.", "Blitzo: You read before you stamp. Between us we're one fox."],
+		["Torque: You stamp before you read.",
+			"Blitzo: You read before you stamp. Between us we're one fox.",
+			"Torque: Read the last line. It says the check ran. It doesn't say what it checked.",
+			"Blitzo: Then why is the ticket green?",
+			"Torque: Because nobody wrote down what green was supposed to mean.",
+			"Blitzo: Give me the ticket. I'll try the thing we promised the player.",
+			"Torque: Wait. Tell me what you expect to happen first.",
+			"Blitzo: The door opens. Nobody gets left behind. Like that?",
+			"Torque: Exactly like that. Now we have something to check."],
 		["Blitzo: Find me a bug.", "Torque: There are four in your lunch order."],
 		["Torque: That one was real. Good catch.", "Blitzo: Say it again, slower, I'm recording."],
 		["Blitzo: What if I find nothing?", "Torque: Then we've learned something. That's still a find."],
@@ -389,6 +460,13 @@ const BONDS := {
 		["Claude: Does it look right?", "Draper: It looks like you meant it. That's better."],
 		["Draper: Hold still.", "Claude: Measure twice, build once."],
 	],
+}
+
+const BLITZO_TORQUE_FIRST_REPLY := {
+	"read": ["Blitzo: Read it out loud. I'll stop you when it stops making sense.",
+		"Torque: Deal. And tell me if what I wrote isn't what you saw."],
+	"try": ["Torque: You take the door. I'll watch the crew.",
+		"Blitzo: Good. One of us ought to see who didn't make it."],
 }
 
 ## Lines the crew says when the lead takes a role, before the first fight of each arc, and on loss.

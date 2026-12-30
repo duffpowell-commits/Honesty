@@ -16,6 +16,7 @@ const RigMover = preload("res://fox_walk/rig_mover.gd")
 const FoxMover = preload("res://fox_walk/fox_mover.gd")
 const Place = preload("res://sets/place.gd")
 const Foe = preload("res://campaign/foe.gd")
+const Beats = preload("res://campaign/fox_beats.gd")
 ## The hand-built foxes: the approved designs on the approved 25-bone skeletons (cast/hand/README.md). The
 ## prologue uses them too.
 const RIG := {"vig": "res://cast/hand/vig.glb", "blitzo": "res://cast/hand/blitzo.glb",
@@ -193,12 +194,14 @@ func add_fox(id: String, at: Vector3, yaw := PI) -> Dictionary:
 	m.set_process(false)
 	m.snap_to(Vector3.ZERO, 0.0)
 	var act := Acting.new(m, ACT_INDEX[id])
+	act.bind_hand_face()
 	act.still = reduced
 	var shadow := Kit.disc(root, 0.42, 0.002, Vector3(0, 0.04, 0), Color(0.05, 0.03, 0.08, 0.34), 20)
 	shadow.material_override = Kit.mat(Color(0.05, 0.03, 0.08, 0.34), 0.0, true)
 	var a := _actor(id, root, 1.85, "fox")
 	a.mover = m
 	a.act = act
+	a.beats = Beats.new()
 	place(id, at, yaw)
 	return a
 
@@ -256,7 +259,7 @@ func _soft_disc() -> GradientTexture2D:
 	return soft_disc
 
 func _actor(key: String, root: Node3D, h: float, kind: String) -> Dictionary:
-	var a := {"key": key, "id": key, "root": root, "height": h, "kind": kind, "mover": null, "act": null, "rig": null, "aim": h * 0.55,
+	var a := {"key": key, "id": key, "root": root, "height": h, "kind": kind, "mover": null, "act": null, "beats": null, "rig": null, "aim": h * 0.55,
 		"home": Vector3.ZERO, "yaw": 0.0, "down": false, "ko": false,
 		"stars": null, "ring": null, "girth": 0.35, "turning": null}
 	var ring := Kit.disc(root, 0.75 if kind == "enemy" else 0.55, 0.01, Vector3(0, 0.05, 0), Color("#ffffff"), 32)
@@ -279,6 +282,8 @@ func clear_enemies() -> void:
 func hide_foxes() -> void:
 	for k in actors:
 		if actors[k].kind == "fox":
+			actors[k].act.reset_hand_face()
+			actors[k].beats.reset()
 			actors[k].root.visible = false
 
 func place(key: String, at: Vector3, yaw: float) -> void:
@@ -289,6 +294,9 @@ func place(key: String, at: Vector3, yaw: float) -> void:
 	if a.mover is RigMover:
 		a.mover.carried = 0.0
 	a.rest = yaw
+	if a.beats != null:
+		a.beats.reset()
+		a.act.mood("")
 	if a.turning != null and a.turning.is_valid():
 		a.turning.kill()
 	a.root.rotation = Vector3(0, yaw, 0)
@@ -306,14 +314,23 @@ func chest(key: String) -> Vector3:
 func pose(key: String, p: String, mood := "") -> void:
 	var a: Dictionary = actors.get(key, {})
 	if a.get("act") != null:
+		a.beats.release()
 		a.act.gesture(p)
 		if mood != "":
 			a.act.mood(mood)
 
-func talk(key: String, seconds: float) -> void:
+## The fox's own version of a move, if he has one; false means the caller should use a plain pose.
+func _beat(key: String, event: String, mood: String) -> bool:
+	var a: Dictionary = actors[key]
+	if a.beats == null or not a.beats.start(a.act, key, event, reduced):
+		return false
+	a.act.mood(mood)
+	return true
+
+func talk(key: String, seconds: float, words := "") -> void:
 	var a: Dictionary = actors.get(key, {})
 	if a.get("act") != null:
-		a.act.talk(seconds)
+		a.act.talk(seconds, words)
 
 func look(key: String, point) -> void:
 	var a: Dictionary = actors.get(key, {})
@@ -351,6 +368,7 @@ func _process(delta: float) -> void:
 		if a.mover != null:
 			# Reduced motion: a fox who is standing holds that pose; the idle's breathing doesn't run.
 			a.mover.step(0.0 if reduced and a.mover.state() == "idle" else delta)
+			a.beats.step(delta, reduced)
 			a.act.apply(delta)
 		if a.stars != null:
 			a.stars.rotation.y += 0.0 if reduced else delta * 4.0
@@ -652,21 +670,31 @@ func lunge(key: String, target_key: String, kind := "melee") -> float:
 	var go := from + dir * far
 	var over := _over(key, target_key, from, go)
 	face(key, to, 0.1)
-	pose(key, "reach" if kind == "melee" else "point", "angry")
+	var own := kind == "melee" and _beat(key, "attack", "angry")
+	if not own:
+		pose(key, "reach" if kind == "melee" else "point", "angry")
 	var t := create_tween()
 	t.tween_property(a.root, "position", from - dir * 0.25 + Vector3(0, 0.05, 0), 0.12).set_trans(Tween.TRANS_SINE)
 	t.tween_method(_leap.bind(a.root, from - dir * 0.25, go, over), 0.0, 1.0, 0.16).set_trans(Tween.TRANS_EXPO if over == 0.0 else Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
 	t.tween_property(a.root, "position", go, 0.06)
-	t.tween_callback(func(): pose(key, "stamp_down" if kind == "melee" else "present"))
+	t.tween_callback(func(): if not own: pose(key, "stamp_down" if kind == "melee" else "present"))
 	t.tween_interval(0.22)
 	t.tween_method(_leap.bind(a.root, go, from, over), 0.0, 1.0, 0.32).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	t.tween_callback(func():
-		pose(key, "")
+		if not own:
+			pose(key, "")
+		_calm(key)
 		if a.has("rest") and not a.ko:
 			face_yaw(key, a.rest, 0.25))
 	if a.rig != null:
 		a.rig.act("attack")
 	return 0.34   # the moment of impact
+
+## The move is over: his face goes back to resting, unless he is down or out.
+func _calm(key: String) -> void:
+	var a: Dictionary = actors.get(key, {})
+	if a.get("act") != null and not a.down and not a.ko:
+		a.act.mood("")
 
 func _leap(k: float, node: Node3D, from: Vector3, to: Vector3, high: float) -> void:
 	if is_instance_valid(node):
@@ -689,7 +717,9 @@ func cast(key: String, color: Color) -> float:
 	var a: Dictionary = actors[key]
 	if a.rig != null:
 		a.rig.act("cast")
-	pose(key, "point_up" if Kit.noise(int(clock * 10)) < 0.5 else "arms_up", "angry")
+	var own := _beat(key, "cast", "angry")
+	if not own:
+		pose(key, "point_up" if Kit.noise(int(clock * 10)) < 0.5 else "arms_up", "angry")
 	var t := create_tween()
 	if reduced:
 		t.tween_interval(0.38)
@@ -697,7 +727,10 @@ func cast(key: String, color: Color) -> float:
 		t.tween_property(a.root, "position", a.home + Vector3(0, 0.35, 0), 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 		t.tween_property(a.root, "position", a.home, 0.2).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
 	t.tween_interval(0.25)
-	t.tween_callback(func(): pose(key, ""))
+	t.tween_callback(func():
+		if not own:
+			pose(key, "")
+		_calm(key))
 	ring_burst(a.root.position + Vector3(0, 0.05, 0), color, 1.4)
 	return 0.38
 
@@ -709,11 +742,17 @@ func flinch(key: String, color: Color, big := false, by := "") -> void:
 	if actors.has(by) and by != key and actors[by].home.distance_to(a.home) > 0.1:
 		away = (a.home - actors[by].home).normalized()
 	var back := away * 0.35 * (1.6 if big else 1.0)
-	pose(key, "recoil", "worried")
+	# One who is down or out stays as he lies: the shove and the sparks say it.
+	var own: bool = a.beats != null and ((a.beats.clip in Beats.HELD and (a.down or a.ko)) or _beat(key, "hit", "worried"))
+	if not own:
+		pose(key, "recoil", "worried")
 	var t := create_tween()
 	t.tween_property(a.root, "position", a.home + back, 0.08).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
 	t.tween_property(a.root, "position", a.home, 0.35).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
-	t.tween_callback(func(): pose(key, "slump" if a.down else ""))
+	t.tween_callback(func():
+		if not own:
+			pose(key, "slump" if a.down else "")
+		_calm(key))
 	if a.rig != null:
 		a.rig.act("hit")
 	sparks(chest(key), color, 14 if big else 8)
@@ -723,7 +762,8 @@ func knock_down(key: String) -> void:
 	var a: Dictionary = actors[key]
 	a.down = true
 	if a.kind == "fox":
-		pose(key, "slump", "worried")
+		if not _beat(key, "down", "worried"):
+			pose(key, "slump", "worried")
 		_tip(a, -0.32, 0.25, Tween.TRANS_BOUNCE)
 	else:
 		a.rig.act("down")
@@ -736,6 +776,7 @@ func stand_up(key: String) -> void:
 	if a.kind == "fox":
 		_tip(a, 0.0, 0.35)
 		pose(key, "")
+		_calm(key)
 	else:
 		a.rig.rise()
 
@@ -757,7 +798,7 @@ func _stars(a: Dictionary, on: bool) -> void:
 	s.position = Vector3(0, a.height + 0.15 if a.kind == "fox" else a.height * 0.6, 0)      # over an enemy that is lying down
 	for k in 4:
 		var ang := TAU * k / 4.0
-		Kit.ball(s, 0.06, Vector3(cos(ang) * 0.3, 0, sin(ang) * 0.3), Color("#ffe27a"), 2.0)
+		Kit.star(s, 0.11, Vector3(cos(ang) * 0.32, 0, sin(ang) * 0.32)).rotation.y = -ang + PI / 2.0
 	a.stars = s
 
 func knock_out(key: String) -> void:
@@ -765,7 +806,8 @@ func knock_out(key: String) -> void:
 	a.ko = true
 	_stars(a, false)
 	if a.kind == "fox":
-		pose(key, "slump", "worried")
+		if not _beat(key, "ko", "worried"):
+			pose(key, "slump", "worried")
 		_tip(a, -0.55, 0.4, Tween.TRANS_BOUNCE)
 	else:
 		# It goes down its own way, then what is left of it folds into the floor.
@@ -783,7 +825,8 @@ func revive(key: String) -> void:
 	a.down = false
 	a.root.visible = true
 	_tip(a, 0.0, 0.4)
-	pose(key, "hero", "happy")
+	if not _beat(key, "revive", "happy"):
+		pose(key, "hero", "happy")
 	ring_burst(a.root.position, Color("#8fe3b4"), 1.5)
 
 func heal_fx(key: String) -> void:
@@ -885,8 +928,11 @@ func line_up(keys: Array) -> void:
 		a.ko = out
 		if out:
 			a.root.rotation.x = fell
+			pose(keys[k], "slump", "worried")
 		else:
 			_stars(a, false)
+			if a.act != null:
+				a.act.mood("happy")
 			hop(keys[k])
 	shot_party(0.0)
 
@@ -981,5 +1027,9 @@ func set_reduced(on: bool) -> void:
 	for k in actors:
 		if actors[k].act != null:
 			actors[k].act.still = on
+			if on and actors[k].beats.clip != "":
+				actors[k].beats.reset()
+				if actors[k].down or actors[k].ko:
+					pose(k, "slump", "worried")
 		if actors[k].rig != null:
 			actors[k].rig.still = on

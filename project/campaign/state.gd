@@ -5,6 +5,7 @@ extends RefCounted
 
 const D = preload("res://campaign/data.gd")
 const Core = preload("res://campaign/battle_core.gd")
+const Archive = preload("res://campaign/archive_events.gd")
 const SaveFile = preload("res://save_file.gd")
 
 static var save_path := "user://campaign_v1.cfg"
@@ -250,20 +251,102 @@ func party() -> Array:
 
 # ---------------------------------------------------------------- battles
 
+## Only the ordinary room on History's final floor uses a private notebook.
+func history_room() -> bool:
+	return data.step == "field" and data.arc == 3 and data.field.get("floor", -1) == FLOORS.size() \
+		and here().kind in ["start", "battle"]
+
+func history_facts() -> Dictionary:
+	var facts := {}
+	for foe in node_foes(node(1)):
+		var id: String = foe[0]
+		var learned = data.known.get(id, {})
+		for type in D.TYPES:
+			var key: String = id + "/" + type
+			var affinity: String = D.ENEMY[id].aff.get(type, "normal")
+			facts[key] = {"id": id, "type": type, "label": "%s · %s: %s" % [
+				D.ENEMY[id].name, D.TYPE_NAMES[type], affinity],
+				"priority": 0 if affinity == "weak" else (2 if affinity == "normal" else 1),
+				"hint": not (learned is Dictionary and learned.get(type) == true)}
+	return facts
+
+## Offer hints only once all relevant learned facts have been selected.
+func history_choices(picks: Array) -> Dictionary:
+	var facts := history_facts()
+	var choices := {}
+	var hints := {}
+	for key in facts:
+		if key in picks:
+			continue
+		if facts[key].hint:
+			hints[key] = facts[key]
+		else:
+			choices[key] = facts[key]
+	if not choices.is_empty():
+		return choices
+	# Reveal only the missing facts. Prefer a weakness over a neutral match.
+	var keys := hints.keys()
+	keys.sort_custom(func(a, b): return hints[a].priority < hints[b].priority)
+	for key in keys.slice(0, 3 - picks.size()):
+		choices[key] = hints[key]
+	return choices
+
+func history_notes() -> Dictionary:
+	var picks = data.field.get("history_notes")
+	if not picks is Array or picks.size() != 3:
+		return {}
+	var notes := {}
+	var seen := []
+	for key in picks:
+		var facts := history_choices(seen)
+		if not key is String or not facts.has(key):
+			return {}
+		var fact: Dictionary = facts[key]
+		if not notes.has(fact.id):
+			notes[fact.id] = {}
+		notes[fact.id][fact.type] = true
+		seen.append(key)
+	return notes
+
+## Both routes end with an ordinary battle, rest, then stairs. A saved
+## fourth-floor boss map predates the rule and must not record a Scan.
+func foundry_scan_room() -> bool:
+	if data.step != "field" or data.arc != 4 or data.field.get("floor", -1) != FLOORS.size() - 1:
+		return false
+	var map: Dictionary = data.field.map
+	return map.nodes.back().kind == "stairs" and here().kind == "battle" and here().row == map.rows - 3
+
+func foundry_opening() -> String:
+	var scanned = data.field.get("foundry_scanned")
+	if not scanned is bool or data.step != "field" or data.arc != 4 \
+			or data.field.get("floor", -1) != FLOORS.size() or here().kind != "battle":
+		return ""
+	return "crew_first" if scanned else "enemies_first"
+
 func battle_opts(seed: int) -> Dictionary:
 	return {"difficulty": data.difficulty, "seed": seed, "hooks": data.field.get("hooks", {}), "base": data.base,
 		"known": data.known, "bonds": bond_ranks(), "items": data.items, "lead": data.lead}
 
-func new_battle(foes: Array, seed: int, ambush := false, teach := false) -> Core:
+func new_battle(foes: Array, seed: int, ambush := false, teach := false, opening := "", kind := "") -> Core:
 	var b := Core.new()
 	var o := battle_opts(seed)
 	o["ambush"] = ambush
 	o["teach"] = teach
+	o["opening"] = opening
+	o["dashboard_baton"] = kind == "battle" and data.step == "field" and data.arc == 2 \
+		and data.field.get("floor", -1) == FLOORS.size() and here().kind == "battle"
+	if kind == "battle" and history_room() and here().kind == "battle":
+		o.known = history_notes()
+	if kind == "battle" and data.arc == 4 and data.field.get("floor", -1) == FLOORS.size():
+		o.opening = foundry_opening()
 	b.setup(party(), foes, o)
 	return b
 
 ## After a won fight: HP/SP back to the run, XP to everyone, cash. Returns the level-up news.
 func finish_battle(b: Core) -> Dictionary:
+	# Save the winning attempt's Scan with the same checkpoint as its rewards.
+	if b.phase == "won" and foundry_scan_room():
+		data.field.foundry_scanned = b.stats.scans > 0
 	var after := b.party_after()
 	for id in after:
 		data.foxes[id].hp = after[id].hp
@@ -365,10 +448,23 @@ const FLOORS := [
 	[["start"], ["battle", "event"], ["battle", "cache", "battle"], ["battle", "battle"], ["rest"], ["boss"]],
 ]
 
+const PIPELINE_LAST_FLOOR := [
+	["start"], ["battle", "event"], ["battle", "cache"], ["event", "battle"], ["rest"], ["boss"],
+]
+const ARCHIVE_LAST_FLOOR := [
+	["start"], ["battle", "cache"], ["rest", "battle"], ["battle", "battle"], ["rest"], ["boss"],
+]
+const SHORT_LAST_FLOOR := [["start"], ["battle"], ["boss"]]
+const PIPELINE_EVENT_AT_ROW := [{4: 0}, {2: 1}, {1: 2, 3: 3}, {1: 4, 2: 5}, {1: 6, 3: 7}]
+
 static func make_floor(arc: int, floor_i: int) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7919 * (arc + 1) + 104729 * (floor_i + 1)
-	var rows: Array = FLOORS[floor_i]
+	var rows: Array
+	if floor_i == FLOORS.size():
+		rows = [PIPELINE_LAST_FLOOR, ARCHIVE_LAST_FLOOR, SHORT_LAST_FLOOR, SHORT_LAST_FLOOR, SHORT_LAST_FLOOR][arc]
+	else:
+		rows = FLOORS[floor_i]
 	var nodes := []
 	var row_ids := []
 	for r in rows.size():
@@ -398,6 +494,13 @@ static func make_floor(arc: int, floor_i: int) -> Dictionary:
 					has = true
 			if not has:
 				nodes[row_ids[r][0]].links.append(b)
+	if arc == 0:
+		# Keep existing node IDs, encounter seeds and links on the first four floors.
+		for room in nodes:
+			if floor_i in [2, 3] and room.kind == "cache" and room.row in PIPELINE_EVENT_AT_ROW[floor_i]:
+				room.kind = "event"
+	if floor_i == FLOORS.size() - 1:
+		nodes.back().kind = "stairs"
 	return {"arc": arc, "floor": floor_i, "nodes": nodes, "rows": rows.size()}
 
 func start_arc(arc: int) -> void:
@@ -430,10 +533,145 @@ func next_floor() -> void:
 	data.field.map = make_floor(data.arc, f)
 	data.field.at = 0
 	data.field.visited = [0]
+	data.field.erase("archive_checked")
+
+func field_floor_count() -> int:
+	# Continue an already-generated four-floor map where it left off.
+	if data.field.floor == FLOORS.size() - 1 and data.field.map.nodes.back().kind == "boss":
+		return FLOORS.size()
+	return FLOORS.size() + 1
+
+## The pilot's right-hand light stays put; the deeper floors mark their first battle.
+func pipeline_false_green(n: Dictionary) -> bool:
+	return data.arc == 0 and data.field.floor > 0 and n.kind == "battle" and n.row == 1 and (data.field.floor != 1 or n.x > 0.5)
+
+## A shelf can mislabel an untested attack. The report is separate from verified battle knowledge.
+func archive_report(n: Dictionary) -> Dictionary:
+	if data.arc != 1 or data.field.floor == 0 or n.kind != "battle" or n.row != 1 or n.id in data.field.get("archive_checked", []):
+		return {}
+	for foe in node_foes(n):
+		var id: String = foe[0]
+		var affinities: Dictionary = D.ENEMY[id].aff
+		var known: Dictionary = data.known.get(id, {})
+		var disputed := ""
+		var weakness := ""
+		for type in D.TYPES:
+			if type in known:
+				continue
+			if affinities.get(type, "") == "weak":
+				weakness = type
+			else:
+				disputed = type
+		if disputed != "" and weakness != "":
+			return {"id": id, "disputed": disputed, "weakness": weakness}
+	return {}
+
+func verify_archive_report(room_id: int, report: Dictionary) -> bool:
+	var id: String = report.id
+	if not data.known.has(id):
+		data.known[id] = {}
+	data.known[id][report.disputed] = true
+	data.known[id][report.weakness] = true
+	var checked: Array = data.field.get("archive_checked", [])
+	if room_id not in checked:
+		checked.append(room_id)
+	data.field["archive_checked"] = checked
+	return save()
+
+func pipeline_event_index(n: Dictionary) -> int:
+	if data.arc != 0 or n.kind != "event":
+		return -1
+	return PIPELINE_EVENT_AT_ROW[data.field.floor].get(n.row, -1)
+
+func mark_room_done(id: int) -> void:
+	if not data.field.has("done"):
+		data.field.done = []
+	if id not in data.field.done:
+		data.field.done.append(id)
+
+func _field_bond_reward(room: int, first: String, second: String) -> Dictionary:
+	var key := Core.pair_key(first, second)
+	var previous: int = data.bonds[key]
+	var rank := add_bond(first, second, 1)
+	mark_room_done(room)
+	return {"gained": data.bonds[key] > previous, "rank": rank}
+
+## Save the choice's reward, room completion and any earned scene together.
+func keep_pipeline_event(n: Dictionary, first: String, second: String) -> Dictionary:
+	if n.id in data.field.get("done", []):
+		return {"gained": false, "rank": -1}
+	var reward := _field_bond_reward(n.id, first, second)
+	if reward.rank > 0:
+		data.field.pipeline_bond = {"room": n.id, "first": first, "second": second, "rank": reward.rank}
+	save()
+	return reward
+
+## The lead is fixed for a run, so this seeded selection survives Continue and old map saves.
+func archive_event_id(n: Dictionary) -> String:
+	if data.arc != 1 or n.kind != "event" or data.field.floor >= Archive.BY_FLOOR.size():
+		return ""
+	var ids: Array = Archive.BY_FLOOR[data.field.floor]
+	return ids[(n.seed + D.FOXES.find(data.lead)) % ids.size()]
+
+func keep_archive_event(n: Dictionary, choice: String) -> bool:
+	var id := archive_event_id(n)
+	if id == "" or n != here() or n.id in data.field.get("done", []) or not Archive.EVENTS[id].options.has(choice):
+		return false
+	var pair: Array = Archive.EVENTS[id].options[choice].pair
+	var reward := _field_bond_reward(n.id, pair[0], pair[1])
+	data.field["archive_event"] = {"room": n.id, "id": id, "choice": choice,
+		"stage": "reward", "rank": reward.rank, "gained": reward.gained}
+	save()
+	return true
+
+## A paid choice resumes its current presentation without invoking the reward again.
+func pending_archive_event() -> Dictionary:
+	var pending = data.field.get("archive_event")
+	if data.arc != 1 or not pending is Dictionary or pending.get("room", -1) != data.field.get("at", -2):
+		return {}
+	var id := archive_event_id(here())
+	# Before the alternate was added, every floor-four choice was Event 07.
+	# An already-earned reply must keep its original branch even on an 08 seed.
+	if id == "ARCH_EVT_08" and pending.get("id") == "ARCH_EVT_07" and here().id in data.field.get("done", []):
+		id = "ARCH_EVT_07"
+	if id == "" or pending.get("id") != id or not Archive.EVENTS[id].options.has(pending.get("choice")):
+		return {}
+	if (pending.get("stage") not in ["reward", "reply", "bond"] or not pending.get("rank") is int
+			or pending.rank < -1 or pending.rank == 0 or pending.rank > D.BOND_MAX or not pending.get("gained") is bool):
+		return {}
+	return pending
+
+func archive_event_stage(stage: String) -> void:
+	data.field.archive_event.stage = stage
+	save()
+
+func complete_archive_event() -> void:
+	data.field.erase("archive_event")
+	save()
+
+## Only a saved event scene for the current room can be resumed.
+func pending_pipeline_bond() -> Dictionary:
+	var pending = data.field.get("pipeline_bond")
+	if data.arc != 0 or not pending is Dictionary or pending.get("room", -1) != data.field.get("at", -2):
+		return {}
+	var first = pending.get("first")
+	var second = pending.get("second")
+	var rank = pending.get("rank")
+	if not first in D.FOXES or not second in D.FOXES or first == second or not rank is int or rank < 1 or rank > D.BOND_MAX:
+		return {}
+	return pending
+
+func complete_pipeline_bond() -> void:
+	data.field.erase("pipeline_bond")
+	save()
+
+func play_time_label() -> String:
+	var seconds := floori(maxf(0.0, float(data.stats.get("play", 0.0))))
+	return "%d:%02d:%02d" % [floori(seconds / 3600.0), floori(seconds / 60.0) % 60, seconds % 60]
 
 func node_level(n: Dictionary) -> int:
 	var arc: Dictionary = D.ARCS[data.arc]
-	var t := float(data.field.floor * 7 + n.row) / 26.0
+	var t := minf(1.0, float(data.field.floor * 7 + n.row) / 26.0)
 	return int(round(lerpf(arc.lv[0], arc.lv[1], t)))
 
 ## The enemies a node holds: [[id, lv], ...].
