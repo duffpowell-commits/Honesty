@@ -9,8 +9,8 @@ const LOOK := {"vig": [1.66, 0.355, 24.0], "blitzo": [1.645, 0.37, -20.0], "torq
 ## Duff, Dec 29: "3D, stronger moods". On a phone these are the size of a thumbnail, so a mood is told four ways at once:
 ## the face, how the head sits, what the paws do (each fox in his own way), and the light behind him.
 const FACE := {"": {"smile": 0.15}, "angry": {"brow_down": 1.5, "snarl": 1.2, "bare": 1.1, "jaw_open": 0.28}, "worried": {"brow_sad": 1.9, "brow_up": 0.8, "frown": 1.4, "jaw_open": 0.22},
-	"smug": {"smile": 1.4, "brow_down": 0.5, "blink": 0.48}, "happy": {"smile": 1.6, "brow_up": 1.6, "brow_sad": 0.9, "jaw_open": 0.62, "blink": 0.1}}
-const HEAD := {"": Vector3.ZERO, "angry": Vector3(13, 0, 0), "worried": Vector3(-2, 0, 13), "smug": Vector3(-12, 0, -13), "happy": Vector3(-13, 0, 9)}
+	"smug": {"smile": 1.4, "brow_down": 0.5, "blink": 0.48}, "happy": {"smile": 1.6, "brow_up": 1.8, "brow_sad": 1.2, "jaw_open": 0.5}}
+const HEAD := {"": Vector3.ZERO, "angry": Vector3(13, 0, 0), "worried": Vector3(-2, 0, 13), "smug": Vector3(-12, 0, -13), "happy": Vector3(4, 0, 9)}      # happy looks at you: tipped back, an open smile reads as a snarl
 const EARS := {"": 0.0, "angry": -30.0, "worried": 40.0, "smug": 0.0, "happy": -10.0}
 const PAWS := {"vig": {"": "think", "angry": "point_up", "worried": "head_grab", "smug": "", "happy": "salute"},
 	"blitzo": {"": "", "angry": "stamp_up", "worried": "head_grab", "smug": "think", "happy": "arms_up"},

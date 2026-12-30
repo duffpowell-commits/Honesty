@@ -505,8 +505,12 @@ func _draw_title(has_save: bool) -> void:
 		return
 	# Sideways: the name across the top, the crew in the middle, the buttons in a row along the bottom.
 	UI.logo(screen, W() / 2.0, 2, 268)
-	UI.label(screen, "THE FULL AUTOMATION", Vector2(0, 96), 28, UI.CREAM, UI.SLANT, W(), HORIZONTAL_ALIGNMENT_CENTER)
-	UI.label(screen, "A campaign in five arcs", Vector2(0, 136), 17, UI.DIM, UI.BODY, W(), HORIZONTAL_ALIGNMENT_CENTER)
+	# On one line: under it, the second one ran across Torque's head.
+	var name_w := UI.SLANT.get_string_size("THE FULL AUTOMATION", HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x
+	var line_w := name_w + 22.0 + UI.BODY.get_string_size("A campaign in five arcs", HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
+	UI.panel(screen, Rect2((W() - line_w) / 2.0 - 20.0, 95, line_w + 40.0, 38), UI.INK, -0.12)
+	UI.label(screen, "THE FULL AUTOMATION", Vector2((W() - line_w) / 2.0, 100), 26, UI.CREAM, UI.SLANT)
+	UI.label(screen, "A campaign in five arcs", Vector2((W() - line_w) / 2.0 + name_w + 22.0, 104), 18, UI.GOLD, UI.BODY)
 	var row := [["new", "NEW CAMPAIGN", UI.CREAM if has_save else UI.GOLD, 28], ["prologue", "PROLOGUE: THE MORNING", UI.DIM, 20]]
 	if has_save:
 		row.push_front(["continue", "CONTINUE", UI.GOLD, 28])
@@ -813,8 +817,8 @@ func _draw_roles(note: String) -> void:
 		var tw := cell.size.x - h - 18
 		var b := tap_button("", cell, "role:" + r, role.color.darkened(0.62), 18)
 		UI.portrait(b, who, Rect2(10, 8, h - 28, h - 28))
-		UI.label(b, role.name.to_upper() + " · " + D.FOX[who].name + " Lv %d" % state.data.foxes[who].lv, Vector2(h, 4), 19, role.color, UI.SLANT, tw)
-		UI.label(b, role.text, Vector2(h, 34), 14, UI.CREAM, UI.BODY, tw)
+		UI.label(b, role.name.to_upper() + " · " + D.FOX[who].name + " Lv %d" % state.data.foxes[who].lv, Vector2(h, 11), 19, role.color, UI.SLANT, tw)
+		UI.label(b, role.text, Vector2(h, 39), 14, UI.CREAM, UI.BODY, tw)
 		var kit := []
 		for s in state.kit(who, r):
 			kit.append(D.SKILL[s].name)
@@ -845,8 +849,8 @@ func _draw_pick(title: String, pool: Array, animate: bool) -> void:
 		var b := tap_button("", cell, id, Color(D.FOX[id].color, 0.95), 20)
 		var ink: Color = UI.style(Color(D.FOX[id].color, 0.95)).ink()
 		UI.portrait(b, id, Rect2(8, 6, h - 22, h - 22))
-		UI.label(b, "%s  Lv %d  ·  %s" % [D.FOX[id].name, state.data.foxes[id].lv, D.ROLE.get(state.role_of(id), {"name": "-"}).name], Vector2(h, 10), 24, ink, UI.SLANT, cell.size.x - h - 18)
-		UI.label(b, "HP %d/%d  SP %d/%d" % [state.hp_of(id), state.stats_of(id).mhp, state.sp_of(id), state.stats_of(id).msp], Vector2(h, 46), 16, ink, UI.MONO)
+		UI.label(b, "%s  Lv %d  ·  %s" % [D.FOX[id].name, state.data.foxes[id].lv, D.ROLE.get(state.role_of(id), {"name": "-"}).name], Vector2(h, 18), 24, ink, UI.SLANT, cell.size.x - h - 18)
+		UI.label(b, "HP %d/%d  SP %d/%d" % [state.hp_of(id), state.stats_of(id).mhp, state.sp_of(id), state.stats_of(id).msp], Vector2(h, 54), 16, ink, UI.MONO)
 		if animate:
 			UI.slide_in(b, Vector2(W(), 0), 0.2, k * 0.04)
 
@@ -1569,7 +1573,7 @@ func _draw_day_menu() -> void:
 	UI.label(screen, "STUDIO DAY %d of %d · %s" % [day, D.DAYS_BETWEEN, D.SLOTS[state.data.slot].to_upper()], Vector2(20, 18 if tall else 12), 28 if tall else 26, UI.GOLD, UI.SLANT, W() - 40)
 	UI.label(screen, "Budget %d · %d slots left before %s%s" % [state.data.cash, state.days_left(), D.ARCS[state.data.arc + 1].title, "\nThe crew is TIRED (-20% HP next arc). Rest clears it." if state.data.tired else ""], Vector2(20, 60 if tall else 48), 17 if tall else 16, UI.CREAM, UI.BODY, W() - 40)
 	var y := 150.0
-	var h := minf(84.0, (H() - 170) / DAY_ACTS.size())
+	var h := minf(100.0, (H() - 170) / DAY_ACTS.size())
 	var top := 112.0
 	var cw := (W() - 32.0) / 3.0
 	var ch := minf(120.0, (H() - top - 8.0) / 3.0)
@@ -1579,8 +1583,8 @@ func _draw_day_menu() -> void:
 		var ok := state.can_do(act)
 		var cell := Rect2(16, y, W() - 32, h - 8) if tall else Rect2(16 + (k % 3) * cw, top + (k / 3) * ch, cw - 10, ch - 10)
 		var b := tap_button("", cell, act, UI.GOLD if ok else UI.DIM, 20, ok)
-		UI.label(b, a.name.to_upper() + ("  (free)" if a.get("free", false) else ""), Vector2(16, 2), 24 if tall else 22, UI.INK if ok else UI.DIM, UI.SLANT, 0.0 if tall else cell.size.x - 24)
-		UI.label(b, a.text, Vector2(16, 32), 17 if tall else 15, UI.INK if ok else UI.DIM, UI.BODY, W() - 70 if tall else cell.size.x - 28)
+		UI.label(b, a.name.to_upper() + ("  (free)" if a.get("free", false) else ""), Vector2(16, 9 if tall else 7), 24 if tall else 22, UI.INK if ok else UI.DIM, UI.SLANT, 0.0 if tall else cell.size.x - 24)
+		UI.label(b, a.text, Vector2(16, 40 if tall else 35), 17 if tall else 15, UI.INK if ok else UI.DIM, UI.BODY, W() - 70 if tall else cell.size.x - 28)
 		y += h
 
 func _auto_day() -> String:
