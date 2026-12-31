@@ -171,12 +171,12 @@ static func tip(enc: String, b: Core) -> Array:
 			var left: int = foe.down_hits - foe.hits
 			return ["weak", "%s hates %s. It's big, so it takes three hits like that to fall over: %s to go. Tap SKILL, then %s." % [
 				foe.name, D.TYPE_NAMES[D.SKILL[hit.skill].type], ["none", "one", "two", "three"][left], name]]
-		return ["weak", "%s hates %s. Tap SKILL, then %s: it falls over and %s goes again." % [foe.name, D.TYPE_NAMES[D.SKILL[hit.skill].type], name, u.name]]
+		return ["weak", "%s hates %s. Tap SKILL, then %s: it falls over and %s gets a rerun." % [foe.name, D.TYPE_NAMES[D.SKILL[hit.skill].type], name, u.name]]
 	if b.extra:
 		for i in b.front:
 			var theirs := weak_move(b, i)
 			if b.can_baton(i) and not theirs.is_empty():
-				return ["baton", "%s has nothing %s hates, but %s does. Tap BATON PASS to hand over this go. It hits harder, too." % [u.name, b.units[theirs.target].name, b.units[i].name]]
+				return ["baton", "%s has nothing %s hates, but %s does. Tap PUSH COMMIT, then PUSH TO %s, to hand over the rerun. It hits harder, too." % [u.name, b.units[theirs.target].name, b.units[i].name, b.units[i].name.to_upper()]]
 	var dark := up.filter(func(i): return not reads(b, i))
 	if not dark.is_empty():
 		var who: String = b.units[dark[0]].name

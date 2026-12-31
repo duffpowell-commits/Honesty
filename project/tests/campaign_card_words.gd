@@ -3,6 +3,9 @@ extends SceneTree
 ## inside its card, clear of the others and of the card's own words, and big enough for a thumb. The answers come from
 ## campaign.gd itself and from the events, so a new card is checked without being added here.
 ##
+## And no words a player can read still call the two moves by their old names (Duff, Dec 30: Baton Pass is PUSH COMMIT,
+## One More is RERUN; the code keeps the old ones).
+##
 ##   godot --headless --path project --script res://tests/campaign_card_words.gd      # CAMPAIGN CARD WORDS PASS
 
 const Campaign = preload("res://campaign/campaign.gd")
@@ -45,7 +48,32 @@ func every_card() -> Array:
 		["Retry the fight", "Change the lineup, then retry", "Switch to Safe Mode and retry", "Save and quit to title"]])
 	return out
 
+## Every piece of text in the game's own scripts, comments left out.
+func old_names() -> void:
+	var literal := RegEx.create_from_string("\"(?:[^\"\\\\]|\\\\.)*\"")
+	var old := RegEx.create_from_string("(?i:baton[ -]?pass|pass(es|ed)? (the )?baton)|\\bBATON\\b|\\bBaton\\b|ONE MORE(?! LOOK)|One More")
+	var texts := 0
+	var folders := ["res://campaign", "res://episode", "res://"]
+	for folder in folders:
+		for file in DirAccess.get_files_at(folder):
+			if not file.ends_with(".gd"):
+				continue
+			for line in FileAccess.get_file_as_string(folder.path_join(file)).split("\n"):
+				if line.strip_edges().begins_with("#"):
+					continue
+				var at := 0
+				for m in literal.search_all(line):
+					if "#" in line.substr(at, m.get_start() - at):      # the rest of the line is a comment
+						break
+					at = m.get_end()
+					texts += 1
+					if old.search(m.get_string()) != null:
+						bad("%s still says %s" % [file, m.get_string()])
+	if texts < 3000:
+		bad("only %d texts read: this check no longer reads them right" % texts)
+
 func run() -> void:
+	old_names()
 	for shape in SHAPES:
 		var game: Campaign = Dashboard.ClearProbe.new()
 		root.add_child(game)

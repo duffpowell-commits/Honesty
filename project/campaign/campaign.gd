@@ -456,7 +456,7 @@ func _main() -> void:
 				progress.append("done")
 				if autoplay:
 					return
-				await card("CAMPAIGN COMPLETE", "The loop stays open.\nBattles: %d · Losses: %d · SHIP ITs: %d · Baton passes: %d · Dual techs: %d" % [
+				await card("CAMPAIGN COMPLETE", "The loop stays open.\nBattles: %d · Losses: %d · SHIP ITs: %d · Commits pushed: %d · Dual techs: %d" % [
 					state.data.stats.battles, state.data.stats.losses, state.data.stats.all_outs, state.data.stats.batons, state.data.stats.duals],
 					[["title", "Title screen"]])
 				if await _leave():

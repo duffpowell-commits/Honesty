@@ -57,14 +57,14 @@ func warnings(one_more: bool) -> void:
 		view._show_menu("main")
 		await process_frame
 		var offered: Array = view.menu.get_children().filter(func(b): return b is Button and not b.is_queued_for_deletion()).map(func(b): return b.text)
-		for want in ["SHIP IT!", "BATON PASS"]:
+		for want in ["SHIP IT!", "PUSH COMMIT"]:
 			ok((want in offered) == one_more, "%s with%s One More: %s" % [want, "" if one_more else "out", offered])
 		if one_more:
 			for l in view.menu.get_children():
-				if l is Label and l.text == "ONE MORE":
+				if l is Label and l.text == "RERUN":
 					for n in view.top.get_children() + view.menu.get_children():
 						if n != l and (n is Panel or n is Button) and not n.is_queued_for_deletion():
-							ok(not n.get_global_rect().intersects(ink_of(l)), "ONE MORE %s runs into %s" % [ink_of(l), n.get_global_rect()])
+							ok(not n.get_global_rect().intersects(ink_of(l)), "RERUN %s runs into %s" % [ink_of(l), n.get_global_rect()])
 		for told in [true, false]:
 			spare.ko = not told
 			ok(core.harness_live() == told, "the Harness is %s" % core.harness_live())
@@ -179,7 +179,7 @@ func warned(which: String, boss: Dictionary, told: bool) -> void:
 	var l: Label = view.intel
 	var count: Label = null
 	for n in view.top.get_children():
-		if n is Label and not n.is_queued_for_deletion() and n.text.begins_with("BATON PASSES"):
+		if n is Label and not n.is_queued_for_deletion() and n.text.begins_with("COMMITS PUSHED"):
 			count = n
 	if boss == COUNT:
 		ok(count != null and l == null, "%s: the count is missing, or a warning isn't" % which)
@@ -218,7 +218,7 @@ func warned(which: String, boss: Dictionary, told: bool) -> void:
 func banners() -> void:
 	var lines := ["BOSS FIGHT", "YOU GO FIRST", "AMBUSH!", "ENCOUNTER", "CLEAR!", "THE CREW IS DOWN", "SHIPPED", "Everyone's down! SHIP IT?"]
 	for e in D.ENEMY.values():
-		lines.append_array(["SCAN: " + e.name, e.name + " stops holding back.", e.name + ": ONE MORE", "GUARD HOOK caught " + e.name])
+		lines.append_array(["SCAN: " + e.name, e.name + " stops holding back.", e.name + ": RERUN", "GUARD HOOK caught " + e.name])
 		if e.get("big", "") != "":
 			lines.append(e.name + " is winding up " + D.SKILL[e.big].name + "!")
 	for k in D.SKILL.values():
