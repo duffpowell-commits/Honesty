@@ -68,6 +68,8 @@ var deco := Node3D.new()
 var fx := Node3D.new()
 var arrow: Label3D      # over whoever's turn it is
 var marked := ""               # their key
+var quiet := 0.0               # how long since anybody in the ring did anything
+var last_fidget := 0
 
 func _ready() -> void:
 	env.background_mode = Environment.BG_COLOR
@@ -116,6 +118,22 @@ func go_studio(won := -1, arc_color := Color(0, 0, 0, 0)) -> void:
 		var m: StandardMaterial3D = glow.material_override
 		m.albedo_color = Color(arc_color, 0.34)
 	sun_back.light_color = Color("#9fcfef").lerp(arc_color, 0.55) if glow.visible else Color("#9fcfef")
+
+## The prologue happens in the morning, and the studio's windows are painted for the night: first light goes over them, just
+## inside the glass and behind the bars. (tools/sets/morning.py paints it, tools/sets/office.py says where the panes are.)
+func morning() -> void:
+	for pane in [[Vector2(2.7, 3.75), Vector3(0, 3.2, -6.505), 0.0], [Vector2(1.8, 2.8), Vector3(-7.085, 2.8, 0.3), PI / 2.0], [Vector2(1.8, 2.8), Vector3(-7.085, 2.8, 2.9), PI / 2.0]]:
+		var sky := MeshInstance3D.new()
+		var quad := QuadMesh.new()
+		quad.size = pane[0]
+		sky.mesh = quad
+		sky.position = pane[1]
+		sky.rotation.y = pane[2]
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.albedo_texture = preload("res://sets/morning.webp")
+		sky.material_override = m
+		places.office.add_child(sky)
 
 ## An arc's own place: its story scenes and the field map behind the glass.
 func go_arc(a: Dictionary) -> void:
@@ -344,6 +362,35 @@ func stand_ready(key: String, on := true) -> void:
 		a.fights = on
 		a.beats.ready(on and not reduced)
 
+## Nearly out of health, or not any more: it shows in how he stands.
+func spent(key: String, on: bool) -> void:
+	if actors.has(key) and actors[key].get("beats") != null:
+		actors[key].beats.spent = on
+
+## Nobody has asked anything of him for a while: he does what he does. One at a time, and never the one who's up.
+const QUIET := 3.5
+func _fidget(delta: float) -> void:
+	if reduced:
+		return
+	quiet += delta
+	var who := []
+	for k in actors:
+		var a: Dictionary = actors[k]
+		if a.get("beats") == null or not a.get("fights", false):
+			continue
+		if a.beats.clip in a.beats.HELD:              # out cold, or behind his guard: that isn't anything going on
+			continue
+		if a.beats.clip != "" or a.act.pose_name != "" or (a.trip != null and a.trip.is_valid()):
+			quiet = 0.0
+			return
+		if k != marked and not a.ko and not a.down and not a.beats.spent and a.root.visible:
+			who.append(k)
+	if who.is_empty() or quiet < QUIET:
+		return
+	last_fidget += 1
+	actors[who[last_fidget % who.size()]].beats.start("fidget")
+	quiet = 0.0
+
 func talk(key: String, seconds: float, words := "") -> void:
 	var a: Dictionary = actors.get(key, {})
 	if a.get("act") != null:
@@ -384,8 +431,9 @@ func _process(delta: float) -> void:
 			continue
 		if a.mover != null:
 			# Reduced motion: a fox who is standing holds that pose; the idle's breathing doesn't run.
-			a.mover.step(0.0 if reduced and a.mover.state() == "idle" else delta)
-			a.beats.step(delta, reduced)
+			if a.act.frozen.is_empty():
+				a.mover.step(0.0 if reduced and a.mover.state() == "idle" else delta)
+				a.beats.step(delta, reduced)
 			a.act.apply(delta)
 			_trail(a)
 		if a.stars != null:
@@ -397,6 +445,7 @@ func _process(delta: float) -> void:
 		arrow.visible = marked != "" and actors.has(marked) and actors[marked].root.visible
 		if arrow.visible:
 			arrow.position = head(marked) + Vector3(sin(actors[marked].yaw), 0, cos(actors[marked].yaw)) * 0.12 + Vector3(0, actors[marked].height * 0.15 + 0.2 + (0.0 if reduced else absf(sin(clock * 3.2)) * 0.1), 0)
+	_fidget(delta)
 	shake = maxf(0.0, shake - delta * 2.5)
 	var jitter := Vector3.ZERO
 	if shake > 0.0 and not reduced:
@@ -617,6 +666,7 @@ func shot_foe(key: String, time := 0.5, by := "") -> void:
 ## A blow, from the side: whoever throws it and whoever gets it, both in the picture from the wind-up to the hit.
 ## (From behind the crew, a fox hid his own paws and the hit itself; Duff, Dec 30: "they need combat animations".)
 const STRIKE_BACK := 4.3
+const FUR := 0.15              # from the middle of a fox to the front of him
 const ROOM := Rect2(-4.3, -3.2, 8.6, 9.0)      # where a camera can stand: x and z, clear of the desks and the walls
 func shot_strike(key: String, target_key: String, time := 0.3, move := "attack") -> void:
 	var a: Dictionary = actors[key]
@@ -635,29 +685,27 @@ func shot_strike(key: String, target_key: String, time := 0.3, move := "attack")
 	var back := (STRIKE_BACK if not tall() else 3.3) + maxf(b.height - 1.9, 0.0) * 1.1 + lift * 1.3 + ((1.9 if tall() else 0.9) if room else 0.0)
 	var best := Vector3.ZERO
 	var least := INF
-	for k in 24:
-		var turn := (30.0 + (k / 2) * 10.0) * (1.0 if k % 2 == 0 else -1.0)      # 30 to 140 degrees round from behind him
-		for near: float in [1.0, 0.85]:
-			var off: Vector3 = (-way).rotated(Vector3.UP, deg_to_rad(turn)) * back * near
-			var eye: Vector3 = at + off + Vector3(0, 0.75, 0)
-			var cost: float = (1.0 - near) * 3.0 + absf(absf(turn) - 72.0) / 30.0
-			var from := Vector2(eye.x, eye.z)
-			if not ROOM.has_point(from):
-				cost += 2.0 + from.distance_to(from.clamp(ROOM.position, ROOM.end)) * 6.0
-			cost += from.distance_to(Vector2(cam_pos.x, cam_pos.z)) * 0.12      # and the camera shouldn't have to fly
-			for o in actors:
-				if o == key or o == target_key or not actors[o].root.visible or (actors[o].ko and actors[o].kind == "enemy"):
-					continue
-				var there := Vector2(actors[o].home.x, actors[o].home.z) - from
-				var ahead := there.dot(Vector2(-off.x, -off.z).normalized())
-				var aside := absf(there.cross(Vector2(-off.x, -off.z).normalized()))
-				if there.length() < 0.8:
-					cost += 6.0
-				if ahead > 0.0 and ahead < back * near + 0.3 and aside < actors[o].girth + 0.3 + ahead * 0.2:
-					cost += 5.0 + 3.0 * (1.0 - aside / (actors[o].girth + 0.3 + ahead * 0.2))      # in front of them
-			if cost < least:
-				least = cost
-				best = eye
+	var land: Vector3 = b.home - way * minf(gap * 0.7, a.girth + 0.25 + b.girth)      # where he stands as it lands
+	for up: float in [0.0, 0.8, 1.6]:                # over their heads, when somebody is in front from every side
+		if least < 4.0:
+			break
+		for k in 24:
+			var turn := (30.0 + (k / 2) * 10.0) * (1.0 if k % 2 == 0 else -1.0)      # 30 to 140 degrees round from behind him
+			for near: float in [1.0, 0.85]:
+				var off: Vector3 = (-way).rotated(Vector3.UP, deg_to_rad(turn)) * back * near
+				var eye: Vector3 = at + off + Vector3(0, 0.75 + up, 0)
+				var cost: float = (1.0 - near) * 3.0 + absf(absf(turn) - 72.0) / 30.0 + up * 1.5
+				var from := Vector2(eye.x, eye.z)
+				if not ROOM.has_point(from):
+					cost += 2.0 + from.distance_to(from.clamp(ROOM.position, ROOM.end)) * 6.0
+				cost += from.distance_to(Vector2(cam_pos.x, cam_pos.z)) * 0.12      # and the camera shouldn't have to fly
+				if cost < least:                 # only then is it worth looking along
+					cost += 9.0 * _hidden(eye, land, a.height, key, target_key)
+				if cost < least and not room:
+					cost += 9.0 * _hidden(eye, b.home, b.height, key, target_key)
+				if cost < least:
+					least = cost
+					best = eye
 	if _in_the_way(best):
 		time = 0.0
 	if tall():
@@ -666,6 +714,30 @@ func shot_strike(key: String, target_key: String, time := 0.3, move := "attack")
 		var right := (at - best).cross(Vector3.UP).normalized()
 		frame(best, at - right * 0.4 + Vector3(0, 0.48, 0), time, 62)
 	last_shot = func(): if actors.has(key) and (room or actors.has(target_key)): shot_strike(key, target_key, 0.2, move)
+
+## How much of somebody standing at `spot` is behind the others from `eye`, 0 to 1: everybody but the two in it.
+func _hidden(eye: Vector3, spot: Vector3, height: float, key: String, target_key: String) -> float:
+	var from := Vector2(eye.x, eye.z)
+	var to := Vector2(spot.x, spot.z)
+	var far := from.distance_to(to)
+	var lost := 0.0
+	for o in actors:
+		var it: Dictionary = actors[o]
+		if o == key or o == target_key or not it.root.visible or (it.ko and it.kind == "enemy"):
+			continue
+		var there := Vector2(it.home.x, it.home.z)
+		var ahead := (there - from).dot((to - from) / far)
+		if from.distance_to(there) < 0.8:
+			lost += 1.0
+		if ahead <= 0.0 or ahead >= far - 0.1:
+			continue
+		var wide: float = it.girth + 0.25 if it.kind == "enemy" else 0.6
+		var aside := absf((there - from).cross((to - from) / far))
+		if aside > wide:
+			continue
+		var top: float = eye.y + (it.height - eye.y) * far / ahead      # as high up him as the one in front reaches
+		lost += clampf(top / height, 0.0, 1.0) * clampf((wide - aside) / 0.35, 0.0, 1.0)
+	return minf(lost, 1.0)
 
 ## The camera would fly right across the room, or through somebody: then the shot is a cut.
 func _in_the_way(to: Vector3) -> bool:
@@ -774,6 +846,8 @@ func lunge(key: String, target_key: String, kind := "melee", move := "attack", l
 	if kind == "melee":
 		far = maxf(gap * 0.3, gap - a.girth - 0.25 - (actors[target_key].girth if actors.has(target_key) else 0.4))
 	face(key, to, 0.1)
+	if a.rig != null and actors.has(target_key) and kind == "melee":      # so that what it hits with is what touches him
+		far = clampf(gap - FUR - a.rig.reach("heavy" if move == "heavy" else "attack"), gap * 0.06, gap - a.girth * 0.55 - 0.3)
 	if own:
 		return _strike(key, target_key, move, dir, far, late)
 	var go := from + dir * far
@@ -792,7 +866,7 @@ func lunge(key: String, target_key: String, kind := "melee", move := "attack", l
 		if a.has("rest") and not a.ko:
 			face_yaw(key, a.rest, 0.25))
 	if a.rig != null:
-		a.rig.act("attack")
+		a.rig.act("heavy" if move == "heavy" else "attack")
 	return 0.34   # the moment of impact
 
 ## A fox's own blow. He plants, winds up, leaves the floor, lands and lets go; his spot only travels while his paws
@@ -854,12 +928,21 @@ func _over(key: String, target_key: String, from: Vector3, to: Vector3) -> float
 	return high
 
 ## A spell-like move: wind-up pose and a hop, a ring of the move's colour.
-func cast(key: String, color: Color) -> float:
+func cast(key: String, color: Color, clip := "cast", move := "help") -> float:
 	var a: Dictionary = actors[key]
 	if a.rig != null:
-		a.rig.act("cast")
-	if _beat(key, "help", "happy"):
-		var f: Dictionary = a.beats.facts("help")
+		a.rig.act(clip)
+		if clip != "cast":                      # it does its own jumping
+			var after := create_tween()
+			after.tween_interval(0.38 if clip == "big" else 0.0)
+			after.tween_callback(func():
+				ring_burst(a.root.position + Vector3(0, 0.05, 0), color, 3.0 if clip == "big" else 1.4)
+				if clip == "big":
+					dust(a.home, 10)
+					shake = maxf(shake, 0.9))
+			return 0.38
+	if _beat(key, move, "happy"):
+		var f: Dictionary = a.beats.facts(move)
 		a.free = clock + f.len
 		var then := create_tween()
 		then.tween_interval(f.hit)
@@ -896,7 +979,7 @@ func flinch(key: String, color: Color, big := false, by := "", soft := false) ->
 		a.beats.keep = guarding(key)      # a blow he only shrugs off doesn't leave his guard up for the next one
 	var own: bool = lying or (a.beats != null and _beat(key, "block" if shut else ("stagger" if big else "hit"), "angry" if shut else "worried"))
 	if not own:
-		pose(key, "recoil", "worried")
+		pose(key, "recoil" if not guarding(key) else "cross", "worried" if not guarding(key) else "angry")
 	if a.trip != null and a.trip.is_valid():
 		a.trip.kill()
 	var t := create_tween()
@@ -913,10 +996,10 @@ func flinch(key: String, color: Color, big := false, by := "", soft := false) ->
 		t.tween_property(a.root, "position", a.home, 0.35).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
 	t.tween_callback(func():
 		if not own:
-			pose(key, "slump" if a.down else "")
+			pose(key, "slump" if a.down else ("cross" if guarding(key) else ""))
 		_calm(key))
 	if a.rig != null:
-		a.rig.act("hit")
+		a.rig.act("shrug" if soft else ("stagger" if big else "hit"))
 	var at := chest(key)
 	if actors.has(by) and by != key:              # on the side it came from; a fox's, where his paw is
 		at += (actors[by].root.global_position - a.root.global_position).normalized() * a.girth * 0.7
@@ -926,6 +1009,28 @@ func flinch(key: String, color: Color, big := false, by := "", soft := false) ->
 	burst(at, color if not shut else Color("#e9dcc0"), big)
 	sparks(at, color, 14 if big else 8)
 	shake = maxf(shake, 0.7 if big else 0.35)
+
+## An enemy does something about it without being shoved: a blow that did nothing, or one it liked, or good news.
+func react(key: String, clip: String) -> void:
+	if actors[key].rig != null:
+		actors[key].rig.act(clip)
+
+## It stands there holding a big one, until it lets go or is knocked out of it.
+func wind_up(key: String) -> void:
+	if actors[key].rig != null:
+		actors[key].rig.wind_up()
+
+## Nobody is left to stop them.
+func gloat() -> void:
+	for k in actors:
+		if actors[k].rig != null and not actors[k].ko:
+			actors[k].rig.cheer()
+
+## A move with nothing to land: the baton, a Scan. In reduced motion it is the pose he had for it before.
+func gesture(key: String, move: String, still: String, mood := "") -> void:
+	quiet = 0.0
+	if not _beat(key, move, mood):
+		pose(key, still, mood)
 
 ## Shut up tight until his next turn.
 func guard(key: String) -> void:
@@ -941,6 +1046,8 @@ func open_up(key: String) -> void:
 		actors[key].shut = false
 		if actors[key].beats.clip in ["guard", "block"]:
 			actors[key].beats.end()
+		if actors[key].act.pose_name == "cross":      # reduced motion's guard is a pose
+			pose(key, "")
 		_calm(key)
 
 func knock_down(key: String) -> void:
@@ -999,10 +1106,11 @@ func knock_out(key: String) -> void:
 			_tip(a, -0.55, 0.4, Tween.TRANS_BOUNCE)
 	else:
 		# It goes down its own way, then what is left of it folds into the floor.
+		var last: float = a.rig.lasts("fold" if a.rig.down else "ko")
 		a.rig.act("ko")
 		sparks(chest(key), Color("#ffe9c4"), 16)
 		var t := create_tween()
-		t.tween_interval(a.rig.player.get_animation("ko").length)
+		t.tween_interval(last)
 		t.tween_property(a.rig, "scale", Vector3(1.15, 0.05, 1.15), 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 		t.tween_callback(func(): a.root.visible = false)
 		ring_burst(a.root.position, Color("#ffe9c4"), 2.0)
@@ -1016,6 +1124,26 @@ func revive(key: String) -> void:
 	if not _beat(key, "revive", "happy"):
 		pose(key, "hero", "happy")
 	ring_burst(a.root.position, Color("#8fe3b4"), 1.5)
+
+## Claude's outage: he stops where he stands, gray, until he is switched on again.
+func switch_off(key: String, on: bool) -> void:
+	var a: Dictionary = actors[key]
+	if on:
+		a.beats.reset()
+		a.act.apply(0.0)
+	a.act.freeze(on)
+	Wardrobe.gray(a.mover.skel.get_parent(), on)
+
+## He came back as Fable: his third eye is lit.
+func light_eye(key: String, on: bool) -> void:
+	var a: Dictionary = actors[key]
+	var was: Node = a.mover.skel.get_node_or_null("lit_eye")
+	if was != null:
+		was.name = "gone"
+		was.queue_free()
+	if on:
+		var eye := Wardrobe.lit_eye(a.mover.skel)
+		eye.name = "lit_eye"
 
 func heal_fx(key: String) -> void:
 	if reduced:      # the number says it
@@ -1301,5 +1429,7 @@ func set_reduced(on: bool) -> void:
 				if clip != "" and (actors[k].down or actors[k].ko):
 					pose(k, "slump", "worried")
 					_tip(actors[k], -0.55 if actors[k].ko else -0.32, 0.0)
+				elif guarding(k):
+					pose(k, "cross", "angry")
 		if actors[k].rig != null:
 			actors[k].rig.still = on

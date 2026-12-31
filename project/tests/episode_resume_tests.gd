@@ -3,11 +3,13 @@ extends SceneTree
 ## leaving just after the win kept the win and lost the marks the next scene is about). Plays it for real, copies the
 ## save at each new line, button and card, then comes back from each copy: the same step is asked for, the table looks
 ## right, and it plays on to Incident 1. The copies include the instant a tap is taken, and the step to expect is
-## counted here, tap by tap, not read back from the game. Then every incident, left on its winning turn.
+## counted here, tap by tap, not read back from the game. Then every wave of every incident's fight, and saves from when the
+## incidents were puzzles: won, half way, or with nonsense in them.
 ##   godot --headless --path . --script res://tests/episode_resume_tests.gd
 ## Last line: EPISODE RESUME PASS or EPISODE RESUME FAIL.
 const Episode = preload("res://episode/episode.gd")
-const Rules = preload("res://episode/rules.gd")
+const Fights = preload("res://episode/fights.gd")
+const D = preload("res://campaign/data.gd")
 const STEPS := ["look", "mark", "lines"]      # the three taps
 const SAVE := "user://episode_resume_tests.cfg"
 var fails := 0
@@ -109,6 +111,22 @@ func to_line(chapter: String, secs := 240.0) -> bool:
 			tap()
 	return false
 
+## The record as it stands when `enc` begins.
+func before(enc: String) -> Dictionary:
+	var stats := Episode.fresh_stats()
+	stats.done = Episode.ORDER.slice(0, Episode.ORDER.find(enc)).filter(func(c): return c == "patty" or c in Episode.TITLES)
+	return stats
+
+## Taps through to the first turn of a fight.
+func to_fight(secs := 120.0) -> bool:
+	var end: float = ep.clock + secs
+	while ep.clock < end:
+		await process_frame
+		if ep.bout != null and ep.bout.view != null and ep.bout.layer.visible:
+			return true
+		tap()
+	return false
+
 func _run() -> void:
 	await open(written("patty", Episode.fresh_stats(), {}))
 	var moments: Array = []
@@ -154,29 +172,62 @@ func _run() -> void:
 	check(asks.size() == 3, "only came back to %s" % str(asks.keys()))
 	print("%d moments, %d different saves" % [moments.size(), kinds.size()])
 
-	# The other incidents, left on the winning turn: the next scene finds the room as it does after a win.
-	for i in Episode.ORDER.size() - 1:
-		var enc: String = Episode.ORDER[i]
-		var after: String = Episode.ORDER[i + 1]
-		if not enc in Episode.TITLES:
-			continue
-		var stats := Episode.fresh_stats()
-		stats.done = Episode.ORDER.slice(0, i).filter(func(c): return c == "patty" or c in Episode.TITLES)
-		var r := Rules.new()
-		r.start(enc, 1, enc in Episode.AS_FABLE)
-		r.outcome = "won"
-		r.chaos = 3                # won, but not tidily
-		await open(written(enc, stats.duplicate(true), r.to_dict()))
-		check(await to_line(after), "%s: left on the winning turn, never got to %s" % [enc, after])
-		var came_back := looks()
-		came_back["chaos"] = str(ep.stage.chaos_shown)
-		await open(written(after, stats.duplicate(true), {}, 3))
-		check(await to_line(after), "%s never started" % after)
-		var should := looks()
-		should["chaos"] = str(ep.stage.chaos_shown)
-		for k in should:
-			check(came_back.get(k) == should[k], "%s, left on the winning turn: %s is %s, should be %s" % [enc, k, came_back.get(k, "gone"), should[k]])
-		for k in came_back:
-			check(should.has(k), "%s, left on the winning turn: %s (%s) is still out" % [enc, k, came_back[k]])
+	# Left in any wave: Continue is in that wave, with its enemies, the crew whole, and no card or won wave again.
+	for enc in Fights.LIST:
+		for w in Fights.LIST[enc].waves.size():
+			await open(written(enc, before(enc), {"enc": enc, "wave": w}))
+			var card: String = ep.hud.card.get("title", "")
+			check((card == Episode.TITLES[enc][0]) == (w == 0), "%s, wave %d: came back to the card '%s'" % [enc, w + 1, card])
+			check(await to_fight(), "%s, wave %d: never got to the fight" % [enc, w + 1])
+			var foes: Array = ep.bout.view.core.alive(1).map(func(i): return ep.bout.view.core.units[i].id)
+			check(foes == Fights.LIST[enc].waves[w].foes.map(func(f): return f[0]), "%s, wave %d: came back to %s" % [enc, w + 1, foes])
+			check(ep.bout.view.core.front.all(func(i): return ep.bout.view.core.units[i].hp == ep.bout.view.core.units[i].mhp), "%s, wave %d: the crew came back hurt" % [enc, w + 1])
+			var kept := ConfigFile.new()
+			kept.load(SAVE)
+			check(kept.get_value("run", "rules").enc == enc and kept.get_value("run", "rules").wave == w, "%s, wave %d: the save now says %s" % [enc, w + 1, kept.get_value("run", "rules")])
+
+	# Left in a second wave, hurt and with one coffee poured: they are as hurt, and it is as gone, when it comes back (Vig,
+	# Dec 30: check what Continue makes of the first wave's costs). A hand-written one can't make them better than whole.
+	for odd in [false, true]:
+		var st := Fights.crew("backlog", "normal")
+		var left := {"foxes": {}, "items": {"coffee": 1}, "known": {"tick": {"break": true}}}
+		for id in D.FOXES:
+			left.foxes[id] = [11, 5] if not odd else ["x", 9999]
+		if odd:
+			left.items = {"coffee": 40, "nothing": 3}
+			left.known = 7
+		await open(written("backlog", before("backlog"), {"enc": "backlog", "wave": 1, "crew": left}))
+		check(await to_fight(), "a hurt crew never got to the fight")
+		var core: Object = ep.bout.view.core
+		for i in core.front:
+			var u: Dictionary = core.units[i]
+			if odd:
+				check(u.hp == u.mhp and u.sp <= u.msp, "an odd save gave %s %s HP and %s SP" % [u.id, u.hp, u.sp])
+			else:
+				check(u.hp == 11 and u.sp == 5, "%s came back with %d HP and %d SP, not 11 and 5" % [u.id, u.hp, u.sp])
+		check(core.items.get("coffee", 0) == (1 if not odd else Fights.LIST.backlog.coffee) and not core.items.has("nothing"), "came back with %s" % core.items)
+		var again := ConfigFile.new()
+		again.load(SAVE)
+		if not odd:
+			check(again.get_value("run", "rules").get("crew", {}).get("foxes", {}) == left.foxes, "and it isn't kept for the next time")
+
+	# Saves from the puzzles. Won: it stays won. Part way, or anything odd in it: that incident's fight, from its first wave,
+	# with its card and whoever it introduces (the Backlog puzzle had three waves of its own: Codex, Dec 30).
+	for enc in Fights.LIST:
+		var after: String = Episode.ORDER[Episode.ORDER.find(enc) + 1]
+		var old := {"enc": enc, "turns": 5, "context": 2, "chaos": 3, "outcome": "won", "wave": 0, "mistakes": 1}
+		await open(written(enc, before(enc).merged({"wrong": {enc: 1}}), old))
+		check(await to_line(after), "%s, an old save left on its winning turn, never got to %s" % [enc, after])
+		for odd in [["", 1], ["", 2], ["lost", 0], [7, "x"], ["", -4]]:
+			old.outcome = odd[0]
+			old.wave = odd[1]
+			await open(written(enc, before(enc), old))
+			check(ep.hud.card.get("title", "") == Episode.TITLES[enc][0], "%s, an old save part way (%s): came back to the card '%s'" % [enc, odd, ep.hud.card.get("title", "")])
+			check(await to_fight() and ep.fight.enc == enc and ep.fight.wave == 0, "%s, an old save part way (%s): came back to %s" % [enc, odd, ep.fight])
+			for k in 300:
+				if ep.bout.card != "":
+					break
+				await process_frame
+			check(ep.bout.card == Fights.LIST[enc].waves[0].meet[0], "%s, an old save part way (%s): nobody was introduced" % [enc, odd])
 	print("EPISODE RESUME PASS" if fails == 0 else "EPISODE RESUME FAIL (%d)" % fails)
 	quit(0 if fails == 0 else 1)

@@ -86,18 +86,17 @@ func _to_settings(c: Node) -> bool:
 
 # ---------------------------------------------------------------- files
 
-## The opening's own save, written by the opening: the second incident under way, two turns in.
+## The opening's own save, written by the opening: the first incident under way, in its second wave.
 func _opening_save(reduce: bool, sound: bool, turns := 9, carry := 2) -> Dictionary:
 	var ep := Episode.new()
 	ep.chapter = "green"
 	ep.carry = carry
-	ep.rules.start("green")
-	ep.rules.turns = 2
+	ep.fight = {"enc": "green", "wave": 1}
 	ep.stats.turns = turns
 	ep.stats.done = ["patty"]
 	ep.prefs = {"reduce": reduce, "large": true, "sound": sound}
 	ep._save()
-	var d: Dictionary = ep.rules.to_dict()
+	var d: Dictionary = ep.fight
 	ep.free()
 	return d
 
@@ -250,7 +249,7 @@ func _settings_hold() -> void:
 	await _close(c)
 	var now := _as_the_opening_reads_it()
 	check(now.resumes and now.chapter == "green" and now.carry == 2 and now.turns == 9 and now.done == ["patty"] and var_to_str(now.rules) == var_to_str(rules),
-		"after five switches the opening resumes the same incident, turn and score")
+		"after five switches the opening resumes the same incident, wave and score")
 	check(now.prefs == {"reduce": true, "large": true, "sound": false}, "and has the new settings, its own third one untouched")
 	c = await _open()
 	check(c.arena.reduced and not c.prefs.sound, "both still hold the next time")
@@ -446,7 +445,6 @@ func _nothing_stirs() -> void:
 	view.core = st.new_battle(team, 5, false)
 	view.arena = c.arena
 	view.game = c
-	view.lead = "vig"
 	c.layer.add_child(view)
 	view.stand()
 	var fox: String = view.keys[view.core.front[1]]

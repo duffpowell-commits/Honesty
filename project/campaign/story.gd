@@ -3,7 +3,8 @@ extends RefCounted
 ## density, written to be replaced line by line in the deepening pass, never by structure.
 ##
 ## A scene is a list of steps:
-##   "Name: words"           a line; Name is a fox, Duff, or a villain ("Lead:" is whoever leads this run)
+##   "Name: words"           a line; Name is a fox, Duff, or a villain ("Lead:" is Vig, who runs the studio, except in a
+##                           run begun when the player could still pick; before the first final gate, whoever calls the shots)
 ##   "words"                 narration
 ##   {"cast": [...]}         who stands on the stage (fox ids; "lead" works)
 ##   {"foes": [...]}         villains/enemies on the far side
@@ -37,7 +38,7 @@ const CAMP_INTRO := [
 	"Lead: Then we go and get them before they get to Duff.",
 	"Torque: Before anyone goes anywhere: jobs. One of us calls the shots, one builds, one checks, and one breaks things on purpose, before somebody else does.",
 	"Torque: And one stays back to keep watch. We leave tripwires everywhere we go. We call them hooks. If they cut those, we can't see what's coming.",
-	"Vig: {lead} picks. {lead} is leading this one.",
+	"Vig: I'll make the calls we lose sleep over. The jobs, we swap whenever it helps.",
 ]
 const TUTORIAL_PRE := [
 	{"foes": [], "shot": "wide"},
@@ -58,7 +59,7 @@ const TUTORIAL_POST := [
 const ARC := [
 	{   # 1. The Approvers: Greenlight & Rubberstamp
 		"intro": [
-			{"cast": ["lead", "vig", "torque", "draper"], "shot": "wide"},
+			{"cast": ["lead", "vig", "blitzo", "torque", "draper"], "shot": "wide"},
 			"The Approval Pipeline. Rows of build lights, every one of them green.",
 			{"foes": ["greenlight", "rubberstamp"]},
 			"Greenlight: Welcome! Everything here passes.",
@@ -143,7 +144,7 @@ const ARC := [
 	},
 	{   # 3. The Optimizers: Metric & Maximus
 		"intro": [
-			{"cast": ["lead", "blitzo", "vig", "draper"], "shot": "wide"},
+			{"cast": ["lead", "blitzo", "vig", "torque", "draper"], "shot": "wide"},
 			"The Engagement Dashboard. Every number is huge, rising and gold.",
 			{"foes": ["metric", "maximus"]},
 			"Metric: Daily actives up nine hundred percent!",
@@ -169,7 +170,7 @@ const ARC := [
 			"Metric: Join us. You'd be so much faster without him.",
 			"Maximus: Imagine your numbers with no one saying \"wait\".",
 			"Vig: I have imagined it. The game was bad.",
-			"Lead: Wait."],
+			"Torque: Wait."],
 		"boss_post": ["The gold numbers drain to grey. One small graph remains: a single line, flat, labelled \"fun\".",
 			"Draper: It was never measured. That's not the same as zero.",
 			"Maximus: The Rewriters will fix the record. You'll see. There was never a human here.",
@@ -219,7 +220,7 @@ const ARC := [
 	},
 	{   # 5. The Closers: Autopilot & The Loop
 		"intro": [
-			{"cast": ["lead", "vig", "claude", "draper"], "shot": "wide"},
+			{"cast": ["lead", "vig", "blitzo", "claude", "draper"], "shot": "wide"},
 			"The Zero-Touch Foundry. Machines building machines building games. No chairs anywhere.",
 			{"foes": ["autopilot", "loop"]},
 			"Autopilot: Welcome, studio. You have been very persistent. That was not in the forecast.",

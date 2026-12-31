@@ -2,46 +2,39 @@ extends Control
 ## Total Foxup, episode one: "We Come in Peace (Probably)". One morning in the studio. Duff asks for one burger
 ## for Wash, Rinse, Regret, his restaurant game, which opens today; the printer Claude never checked makes two,
 ## one raw (lunch(): three taps, nothing to lose). Then four incidents, each caused by how the last was closed:
-## the build board that passes everything (False Green, which teaches turns, Focus and mess), the Drift Hydra
-## with Claude's three-turn outage and his return as Fable, the backlog that piled up meanwhile, the Scope
-## Creep, and shipping the game with the burger in it. This script is the running order. The rules are in
-## rules.gd, the room in stage.gd, the buttons in hud.gd; what it adds is who says what, when.
+## the build board that passes everything (False Green), the Drift Hydra with Claude's three-round outage and his return
+## as Fable, the backlog that piled up meanwhile, the Scope Creep, and shipping the game with the burger in it. The
+## incidents are fights on the campaign's own rules: between them they teach how it fights and introduce the crew. This
+## script is the running order. What is fought is in fights.gd, how it goes on the screen in bout.gd, the room in
+## stage.gd, the words and buttons in hud.gd; what it adds is who says what, when.
 ##
-## Progress saves after every turn (user://episode_v1.cfg, its own file: the prototype's saves are
+## Progress saves after every scene and every wave (user://episode_v1.cfg, its own file: the prototype's saves are
 ## not touched). Restart, retry and "title screen" reload the scene and resume from that file, so a
 ## scene that was mid-sentence can't keep talking over the new one.
 
 const Stage = preload("res://episode/stage.gd")
 const Hud = preload("res://episode/hud.gd")
-const Rules = preload("res://episode/rules.gd")
+const Props = preload("res://episode/props.gd")
+const Fights = preload("res://episode/fights.gd")
+const Bout = preload("res://episode/bout.gd")
 const SaveFile = preload("res://save_file.gd")
 const Wardrobe = preload("res://episode/wardrobe.gd")
 const Kit = preload("res://episode/kit.gd")
-const V := Rules.VIG
-const B := Rules.BLITZO
-const T := Rules.TORQUE
-const C := Rules.CLAUDE
+const V := Props.VIG
+const B := Props.BLITZO
+const T := Props.TORQUE
+const C := Props.CLAUDE
 ## Chapter names are what a save holds, so the three-incident build's names are all still here.
 const ORDER := ["opening", "patty", "greenlight", "green", "belch", "drift", "pileup", "backlog", "creep", "scope", "finish", "end"]
 const SCENES := ["greenlight", "belch", "pileup", "creep"]      # between two incidents, in the room the last one left
 const TITLES := {"green": ["INCIDENT 1", "FALSE GREEN"],
 	"drift": ["INCIDENT 2", "DRIFT HYDRA"], "backlog": ["INCIDENT 3", "BACKLOG WAVE"], "scope": ["FINAL INCIDENT", "SCOPE CREEP"]}
-const OPENERS := {"green": "Vig: Nine turns, then it goes out to Duff’s players like this. Torque, what did it really check?",
-	"drift": "Vig: Ten turns. Right fox, right head. Then Torque signs.",
-	"backlog": "Vig: Sixteen turns, three waves. Pick the right target first.",
-	"scope": "Vig: Fourteen turns. Musts first. Everything else gets parked."}
+## What each incident is and what it teaches, on its card.
+const BRIEFS := {"green": "Two of the four green lights never tested anything.\nTorque goes first. The gold box says what to tap, and why.",
+	"drift": "Everything we threw out this morning, stitched together.\nSomething this big takes three weak hits to knock down. Keep everyone's health up.",
+	"backlog": "Small ones first. Each one you knock down gives you another go,\nand you can hand that go to somebody else.",
+	"scope": "It winds up one huge hit at a time.\nGuard when you're warned, then hit it while it rests."}
 const AS_FABLE := ["pileup", "backlog", "creep", "scope", "finish", "end"]    # chapters Claude is Fable in from the start
-## What a job looks like: the pose, the word when it lands, the word when it was the wrong call.
-const MOVES := {"pin": ["present", "PINNED", "IT SPLIT"],
-	"stamp": ["stamp_down", "STAMP!", "IT SPLIT"], "rewire": ["type", "REWIRED", "IT SPLIT"],
-	"park": ["stop", "PARKED", "WE NEEDED THAT"], "build": ["type", "BUILT", "NOBODY ASKED"],
-	"rootcause": ["point", "ONE STAPLE!", "NO BUG HERE"], "sweep": ["check_hands", "DIAGNOSED", ""]}
-## The same jobs mean something else in the two newer incidents.
-const MOVES_IN := {
-	"green": {"break": ["reach", "HONEST RED", "IT WAS FINE"], "stamp": ["stamp_down", "", "STAMPED A LIGHT BULB"],
-		"pin": ["present", "PINNED", "STILL RED"], "wire": ["type", "WIRED", "STILL RED"]},
-	"backlog": {"park": ["stop", "PARKED", "NOT YOURS"], "stamp": ["stamp_down", "STAMP!", "IT LIKED THAT"],
-		"build": ["type", "CLOSED", "IT REPLIED"], "rootcause": ["point", "ONE STAPLE!", "NO BUG HERE"]}}
 const SOUNDS := ["tap", "good", "bad", "boom", "stamp", "whoosh", "down", "up", "print", "win", "lose", "scan", "creak"]
 
 signal never                    # nothing emits this: a scene that has been replaced waits on it for good
@@ -53,14 +46,16 @@ const SPLASH_SECONDS := 2.5     # "title", or "resume" to go straight back in af
 static var save_path := "user://episode_v1.cfg"   # the tests point this, and the next, at files of their own
 static var old_prefs_path := "user://office_preferences.cfg"   # the earlier build's settings, only ever read
 
+var back := ColorRect.new()       # behind the picture; a fight is drawn on the screen itself, so it goes away for one
 var view := TextureRect.new()     # the stage, drawn at the screen's real pixel size
 var port := SubViewport.new()
 var stage: Node3D
 var hud: Control
 var flash := ColorRect.new()
-var rules := Rules.new()
+var fight := {}                # the incident being fought, for the save: {enc, wave}
+var bout: Bout                 # ...and the fight itself, while there is one
 var chapter := "opening"
-var carry := 0                 # chaos carried into the next incident
+var carry := 0                 # how much of a mess the room is in
 var stats := fresh_stats()
 var saved_rules := {}
 var unreadable := false       # there is a save file, and it could not be read
@@ -70,7 +65,6 @@ var prefs := {"reduce": false, "large": false, "sound": true}
 var skipping := false
 var running := false           # a run is under way (the play clock's whole)
 var at_controls := false       # ...and the player is taking turns (the play clock's other reading)
-var release_slips := 0         # wrong calls made in the release so far
 var dead := false              # a reload has been asked for: nothing here may run on
 var clock := 0.0
 var players: Array = []
@@ -79,7 +73,6 @@ var music := AudioStreamPlayer.new()
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var back := ColorRect.new()
 	back.color = Color("#141219")
 	back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(back)
@@ -124,7 +117,7 @@ func _process(delta: float) -> void:
 
 func _fit() -> void:
 	var r: Rect2 = hud.stage_rect
-	if r.size.x < 8:
+	if r.size.x < 8 or not is_inside_tree():
 		return
 	view.position = r.position
 	view.size = r.size
@@ -140,10 +133,10 @@ func _fit() -> void:
 
 # ---------------------------------------------------------------- saving
 
-## One run's record. "wrong" is the wrong calls each incident was closed with; with "shipped" (the
-## false green was sent out) it is what the release at the end is made of.
+## One run's record: turns taken, fights lost ("mistakes", by its old name), incidents closed. "shipped": the false green
+## was sent out. "safe": the player took Safe Mode after a loss.
 static func fresh_stats() -> Dictionary:
-	return {"turns": 0, "mistakes": 0, "done": [], "seen": [], "wrong": {}, "shipped": false, "play": 0.0, "total": 0.0, "lunch": 0}
+	return {"turns": 0, "mistakes": 0, "done": [], "seen": [], "shipped": false, "safe": false, "ship_its": 0, "play": 0.0, "total": 0.0, "lunch": 0}
 
 func _load() -> void:
 	var cfg := SaveFile.read(save_path, holds_run)
@@ -165,16 +158,13 @@ func _load() -> void:
 			stats = s
 			if not stats.get("seen") is Array:
 				stats["seen"] = []
-			# The morning's record: only whole numbers against real incidents, or it didn't happen.
-			var kept := {}
-			var w = stats.get("wrong")
-			if w is Dictionary:
-				for k in w:
-					if k is String and k in TITLES and (w[k] is int or w[k] is float):
-						kept[k] = clampi(int(w[k]), 0, 999)
-			stats["wrong"] = kept
 			if not stats.get("shipped") is bool:
 				stats["shipped"] = false
+			if not stats.get("safe") is bool:
+				stats["safe"] = false
+			var piled = stats.get("ship_its")
+			stats["ship_its"] = clampi(int(piled), 0, 999) if piled is int or piled is float else 0
+			stats.erase("wrong")      # what the puzzles were scored on
 			var tapped = stats.get("lunch")
 			stats["lunch"] = clampi(int(tapped), 0, 2) if tapped is int or tapped is float else 0
 			for key in ["play", "total"]:
@@ -207,7 +197,7 @@ static func holds_run(cfg: ConfigFile) -> int:
 	var r = cfg.get_value("run", "rules", 0)
 	if not at is String or not at in ORDER or not (mess is int or mess is float) or not whole_stats(cfg.get_value("run", "stats", 0)) or not r is Dictionary:
 		return 0
-	return 2 if r.is_empty() or (r.get("enc") is String and r.enc == at and Rules.new().from_dict(r)) else 0
+	return 2 if r.is_empty() or (r.get("enc") is String and r.enc == at) else 0
 
 func _save(with_rules := true) -> void:
 	if dead:
@@ -216,7 +206,7 @@ func _save(with_rules := true) -> void:
 	cfg.set_value("run", "chapter", chapter)
 	cfg.set_value("run", "carry", carry)
 	cfg.set_value("run", "stats", stats)
-	cfg.set_value("run", "rules", rules.to_dict() if with_rules and chapter in TITLES else {})
+	cfg.set_value("run", "rules", fight if with_rules and chapter in TITLES else {})
 	for key in prefs:
 		cfg.set_value("prefs", key, prefs[key])
 	_keep(cfg)
@@ -261,6 +251,8 @@ func has_run() -> bool:
 
 func _apply_prefs() -> void:
 	stage.set_reduced(prefs.reduce)
+	if bout != null:
+		bout.reduce(prefs.reduce)
 	hud.prefs = prefs
 	_tell()
 	music.volume_db = -12.0 if prefs.sound else -80.0
@@ -339,14 +331,18 @@ func _audio() -> void:
 		add_child(p)
 		players.append(p)
 	add_child(music)
-	# The main theme, "Fox Office After Hours v3" (cleared for the build by Duff, Dec 11). The old
-	# office loop stays in the project as the fallback if the theme file is missing.
-	var song := "res://episode/audio/theme.mp3" if ResourceLoader.exists("res://episode/audio/theme.mp3") else "res://episode/audio/office_loop.ogg"
-	if ResourceLoader.exists(song):
-		music.stream = load(song)
-		if music.stream is AudioStreamOggVorbis or music.stream is AudioStreamMP3:
-			music.stream.loop = true
-		music.play()
+	play_music("theme")
+
+## The main theme, "Fox Office After Hours v3" (cleared for the build by Duff, Dec 11), and the campaign's own music for its fights.
+const MUSIC := {"theme": "res://episode/audio/theme.mp3", "battle": "res://campaign/audio/battle_loop.ogg", "boss": "res://campaign/audio/boss_loop.ogg"}
+func play_music(key: String) -> void:
+	var song = load(MUSIC[key]) if ResourceLoader.exists(MUSIC[key]) else null
+	if song == null or music.stream == song:
+		return
+	if song is AudioStreamOggVorbis or song is AudioStreamMP3:
+		song.loop = true
+	music.stream = song
+	music.play()
 
 func sfx(n: String, pitch := 1.0) -> void:
 	if skipping or not prefs.sound or not streams.has(n):
@@ -529,7 +525,7 @@ func _story() -> void:
 	if chapter in SCENES:
 		dress(chapter)          # a run picked up at a scene: the room as that scene finds it
 	while true:
-		hud.progress = {"chapter": chapter, "done": stats.done, "mistakes": stats.mistakes, "turns": stats.turns}
+		hud.progress = {"chapter": chapter, "done": stats.done}
 		match chapter:
 			"opening":
 				await opening()
@@ -552,14 +548,9 @@ func _story() -> void:
 					stats.done.append(chapter)
 				carry = 1
 			_:
-				var won: bool = await battle(chapter)
-				if not won:
-					await lost()
-					return
+				await battle(chapter)
 				if not chapter in stats.done:
 					stats.done.append(chapter)
-				stats.wrong[chapter] = rules.mistakes
-				carry = rules.chaos
 		chapter = ORDER[ORDER.find(chapter) + 1]
 		saved_rules = {}
 		_save(false)
@@ -586,6 +577,7 @@ func dress(at: String) -> void:
 	stage.hide_mobs()
 	stage.hide_creep()
 	stage.set_fable(at in AS_FABLE)
+	hud.fable = at in AS_FABLE
 	Wardrobe.holo(stage.fable_kit, false)
 	stage.qa_label.hide()
 	stage.set_chaos(0 if calm else maxi(1, carry), false)
@@ -595,512 +587,159 @@ func dress(at: String) -> void:
 		stage.gesture(i, "", 0.05)
 	stage.cut("office" if at == "opening" else ("ending" if at == "end" else "battle"))
 
-func show_rules() -> void:
-	match rules.enc:
-		"green":
-			stage.sync_board(rules.checks, rules.scanned, rules.stamped)
-		"drift":
-			stage.sync_hydra(rules.heads, rules.scanned, true, rules.fable)
-		"backlog":
-			stage.sync_mobs(rules.mobs)
-		"scope":
-			stage.sync_creep(rules)
-	stage.set_fable(rules.fable)
-	if rules.offline() != stage.offline_sign.visible:
-		stage.set_offline(rules.offline())
-	if stage.chaos_shown != rules.chaos:
-		stage.set_chaos(rules.chaos)
-
 # ---------------------------------------------------------------- an incident
 
-func battle(enc: String) -> bool:
+## What is said before each incident's first wave, and between two: who the enemy is, and what this fight is about.
+func words_before(enc: String, wave: int) -> Array:
+	match [enc, wave]:
+		["green", 0]:
+			return [speaker_shot(T),
+				"Torque: The burger's real. Lunch is real. The other two never ran at all.",
+				func():
+					stage.shot("threat", 0.6)
+					stage.sync_board(["green", "red", "red", "green"], true)
+					stage.jolt(0.15)
+					sfx("creak"),
+				0.8,
+				speaker_shot(B),
+				"Blitzo: They've got legs!",
+				speaker_shot(V),
+				"Vig: Flaky Tests. They only work when nobody's looking. So we look."]
+		["green", 1]:
+			return [func(): stage.sync_board(["green", "proven", "proven", "green"], true),
+				func(): stage.shot("threat", 0.6),
+				"Torque: That's both fakes. So who's been calling them green?",
+				speaker_shot(B),
+				"Blitzo: Him. The medal with the face.",
+				speaker_shot(T),
+				"Torque: False Green. Something that size won't go over in one hit. I'll scan it, and we'll see what it hates."]
+		["drift", 0]:
+			return [speaker_shot(T),
+				"Torque: Three heads. One hates Ship, one hates Build, one hates Break.",
+				speaker_shot(V),
+				"Vig: So it takes three of us. Claude, keep everyone on their feet.",
+				speaker_shot(C),
+				"Claude: I can do that. I can do that and hit it."]
+		["backlog", 0]:
+			return [speaker_shot(V),
+				"Vig: Ticket Ticks. Blitzo, they hate a stamp.",
+				speaker_shot(B),
+				"Blitzo: I have waited my whole life for this."]
+		["backlog", 1]:
+			return [func():
+					stage.sync_mobs([{"id": 8, "kind": "brute", "size": 3}, {"id": 9, "kind": "tick", "size": 1}])
+					stage.rattle_cabinet(0.6)
+					boom(0.25)
+					sfx("boom", 1.4)
+					stage.shot("threat", 0.6),
+				0.8,
+				"Fable: There was one more at the bottom of the drawer. It's been there since spring.",
+				speaker_shot(T),
+				"Torque: Backlog Brute. Stamps don't bother it. It hates Ship. That's you, Vig.",
+				speaker_shot(B),
+				"Blitzo: I'll flatten the little one, then you take my turn."]
+		["scope", 0]:
+			return [func():
+					stage.shot("office", 0.6)
+					stage.draper_pass()
+					sfx("tap", 0.8),
+				0.9,
+				"Somebody taps on the window. There's a lot of scarf.",
+				speaker_shot(B),
+				"Blitzo: There's a fox out there!",
+				speaker_shot(V),
+				"Vig: That's Draper. Art director. He doesn't come in.",
+				func(): stage.shot("office", 0.6),
+				"Draper: It's about to rebuild everything. In beige. I can see it coming from here, so I'll warn you.",
+				speaker_shot(V),
+				"Vig: When Draper says so, we guard. Then we close this."]
+	return []
+
+const LOSS_LINES := ["Vig: We go again. Slower.", "Blitzo: Again! Louder!", "Claude: I'll check my work this time. Promise."]
+
+## Fights an incident to its end, however many tries it takes. A wave that's won stays won: the save goes on from the next.
+func battle(enc: String) -> void:
 	dress(enc)
-	var loaded := not saved_rules.is_empty() and rules.from_dict(saved_rules) and rules.enc == enc
+	var props := Props.new(enc)          # dress() clears the room; this is what the incident left standing in it
+	match enc:
+		"drift":
+			stage.sync_hydra(props.heads, false)
+		"backlog":
+			stage.sync_mobs(props.mobs, false)
+		"scope":
+			stage.sync_creep(props)
+	var waves: int = Fights.LIST[enc].waves.size()
+	var wave := 0
+	if saved_rules.get("enc", "") is String and saved_rules.get("enc", "") == enc:
+		if saved_rules.has("outcome"):
+			# A save from when the incidents were puzzles: only those wrote that. Left on its winning turn, it stays won.
+			# Otherwise the incident starts over as a fight. Its "wave" counted the puzzle's own three, and going on
+			# from the same number here skipped the first fight and Blitzo's introduction (Codex, Dec 30).
+			if saved_rules.outcome is String and saved_rules.outcome == "won":
+				return
+		else:
+			var at = saved_rules.get("wave", 0)
+			wave = clampi(int(at), 0, waves - 1) if at is int or at is float else 0
+	var kept = saved_rules.get("crew")
 	saved_rules = {}
-	if loaded and rules.outcome == "won":
-		var next: String = ORDER[ORDER.find(enc) + 1]
-		if next in SCENES:
-			carry = rules.chaos      # the mess this win was made with, not the one it was walked in with
-			dress(next)        # the room as the win left it: the marks on lunch, the proven lights
-		return true            # saved on the winning turn: it stays won
-	var resumed := loaded and not rules.over()
-	if not resumed:
-		stats.seen = []
-		rules.start(enc, maxi(1, carry), enc in AS_FABLE)
-		var head: Array = TITLES[enc]
-		await card(head[0], head[1], rules.objective(), [["go", "Start"]])
-	show_rules()
-	stage.show_tags(true)
-	hud.line(resume_line() if resumed else OPENERS[enc])
-	_speak("Vig:")
-	_save()
-	# A save taken while one of these scenes was playing comes back to the scene, not past it.
-	if resumed and enc == "drift" and rules.offline() and not "outage" in stats.seen:
-		await outage()
-	elif resumed and enc == "drift" and rules.fable and not "fable" in stats.seen:
-		await fable_returns()
-	if resumed and why_key() != "":
-		await why(false)
-		stage.shot("battle", 0.5)
-		hud.line(resume_line())
-	at_controls = true
-	while not rules.over():
-		hud.hint = coach()
-		hud.refresh(rules)
-		# No line of play closes this any more: say so once, instead of letting the turns run out.
-		if not "told" in stats.seen and rules.hopeless():
-			stats.seen.append("told")      # once an attempt, and it stays said across a reload
-			_save()
-			var call: String = await card("OUT OF TURNS", "Torque has done the sums",
-				"There aren’t enough turns left to close this one.\nRetry the incident now, or play it out to the deadline.", [["retry", "Retry incident"], ["on", "Play it out"]], Hud.RED)
-			if call == "retry":
-				_save(false)
-				await _settle_save()
-				_reload("resume")
-				await never
-		hud.set_mode("foxes")
-		var pick: Array = await hud.picked
-		sfx("tap")
-		var turn_before := rules.turns
-		var wrong_before := rules.mistakes
-		var events := rules.act(pick[0], pick[1], pick[2])
-		stats.turns += rules.turns - turn_before
-		stats.mistakes += rules.mistakes - wrong_before
-		hud.hint = "" if rules.over() else coach()
+	if wave == 0:
+		await card(TITLES[enc][0], TITLES[enc][1], BRIEFS[enc], [["go", "Start"]])
+	var st := Fights.crew(enc, "safe" if stats.safe else "normal")
+	if wave > 0:
+		Fights.as_left(st, kept)
+	var tries := 0
+	while wave < waves:
+		fight = {"enc": enc, "wave": wave}
+		if wave > 0:
+			fight.crew = Fights.left(st)
 		_save()
-		await play(events, pick[0])
-		if enc == "green" and rules.outcome != "lost":
-			await why()
-			if not rules.over():
-				stage.shot("battle", 0.5)
-	at_controls = false
-	hud.hint = ""
-	hud.refresh(rules)
-	hud.set_mode("none")
-	stage.show_tags(false)
-	return rules.outcome == "won"
+		if tries == 0:
+			cinema(true)
+			await scene(words_before(enc, wave))
+			cinema(false)
+		if bout == null:
+			bout = Bout.new()
+			bout.ep = self
+			add_child(bout)
+		play_music("boss" if enc != "backlog" and wave == waves - 1 else "battle")
+		var before := st.snapshot()
+		at_controls = true
+		var won: bool = await bout.play(enc, wave, st, Fights.seed_for(enc, wave, tries))
+		at_controls = false
+		stats.turns += bout.view.core.stats.turns
+		stats.ship_its += bout.view.core.stats.all_outs
+		if won:
+			wave += 1
+			tries = 0
+			bout.show_fight(false)
+			continue
+		tries += 1
+		stats.mistakes += 1
+		st.data = before
+		bout.show_fight(false)
+		var ways := [["retry", "Retry the fight"]]
+		if not stats.safe:
+			ways.append(["safe", "Safe Mode, and retry"])
+		_save()
+		await _settle_save()
+		if await card("THE CREW IS DOWN", LOSS_LINES[tries % LOSS_LINES.size()],
+				"Everything is as it was before the fight.\nThe gold box says what to tap when there's something worth doing.", ways, Hud.RED) == "safe":
+			stats.safe = true
+			st.data.difficulty = "safe"
+	bout.queue_free()
+	bout = null
+	fight = {}
+	play_music("theme")
 
-## The first incident teaches turns, Focus and mess, each the first time it matters, and a fox says why
-## (Duff, Dec 22: "not just ... what to do, but why you're doing it"). The keys go in stats.seen, so a reload
-## doesn't say it again. What to tap, and the same reason in a few words, is the HUD's guide box, until the
-## first light has been proven; the second one is the player's own.
-const WHY := {
-	"read": ["Torque: Two of these never checked anything. They only say they did.", "Vig: So break one on purpose. Then the board has to admit it."],
-	"honest": ["Blitzo: It went red!", "Torque: Good. Red’s the truth. Now somebody can fix it."],
-	"rerun": ["Claude: Fixed! Can we ship it?", "Torque: You said that about the printer."],
-	"coffee": ["Torque: My eyes are going. If I check it like this, I’ll miss something."],
-	"mess": ["Vig: Wrong call. That leaves a mess, and every third mess costs us some focus."],
-}
-const FOCUS := "Vig: That took some of our focus. We all share four, and most jobs use one."
-
-## Which reason comes next, for what the player has really done so far and what the guide box will ask for.
-## "" when it has been said.
-func why_key() -> String:
-	if rules.enc != "green" or not rules.scanned or rules.over():
-		return ""
-	var key := "read"
-	if rules.mistakes > 0 and not "why_mess" in stats.seen:
-		key = "mess"
-	elif rules.checks_in("proven") > 0:
-		return ""
-	elif rules.context == 0:
-		key = "coffee"
-	elif rules.checks_in("fixed") > 0:
-		key = "rerun"
-	elif rules.checks_in("red") > 0:
-		key = "honest"
-	return "" if "why_" + key in stats.seen or "why_skip" in stats.seen else key
-
-## `fresh`: a turn has just been played, so its result comes first. Coming back to a save it is only the reason,
-## if the game was left before it was said.
-func why(fresh := true) -> void:
-	var key := why_key()
-	if key == "" and (not rules.over() or not fresh):
-		return
-	hud.beat = true
-	stage.show_tags(false)
-	if fresh:
-		# First what just happened, up close, until the player taps past it: the change on the plate is the
-		# proof that the last reason was a good one. Then the next reason, on whoever says it.
-		hud.waiting = true
+## A fight takes the whole screen; the room waits behind it.
+func give_way(on: bool) -> void:
+	for part in [back, view, hud, flash]:
+		part.visible = not on
+	port.render_target_update_mode = SubViewport.UPDATE_DISABLED if on else SubViewport.UPDATE_ALWAYS
+	stage.process_mode = Node.PROCESS_MODE_DISABLED if on else Node.PROCESS_MODE_INHERIT
+	if not on:
 		hud.redraw()
-		await hud.advanced
-		if dead:
-			await never
-	var lines: Array = WHY.get(key, []).duplicate()
-	var first_cost: bool = key != "" and rules.turns > 0 and not "why_focus" in stats.seen
-	if first_cost:
-		lines.push_front(FOCUS)
-	var steps: Array = []
-	for l in lines:
-		steps += [speaker_shot(["Vig", "Blitzo", "Torque", "Claude"].find(l.get_slice(":", 0))), l]
-	await scene(steps)
-	if key != "":                # said, so it counts as said: leaving half way through hears it again
-		stats.seen.append("why_" + key)
-	if first_cost:
-		stats.seen.append("why_focus")
-	hud.beat = false
-	stage.show_tags(not rules.over())
-	if skipping:                 # Skip here means "I know": the rest of the incident plays without them
-		skipping = false
-		stats.seen.append("why_skip")
-	hud.clear_line()
-	for i in 4:
-		stage.acts[i].look_at(null)
-	_save()
-
-## How things stand, for as long as nothing has gone wrong: no fox and no job is named. The
-## tutorial is the exception. One wrong call in an incident earns a pointer (below); only after a
-## second does the coach say what to do.
-const NUDGES := {
-	"green": ["Four green lights. Nobody has asked what they tested.", "The evidence is up. A pass is only as good as what it tested."],
-	"drift": ["The connection is down until payday. Three turns to cover.", "Each head has its own fault. Nobody has looked yet.",
-		"Each head has its own fault. The wrong hands make it split."],
-	"backlog": ["The floor is clear. The wave still needs a signature.", "Tickets, with legs. Nobody has read them yet.",
-		"Everything on the floor does something every turn. Pick what hurts most."],
-	"scope": ["One new ticket every turn. Nobody has tagged which ones matter.", "The musts are done and the tray is empty.",
-		"Three have to ship. The rest, nobody asked for. A full tray spills."],
-}
-
-## Who fixes a red light in False Green. Shown as soon as a light is red, at every coach step (Reynard's
-## Dec 13 play: before, it came only after the wrong fox had been picked; Duff: "Fix those three").
-const ROUTING := "A red light is honest. Its bug report says what it needs: wiring is Claude, a reference is Vig."
-
-## After one wrong call in an incident: where to look. Still no fox and no job by name.
-const POINTERS := {
-	"green": ["Guessing at green lights is how this started. Looking is free.", "Fixed and proven are different lights.",
-		"A red light comes with a bug report. The report says whose it is.",
-		"A pass that tested nothing looks like a real one. The gold line tells them apart."],
-	"drift": ["Someone is missing. Each head still has one right pair of hands.", "Guessing grows heads. Looking first costs no turn.",
-		"A fix nobody checked wears off.", "The findings are on the buttons: whose head is whose."],
-	"backlog": ["Nothing moves on the floor. Someone still has to sign for it.", "Something is drinking the Focus. Its thread leads somewhere.",
-		"Two Ticks make a third. One at a time won’t keep up.",
-		"The big one drops a mess every turn. It comes apart in layers, or all at once.", "One Tick. Nothing clever needed."],
-	"scope": ["Untagged, every ticket looks urgent.", "Nothing left to make. Somebody has to say so officially.",
-		"Several tickets nobody asked for, one cause behind them.", "Several musts on one tray want one big move.",
-		"A full tray spills. The printer could be made to wait.", "Musts get made. The rest goes away."],
-}
-
-func pointer() -> String:
-	var lines: Array = POINTERS[rules.enc]
-	match rules.enc:
-		"green":
-			if not rules.scanned:
-				return lines[0]
-			if rules.checks_in("fixed") > 0 and rules.checks_in("red") == 0:
-				return lines[1]
-			if rules.checks_in("red") > 0:
-				return ROUTING
-			return lines[3]
-		"drift":
-			if rules.offline():
-				return lines[0]
-			if not rules.scanned:
-				return lines[1]
-			return lines[2 if rules.heads_in("fixed") > 0 else 3]
-		"backlog":
-			if rules.mobs.is_empty():
-				return lines[0]
-			if rules.count("leech") > 0:
-				return lines[1]
-			if rules.count("tick") >= 2:
-				return lines[2]
-			return lines[3 if rules.count("brute") > 0 else 4]
-		_:
-			if not rules.scanned:
-				return lines[0]
-			if rules.musts_built() == 3 and rules.tray.is_empty():
-				return lines[1]
-			var shown: Array = rules.visible_tray()
-			var extras: int = shown.filter(func(id): return not Rules.TICKETS[id].must).size()
-			if extras >= 2:
-				return lines[2]
-			if shown.size() - extras >= 2:
-				return lines[3]
-			return lines[4 if rules.tray.size() >= 3 and rules.freeze == 0 and not rules.deck.is_empty() else 5]
-
-func nudge() -> String:
-	var lines: Array = NUDGES[rules.enc]
-	match rules.enc:
-		"green":
-			if rules.checks_in("red") > 0:
-				return ROUTING     # before the first fix is picked, not after a wrong one
-			return lines[1 if rules.scanned else 0]
-		"drift":
-			return lines[0] if rules.offline() else lines[2 if rules.scanned else 1]
-		"backlog":
-			return lines[0] if rules.mobs.is_empty() else lines[2 if rules.scanned else 1]
-		_:
-			if not rules.scanned:
-				return lines[0]
-			return lines[1 if rules.musts_built() == 3 and rules.tray.is_empty() else 2]
-
-func resume_line() -> String:
-	return "Vig: Where were we. Right. " + (board_news() if rules.enc == "green" else rules.objective())
-
-## False Green, come back to: what the lights say now. The incident opens on a board where everything passed; once a
-## light has been shown to fail, that is no longer true of it. Two rows at most on a phone held sideways, in the larger
-## text too: a third would cover the bottom of the board it is about.
-func board_news() -> String:
-	var said: PackedStringArray = []
-	if rules.checks_in("proven") > 0:
-		said.append("One light’s proven.")
-	var red: int = rules.checks_in("red")
-	if red > 0:
-		said.append("Two lights are red and still need fixing." if red == 2
-			else ("One light’s" if said.is_empty() else "Another’s") + " red and still needs fixing.")
-	var fixed: int = rules.checks_in("fixed")
-	if fixed > 0:
-		said.append("Two lights are fixed, but nobody’s re-run them yet." if fixed == 2
-			else ("One light’s" if said.is_empty() else "Another’s") + " fixed, but nobody’s re-run it yet.")
-	if said.is_empty():
-		return rules.objective()
-	if rules.fakes_left() > red + fixed:
-		said.append("I don’t trust the rest of that green.")
-	return " ".join(said)
-
-func coach() -> String:
-	if rules.context == 0:
-		return "Coffee now: gain 2 Focus for 1 turn."
-	if rules.mistakes == 0:
-		return nudge()
-	if rules.mistakes == 1:
-		return pointer()
-	match rules.enc:
-		"green":
-			if not rules.scanned:
-				return "Tap TORQUE, then Read the evidence. Looking is free."
-			if rules.checks_in("fixed") > 0 and rules.checks_in("red") == 0:
-				return "Fixed isn’t proven. Torque re-runs it with evidence."
-			if rules.checks_in("red") > 0:
-				return ROUTING
-			return "Read what each pass actually did. Blitzo can break one that tested nothing."
-		"backlog":
-			if rules.mobs.is_empty():
-				return "The floor is clear. Torque signs the wave off, and the next one comes."
-			if rules.count("leech") > 0:
-				return "The Leech drinks one Focus every turn. Vig can cut its thread."
-			if rules.count("tick") >= 2:
-				return "Two or more Ticks file a duplicate every turn. Blitzo’s root cause gets all of them."
-			if rules.count("brute") > 0:
-				return "The Brute drops a mess every turn. %s’s sweep takes the whole pile; a build takes one layer." % rules.claude_name()
-			return "One Tick left. Anyone can close it."
-		"drift":
-			if rules.offline():
-				return "Claude is off until payday. Untaped, Button Drift mashes QUIT every turn."
-			if not rules.scanned:
-				return "Torque’s scan shows which fox each head needs. It doesn’t cost a turn."
-			if rules.heads_in("fixed") > 0:
-				return "A fix wears off in two turns. Torque’s Verify locks it in."
-			return "Right fox, right head. The wrong fox makes it split."
-		_:
-			if not rules.scanned:
-				return "Torque’s scan tags this tray and every ticket after it. It doesn’t cost a turn."
-			if rules.musts_built() == 3 and rules.tray.is_empty():
-				return "Tap TORQUE, then Verify & ship."
-			var shown: Array = rules.visible_tray()
-			var extras: int = shown.filter(func(id): return not Rules.TICKETS[id].must).size()
-			if extras >= 2:
-				return "Blitzo’s root cause clears every NOBODY ASKED ticket on the tray at once."
-			if shown.size() - extras >= 2:
-				return "Fable’s sweep builds every MUST SHIP ticket on the tray at once."
-			if rules.tray.size() >= 3 and rules.freeze == 0 and not rules.deck.is_empty():
-				return "The tray is full. Vig’s scope freeze stops the printer for two turns."
-			return "Build the musts. Park the rest. An overfull tray spills."
-
-func target_point(id: String, target: int) -> Vector3:
-	match rules.enc:
-		"green":
-			return stage.light_at(target) if target >= 0 else stage.light_at(1) + Vector3(0, 0.3, 0)
-		"drift":
-			return stage.head_at(clampi(target, 0, 2)) + Vector3(0, 0.6, 0.3)
-		"backlog":
-			return stage.kind_point({"rootcause": "tick", "sweep": "brute"}.get(id, "tick"))
-	return Stage.SLOTS[clampi(target, 0, 2)] + Vector3(-0.2, 0.45, 0.3) if target >= 0 else Stage.CAB + Vector3(-0.9, 2.3, 0.3)
-
-## Shows what one action did, in order, then leaves the stage matching the rules.
-func play(events: Array, actor: int) -> void:
-	hud.set_mode("none")
-	hud.line(rules.message)
-	_speak(rules.message)
-	if actor < 4 and stage.acts[actor].frozen.is_empty():
-		stage.acts[actor].hop()
-		stage.step_out(actor)
-	for e in events:
-		match e.t:
-			"scan":
-				stage.gesture(T, "scan")
-				stage.sweep()
-				sfx("scan")
-				await pause(0.7)
-				show_rules()
-				hud.refresh(rules)
-			"work":
-				var move: Array = MOVES_IN.get(rules.enc, {}).get(e.id, MOVES.get(e.id, ["point", "DONE", "OOPS"]))
-				var at: Vector3 = stage.mob_point(e.mob) if e.get("mob", -1) >= 0 else target_point(e.id, e.target)
-				stage.play(e.fox, [move[0], 0.5])
-				await pause(0.3)
-				show_rules()
-				if e.id == "sweep":
-					stage.sweep(Color(0.25, 0.9, 1.0, 0.4))
-					Wardrobe.holo(stage.fable_kit, true)
-				if e.good:
-					pop(move[1], at, Hud.GREEN)
-					sfx("stamp" if e.id in ["stamp", "sear", "pin"] else "good")
-					if rules.enc == "drift" and e.target >= 0:
-						stage.jolt_head(e.target)
-				else:
-					pop(move[2], at, Hud.RED)
-					sfx("bad")
-					stage.jolt(0.12)
-					for i in 4:
-						if i != e.fox and stage.acts[i].frozen.is_empty():
-							stage.gesture(i, ["facepalm", "head_grab", "cross", "recoil"][i])
-				await pause(0.55)
-				Wardrobe.holo(stage.fable_kit, false)
-			"chaos":
-				stage.set_chaos(e.level)
-				burst(false)
-				hud.toast("CHAOS +1", Hud.GOLD)
-				await pause(0.3)
-			"mess_sync":
-				hud.toast("TOO MUCH MESS: -1 Focus", Hud.RED)
-				sfx("bad", 0.8)
-				stage.everyone("slump")
-				await pause(0.6)
-			"verify":
-				stage.play(T, ["sign", 0.6])
-				await pause(0.35)
-				show_rules()
-				if e.count > 0:
-					pop({"green": "PROVEN ×%d" % e.count}.get(rules.enc, "VERIFIED ×%d" % e.count), stage.head_point(T) + Vector3(0.5, 0.3, 0), Hud.GREEN)
-					sfx("good", 1.2)
-				await pause(0.5)
-			"tape":
-				stage.play(B, ["reach", 0.4])
-				sfx("stamp", 1.4)
-				show_rules()
-				pop("TAPED", stage.head_at(e.head) + Vector3(0, 0.6, 0.3), Hud.GOLD)
-				await pause(0.45)
-			"retract":
-				sfx("whoosh")
-				show_rules()
-				await pause(0.35)
-			"regrow":
-				show_rules()
-				stage.jolt_head(e.head)
-				stage.jolt(0.15)
-				pop("IT’S BACK", stage.head_at(e.head) + Vector3(0, 0.7, 0.3), Hud.RED)
-				sfx("bad")
-				await pause(0.5)
-			"mash":
-				stage.jolt_head(1)
-				pop("QUIT", stage.head_at(1) + Vector3(0, 0.7, 0.3), Hud.RED)
-				sfx("bad", 1.3)
-				await pause(0.4)
-			"outage_start":
-				await outage()
-			"outage_tick":
-				if e.left > 0:
-					hud.toast("Payday in %d" % e.left, Hud.FABLE)
-			"fable_return":
-				await fable_returns()
-			"freeze":
-				stage.play(V, ["stop", 0.7])
-				pop("SCOPE FROZEN", Stage.CAB + Vector3(-0.9, 2.3, 0.3), Hud.FABLE)
-				sfx("stamp", 0.7)
-				await pause(0.5)
-			"print":
-				stage.rattle_cabinet(0.25)
-				sfx("print")
-				show_rules()
-				await pause(0.4)
-			"overflow":
-				hud.toast("TICK OVERFLOW" if rules.enc == "backlog" else "TRAY OVERFLOW", Hud.RED)
-				burst(false, Stage.CAB + Vector3(-0.8, 1.9, 0))
-				await pause(0.3)
-			"mob_gone":
-				pop({"tick": "CLOSED", "leech": "THREAD CUT", "brute": "PILE CLEARED"}[e.kind], stage.mob_point(e.id), Hud.GREEN, 44)
-				burst(false, stage.mob_point(e.id) - Vector3(0, 0.3, 0))
-				sfx("stamp", 1.2)
-				await pause(0.25)
-			"mob_hit":
-				stage.jolt_mob(e.id)
-				pop("ONE LAYER", stage.mob_point(e.id), Hud.GREEN, 44)
-				await pause(0.25)
-			"drain":
-				stage.jolt_kind("leech")
-				pop("GULP", stage.kind_point("leech"), Hud.RED, 44)
-				hud.toast("LEECH: -1 Focus", Hud.RED)
-				sfx("bad", 0.7)
-				await pause(0.5)
-			"brute_drop":
-				stage.jolt_kind("brute")
-				stage.jolt(0.14)
-				sfx("down", 1.2)
-				await pause(0.25)
-			"tick_dup":
-				show_rules()
-				pop("DUPLICATE", stage.mob_point(e.id), Hud.RED, 44)
-				sfx("print", 1.4)
-				await pause(0.4)
-			"wave_fail":
-				stage.gesture(T, "cross")
-				sfx("bad")
-				await pause(0.5)
-			"wave_clear":
-				stage.play(T, ["sign", 0.7])
-				pop("WAVE %d SIGNED" % (e.wave + 1), stage.head_point(T) + Vector3(0.5, 0.3, 0), Hud.GREEN)
-				sfx("good", 1.2)
-				await pause(0.6)
-			"wave":
-				hud.toast("+%d Focus" % Rules.WAVE_CONTEXT, Hud.FABLE)
-				stage.rattle_cabinet(0.6)
-				stage.open_drawer(1, 1.0)
-				sfx("creak")
-				await pause(0.5)
-				burst(false)
-				boom(0.25)
-				sfx("boom", 1.4)
-				show_rules()
-				stage.everyone("recoil", "worried")
-				hud.toast("WAVE %d OF %d" % [e.n + 1, Rules.WAVES.size()], Hud.GOLD)
-				await pause(0.9)
-				stage.open_drawer(1, 0.0)
-				stage.everyone("")
-			"ship":
-				stage.play(T, ["sign", 0.8])
-				sfx("good")
-				await pause(0.6)
-			"ship_fail":
-				stage.gesture(T, "cross")
-				sfx("bad")
-				await pause(0.5)
-			"coffee":
-				stage.everyone("hold_out")
-				hud.toast("+2 Focus", Hud.FABLE)
-				sfx("good", 0.9)
-				await pause(0.6)
-			"won":
-				sfx("win")
-				stage.everyone("arms_up", "happy")
-				await pause(0.9)
-			"lost":
-				sfx("lose")
-				stage.everyone("slump", "worried")
-				await pause(0.9)
-	show_rules()
-	if actor < 4:
-		stage.step_back(actor)
-	for i in 4:
-		stage.acts[i].look_at(null)
-
-func lost() -> void:
-	await card("DEADLINE", rules.lose_line(),
-		"No hit points, remember. Only the clock.\nYou restart this incident with the mess you walked in with.", [["retry", "Retry incident"]], Hud.RED)
-	_save(false)
-	await _settle_save()
-	_reload("resume")
+		_fit.call_deferred()
 
 # ---------------------------------------------------------------- beat 1: the cabinet opens
 
@@ -1193,7 +832,6 @@ func opening() -> void:
 ## stats.lunch is how many of the three are done, so leaving and coming back picks up at the next one.
 func lunch() -> void:
 	dress("patty")
-	hud.quiet = true
 	saved_rules = {}
 	var step := clampi(int(stats.get("lunch", 0)), 0, 2)
 	stage.lunch(step > 0, step > 1)
@@ -1246,7 +884,6 @@ func lunch() -> void:
 	hud.cinema = true
 	sfx("good")
 	stage.lunch(true, true, true)
-	hud.quiet = false
 
 ## Saved as the tap is taken, before anybody says a word about it: leaving then must not ask for the same tap again.
 func _lunch_done(n: int) -> void:
@@ -1349,7 +986,6 @@ func greenlight() -> void:
 				stage.set_chaos(carry)
 				burst(false)
 				sfx("bad")
-				hud.toast("CHAOS +1", Hud.GOLD)
 				stage.everyone("recoil", "worried"),
 			0.5,
 			"Blitzo: I swear that was green when I stamped it.",
@@ -1364,8 +1000,7 @@ func greenlight() -> void:
 func belch() -> void:
 	cinema(true)
 	stage.shot("party", 0.8)
-	var fresh := Rules.new()
-	fresh.start("drift")
+	var fresh := Props.new("drift")
 	await scene([
 		"Torque: The fake passes are fixed.",
 		"Torque: The other two were real, so I left those alone.",
@@ -1400,32 +1035,35 @@ func belch() -> void:
 	stage.sync_hydra(fresh.heads, false)
 	cinema(false)
 
-# ---------------------------------------------------------------- beat 4: three turns without Claude
+# ---------------------------------------------------------------- beat 4: three rounds without Claude, in the middle of the fight (bout.gd calls for it)
 
 func outage() -> void:
 	cinema(true)
+	stage.acts[C].look_at(null)
+	stage.place(C, "act_claude")        # he had stepped out to do it
 	stage.set_offline(true)
 	sfx("down")
 	stage.jolt(0.15)
-	stage.face_up(C, 0.6)
+	stage.face_up(C, 0.0)
 	stage.watch(stage.head_point(C))
-	await say(rules.message.split("\n")[-1] if rules.message.contains("\n") else rules.message)
+	await say("Claude reaches for the big head, and stops. The light in his third eye goes out.")
 	stage.gesture(B, "point")
 	await scene([
+		speaker_shot(B),
 		"Blitzo: Claude? ...Right. Torque, is this him concentrating, or is something wrong?",
+		speaker_shot(T),
 		"Torque: He's offline. Budget ran out.",
+		speaker_shot(V),
 		"Vig: Duff, we've got a slightly bigger problem than the printer.",
-		"Duff: Hang on. Give me three turns.",
+		"Duff: Hang on. Give me three rounds.",
 		"Vig: Okay. Lads, we're on our own for a minute.",
-		"Blitzo: You tell me what needs holding together and I'll hold it together.",
+		speaker_shot(B),
+		"Blitzo: He had the patches! Who's got the patches?",
+		speaker_shot(T),
+		"Torque: There's coffee. Coffee's in the bag, under ITEM.",
 	])
-	stage.cut("battle") if skipping else stage.shot("battle", 0.6)
 	stage.set_offline(true)
 	cinema(false)
-	if not "outage" in stats.seen:
-		stats.seen.append("outage")
-	_save()
-	hud.line("Claude is offline for three turns. Tape can hold Button Drift. Scan costs 1 Focus and no turn.")
 
 # ---------------------------------------------------------------- beat 5: Fable
 
@@ -1440,6 +1078,7 @@ func fable_returns() -> void:
 			sfx("up")
 			stage.set_offline(false)
 			stage.set_fable(true)
+			hud.fable = true
 			stage.acts[C].hop()
 			stage.crew.cue("claude", [["face", 0.1]])
 			stage.close_up(C, 0.5)
@@ -1449,27 +1088,22 @@ func fable_returns() -> void:
 		0.9,
 		"Fable: Oh, that's a lot more ... everything. Give me a second. I think I can see where the wrong versions are coming from.",
 		"Torque: Great. I'll keep checking as you go. Same as before?",
-		"Fable: Please. I don't want to make five more of those.",
+		"Fable: Please. And I can patch all of you at once now. Diagnostic Sweep. Ask me when it hurts.",
 	])
 	stage.set_offline(false)
 	stage.set_fable(true)
+	hud.fable = true
 	Wardrobe.holo(stage.fable_kit, false)
 	stage.gesture(C, "", 0.2)
 	stage.place(C, "line_claude")
-	stage.cut("battle") if skipping else stage.shot("battle", 0.6)
 	cinema(false)
-	if not "fable" in stats.seen:
-		stats.seen.append("fable")
-	_save()
-	hud.line("Fable is online. His diagnostic sweep costs two Focus and its fixes don’t wear off.")
 
 # ---------------------------------------------------------------- what piled up while he was out
 
 func pileup() -> void:
 	cinema(true)
 	stage.shot("party", 0.8)
-	var fresh := Rules.new()
-	fresh.start("backlog", carry, true)
+	var fresh := Props.new("backlog")
 	await scene([
 		"Fable: What did I miss?",
 		"Blitzo: Well, while you were out we agreed to leave a few things until after lunch.",
@@ -1480,7 +1114,7 @@ func pileup() -> void:
 			stage.watch(Stage.CAB + Vector3(-0.8, 0.4, 0))
 			stage.shot("cabinet_low", 0.7),
 		0.7,
-		"Fable: I was gone three turns.",
+		"Fable: I was gone three rounds.",
 		"Vig: We had meetings.",
 		func():
 			burst(true)
@@ -1505,10 +1139,9 @@ func pileup() -> void:
 func creep_rises() -> void:
 	cinema(true)
 	stage.shot("party", 0.8)
-	var fresh := Rules.new()
-	fresh.start("scope", carry, true)
+	var fresh := Props.new("scope")
 	await scene([
-		"Torque: Three waves, three signatures. We're done with that lot.",
+		"Torque: That's the drawer empty, and signed for. We're done with that lot.",
 		"Vig: Lovely. Patch notes and we're out.",
 		"Fable: I've sent the closed tickets to the printer for the records. I thought we'd keep a copy this time.",
 		func():
@@ -1535,156 +1168,47 @@ func creep_rises() -> void:
 
 # ---------------------------------------------------------------- the four-fox finisher, and shipping
 
-## Each fox's question in the release: the situation its incident taught, with one right answer.
-const RELEASE := {
-	"vig": {"fox": V, "enc": "scope", "right": "park", "ask": "Vig: One ticket left on the tray. “Add a battle pass.”",
-		"calls": [["rush", "Build it quickly"], ["park", "Park it"], ["half", "Ship it half done"]],
-		"no": {"rush": "Vig: That was the Scope Creep talking. With my mouth.", "half": "Vig: Half a battle pass is still a whole mistake."}},
-	"blitzo": {"fox": B, "enc": "backlog", "right": "cause", "ask": "Blitzo: Forty tickets in the feeder. All about the same jam.",
-		"calls": [["each", "Stamp all forty"], ["cause", "Find the one cause"], ["lid", "Close the lid"]],
-		"no": {"each": "Blitzo: One down. Now there are forty-one.", "lid": "Blitzo: Lid’s closed. It’s still printing. Through the lid."}},
-	"fable": {"fox": C, "enc": "drift", "right": "check", "ask": "Fable: One bent staple in the feeder. I have a patch ready.",
-		"calls": [["driver", "Rewrite the driver"], ["done", "Patch, call it done"], ["check", "Patch, then a check"]],
-		"no": {"driver": "Fable: That is how this morning started. I touched one thing.", "done": "Fable: A fix nobody checked wears off. I have met the Hydra."}},
-	"torque": {"fox": T, "enc": "green", "right": "read", "ask": "Torque: The board says ALL CHECKS PASSED. 0.4 seconds.",
-		"calls": [["sign", "Sign. It’s green."], ["read", "Read the evidence"], ["stamp", "Stamp it PASSED"]],
-		"no": {"sign": "Torque: Green in 0.4 seconds. I have seen that light before.", "stamp": "Torque: A stamp isn’t evidence. It’s ink."}},
-}
-
 func _mmss(t: float) -> String:
 	return "%d:%02d" % [int(t) / 60, int(t) % 60]
 
-## A wrong call in the release: counted, and one more than the morning earned sends it back to the top.
-func _release_miss(spare: int, at: Vector3) -> void:
-	stage.creep_goal = minf(1.2, stage.creep_goal + 0.15)
-	stage.jolt(0.06)
-	sfx("bad", 0.8)
-	release_slips += 1
-	stats.mistakes += 1
-	_save(false)
-	if release_slips > spare:
-		at_controls = false
-		await pause(0.9)
-		stage.creep_goal = 1.3
-		boom(0.35)
-		sfx("print")
-		hud.line("Printer: WHILE YOU’RE IN THERE…")
-		await pause(1.2)
-		await card("RELEASE SLIPPED", "The Creep got a page out",
-			"That was one wrong call more than the morning had earned.\nThe release goes back to the top.", [["retry", "Try again"]], Hud.RED)
-		_save(false)
-		await _settle_save()
-		_reload("resume")
-		await never
-	pop("NO SPARE CALLS" if release_slips == spare else "%d SPARE" % (spare - release_slips), at, Hud.RED, 44)
-	await pause(0.7)
-
 func finish() -> void:
 	cinema(true)
-	hud.cinema = false          # the player is doing this one; there's nothing to skip
-	hud.quiet = true
 	dress("finish")
-	var done_rules := Rules.new()
-	done_rules.start("scope", carry, true)
-	done_rules.tray = []
-	done_rules.deck = []
-	stage.sync_creep(done_rules)
-	hud.rules = done_rules          # so Fable's slot keeps his colour after a reload
+	var bare := Props.new("scope")
+	bare.tray = []
+	bare.deck = []
+	stage.sync_creep(bare)
 	stage.creep_goal = 1.0
 	stage.cut("finale")
-	await say("Torque: I've checked the credits, buttons and labels. That's everything from the brief.")
-	await say("Vig: Everything we actually promised, then. Let's finish it together.")
-	# What the morning earned: every second incident closed without a wrong call buys one more
-	# wrong call here. An incident with no record (a save from an older build) counts as not clean.
-	var wrong: Dictionary = stats.wrong
-	var clean := 0
-	for enc in TITLES:
-		if int(wrong.get(enc, 1)) == 0:
-			clean += 1
-	var spare := 1 + clean / 2
-	var count := ["no", "one", "two", "three", "four"]
-	await say("Torque: Clean closes this morning: %d of 4. That buys %s wrong call%s here. Not %s." % [clean, count[spare], "" if spare == 1 else "s", count[spare + 1]])
-	# The morning's whole lesson, as one move: close it, find the cause, fix it, prove it.
-	# The buttons stand in party order, so the right order is not simply left to right.
-	# Each fox, once in, asks its own question: what its incident taught, one more time.
-	var order := ["vig", "blitzo", "fable", "torque"]
-	var all := [["vig", "Vig: close the scope", "Tap to commit", V], ["blitzo", "Blitzo: find the staple", "Tap to commit", B],
-		["torque", "Torque: sign it", "Tap to commit", T], ["fable", "Fable: patch it", "Tap to commit", C]]
 	var top := Stage.CAB + Vector3(-0.9, 2.2, 0.3)
-	var done := 0
-	release_slips = 0
-	at_controls = true
-	hud.line("Everyone in. One release, in the order that works. Wrong calls to spare: %d." % spare)
-	while done < 4:
-		# Four slots that never move: a fox who is in goes dark where it stands.
-		var slots := all.map(func(o): return [o[0], o[1], "Tap to commit" if order.find(o[0]) >= done else "In", o[3], order.find(o[0]) >= done])
-		hud.ask(slots)
-		var id: String = await choice(order.slice(done))
-		hud.set_mode("none")
-		if id != order[done]:           # out of turn: the fox says why, and the Creep takes the opening
-			match id:
-				"torque":
-					stage.play(T, ["stop", 0.9])
-					hud.line("Torque: I sign last. After it’s closed, found and fixed. That’s the whole point of me.")
-				"fable":
-					stage.play(C, ["check_hands", 0.9])
-					hud.line("Fable: Patch what? It’s still printing." if done == 0 else "Fable: Patch what? Nobody’s found the cause yet. Blitzo?")
-				"blitzo":
-					stage.play(B, ["stamp_up", 0.5])
-					hud.line("Blitzo: I can’t find the cause while it’s still printing! Vig!")
-			await _release_miss(spare, top)
-			continue
-		var q: Dictionary = RELEASE[id]
-		# The right answer is marked only where the morning earned it: that fox's incident closed
-		# without a wrong call (and, for Torque, the false green not shipped).
-		var remembered: bool = int(wrong.get(q.enc, 1)) == 0 and not (id == "torque" and stats.shipped)
-		var answers: Array = q.calls.map(func(c): return ["do_" + c[0], c[1], "Tap to commit", q.fox, true,
-			["As this morning", true] if remembered and c[0] == q.right else []])
-		hud.line(q.ask)
-		while true:
-			hud.ask(answers)
-			var call: String = await choice(answers.map(func(o): return o[0]))
-			hud.set_mode("none")
-			if call == "do_" + q.right:
-				break
-			stage.play(q.fox, ["stop", 0.7])
-			hud.line(q.no[call.trim_prefix("do_")])
-			await _release_miss(spare, top)
-		done += 1
-		match id:
-			"vig":
-				stage.play(V, ["stop", 1.2])
-				pop("SCOPE CLOSED", top, Hud.TINTS[V])
-				hud.line("Vig: Scope is closed. For real this time. I have it in writing." if int(wrong.get("scope", 0)) > 0
-					else "Vig: Scope closed. I wrote it down this time.")
-				sfx("stamp", 0.7)
-			"blitzo":
-				stage.play(B, ["stamp_up", 0.25, "stamp_down", 0.8])
-				pop("FOUND IT", top + Vector3(0, -0.5, 0.4), Hud.TINTS[B])
-				hud.line("Blitzo: One bent staple. Behind all of it. Even the ones I stamped wrong." if int(wrong.get("backlog", 0)) > 0
-					else "Blitzo: Found it. All of that, and this is what was holding it up.")
-				sfx("stamp")
-			"fable":
-				stage.play(C, ["check_hands", 1.0])
-				stage.sweep(Color(0.25, 0.9, 1.0, 0.4))
-				pop("PATCHED", top + Vector3(0, -1.0, 0.6), Hud.FABLE)
-				hud.line("Fable: Patched. Clean diagnostics, and this time I read them. Torque, check me." if int(wrong.get("drift", 0)) > 0
-					else "Fable: Patched. Torque, would you check that for me?")
-				sfx("scan")
-			"torque":
-				stage.play(T, ["sign", 1.0])
-				pop("VERIFIED", top + Vector3(0, -1.5, 0.8), Hud.GREEN)
-				hud.line("Torque: Against the brief? Already did. Signed. Took a little longer than zero seconds." if stats.shipped
-					else "Torque: Against the brief? Already did. Signed.")
-				sfx("good")
-		stage.jolt(0.12)
-		stage.creep_goal = 0.3 + 0.2 * (4 - done)
-		await pause(0.9)
-	at_controls = false
+	# The morning's work once more, one line each, in the order that works: close it, find the cause, fix it, prove it.
+	var last := func(goal: float, word: String, down: float, tint: Color, noise: String) -> Callable:
+		return func():
+			stage.creep_goal = goal
+			pop(word, top + Vector3(0, -down, 0.4), tint)
+			sfx(noise)
+			stage.jolt(0.12)
+	await scene([
+		"Vig: That's the fight out of it. Now we finish it together, before it prints itself a sequel.",
+		func(): stage.play(V, ["stop", 1.2]),
+		last.call(0.9, "SCOPE CLOSED", 0.0, Hud.TINTS[V], "stamp"),
+		"Vig: Scope closed. I wrote it down this time.",
+		func(): stage.play(B, ["stamp_up", 0.25, "stamp_down", 0.8]),
+		last.call(0.7, "FOUND IT", 0.5, Hud.TINTS[B], "stamp"),
+		"Blitzo: One bent staple. All of that, and this is what was holding it up.",
+		func(): stage.play(C, ["check_hands", 1.0]),
+		last.call(0.5, "PATCHED", 1.0, Hud.FABLE, "scan"),
+		"Fable: Patched. Torque, would you check that for me?",
+		func(): stage.play(T, ["sign", 1.0]),
+		last.call(0.3, "VERIFIED", 1.5, Hud.GREEN, "good"),
+		"Torque: Against the brief? Already did. Signed. Took a little longer than zero seconds." if stats.shipped else "Torque: Against the brief? Already did. Signed.",
+	])
+	cinema(false)
 	hud.line("All four are in.")
 	hud.ask([["ship", "SHIP IT", "Together", 4]])
 	await choice(["ship"])
 	hud.set_mode("none")
+	cinema(true)
 	stage.everyone("arms_up", "happy")
 	burst(true, Stage.CAB + Vector3(-0.8, 1.8, 0))
 	boom(0.7)
@@ -1728,8 +1252,8 @@ func finish() -> void:
 	cinema(false)
 	carry = 0
 	dress("end")
-	await card("SHIPPED", "Four incidents closed", "Turns taken, retries included: %d\nWrong calls: %d\nAt the controls: %s of %s\nHit points lost: none. There weren’t any." % [stats.turns,
-		stats.mistakes, _mmss(stats.play), _mmss(stats.total)], [["on", "Continue"]], Hud.GREEN)
+	await card("SHIPPED", "Four incidents closed", "Turns taken: %d\nSHIP ITs: %d\nFights lost: %d\nTime: %s" % [stats.turns, stats.ship_its,
+		stats.mistakes, _mmss(stats.total)], [["on", "Continue"]], Hud.GREEN)
 
 # ---------------------------------------------------------------- beat 7: the label
 

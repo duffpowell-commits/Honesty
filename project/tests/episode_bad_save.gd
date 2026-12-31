@@ -1,7 +1,7 @@
 extends SceneTree
 ## A save file is a text file anyone can edit. One with the wrong kinds of values in it must come
 ## up as a fresh run on the title screen, without a script error.
-##   xvfb-run -a godot --path . --rendering-driver opengl3 --script res://tests/episode_bad_save.gd
+##   godot --headless --path . --script res://tests/episode_bad_save.gd
 ## Last line: EPISODE BAD SAVE PASS, or what it found instead.
 
 const Episode = preload("res://episode/episode.gd")
@@ -22,7 +22,7 @@ func _initialize() -> void:
 func _process(_delta: float) -> bool:
 	frames += 1
 	var ep = current_scene
-	if frames < 40 or ep == null or not ep.has_method("coach"):
+	if frames < 40 or ep == null or not ep.has_method("battle"):
 		if frames > 600:
 			print("EPISODE BAD SAVE FAIL: the episode never came up")
 			quit(1)
@@ -39,20 +39,20 @@ func _process(_delta: float) -> bool:
 		quit(1)
 		return false
 	if stage == 0:
-		# Second file: a run that is otherwise sound, with the wrong kinds of things in the two records
-		# the release reads. They must come back empty, not be handed to the release as they are.
+		# Second file: a run that is otherwise sound, with the wrong kinds of things in the records the last card and
+		# the story read. They must come back as on a new run, not be handed on as they are.
 		stage = 1
 		frames = 0
 		var cfg := ConfigFile.new()
 		cfg.set_value("run", "chapter", "scope")
 		cfg.set_value("run", "carry", 2)
-		cfg.set_value("run", "stats", {"turns": 9, "mistakes": 1, "done": ["patty"], "seen": [], "wrong": {"patty": "lots", 3: 1}, "shipped": "yes"})
+		cfg.set_value("run", "stats", {"turns": 9, "mistakes": 1, "done": ["patty"], "seen": [], "ship_its": "lots", "shipped": "yes"})
 		cfg.set_value("run", "rules", {})
 		cfg.save(Episode.save_path)
 		reload_current_scene()
 		return false
-	var wrong = ep.stats.get("wrong")
-	ok = ep.chapter == "scope" and wrong is Dictionary and wrong.is_empty() and ep.stats.get("shipped") is bool and ep.stats.shipped == false
-	print("EPISODE BAD SAVE PASS" if ok else "EPISODE BAD SAVE FAIL: a bad record of the morning was kept: wrong %s, shipped %s" % [str(wrong), str(ep.stats.get("shipped"))])
+	var its = ep.stats.get("ship_its")
+	ok = ep.chapter == "scope" and its is int and its == 0 and ep.stats.get("shipped") is bool and ep.stats.shipped == false
+	print("EPISODE BAD SAVE PASS" if ok else "EPISODE BAD SAVE FAIL: a bad record of the morning was kept: SHIP ITs %s, shipped %s" % [str(its), str(ep.stats.get("shipped"))])
 	quit(0 if ok else 1)
 	return false

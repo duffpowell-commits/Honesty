@@ -59,7 +59,6 @@ func _line_up(arena: Arena, arc: int, foes: Array) -> void:
 		u.hp = 9999
 		u.mhp = 9999
 	view.arena = arena
-	view.lead = "vig"
 	for id in foes:      # as in the middle of a fight: the button says WEAK! over the name
 		view.core.known[id] = D.TYPES.duplicate()
 	layer.add_child(view)

@@ -10,6 +10,7 @@ extends SceneTree
 ##   - a big move being wound up is told on a plate of its own, in letters that stand out from it, clear of the enemies'
 ##     bars, the crew's cards, the commands and the longest lists, and so is the Baton Pass count (Vig, Dec 30: gold words straight over the room
 ##     were faint; Codex: sideways the first fox's open card lay over them);
+##   - every line that flashes across the fight stays whole on its own band (Vig, Dec 30: upright, a wind-up ran past it);
 ##   - every command stays in its own place whatever else is on offer (Vig, Dec 23: SKILL moved when SCAN came).
 ##   xvfb-run -a godot --path project --rendering-driver opengl3 --resolution 844x390 \
 ##       --script res://tests/campaign_fight_screen.gd
@@ -213,6 +214,30 @@ func warned(which: String, boss: Dictionary, told: bool) -> void:
 			if at.has_area() and not (other is Label and other.text == ""):
 				ok(not at.intersects(r), "%s: %s %s is over the plate %s" % [which, other.text if other is Label or other is Button else other.get_class(), at, r])
 
+## Everything the fight ever flashes across the screen, for every enemy, skill and hook there is.
+func banners() -> void:
+	var lines := ["BOSS FIGHT", "YOU GO FIRST", "AMBUSH!", "ENCOUNTER", "CLEAR!", "THE CREW IS DOWN", "SHIPPED", "Everyone's down! SHIP IT?"]
+	for e in D.ENEMY.values():
+		lines.append_array(["SCAN: " + e.name, e.name + " stops holding back.", e.name + ": ONE MORE", "GUARD HOOK caught " + e.name])
+		if e.get("big", "") != "":
+			lines.append(e.name + " is winding up " + D.SKILL[e.big].name + "!")
+	for k in D.SKILL.values():
+		lines.append(k.name)
+	for h in D.HOOKS.values():
+		lines.append("HOOK CUT: " + h.name)
+	for line in lines:
+		var band: Panel = view._banner(line, UI.RED)
+		await process_frame
+		var words: Label = band.get_child(0)
+		var r := Rect2(words.get_global_rect().position, Vector2(words.size.x, maxf(words.size.y, words.get_minimum_size().y)))
+		var shown := band.get_global_rect().intersection(root.get_visible_rect())
+		ok(shown.grow(0.5).encloses(r), "'%s' takes %s and its band has %s on the screen" % [line, r, shown])
+		var font := words.get_theme_font("font")
+		for word in line.split(" "):
+			ok(font.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, words.get_theme_font_size("font_size")).x <= words.size.x, "'%s' is wider than its band" % word)
+		band.queue_free()
+		await process_frame
+
 func ok(good: bool, what: String) -> void:
 	if not good:
 		fails += 1
@@ -313,6 +338,7 @@ func _run() -> void:
 	await warnings(false)
 	await warnings(true)
 	await lists()
+	await banners()
 	UI.still = false
 	# The Tick's weak spot, once it's been hit there.
 	var foe: Dictionary = view.core.units[view.core.alive(1)[0]]
@@ -352,5 +378,29 @@ func _run() -> void:
 	await process_frame
 	for i in view.core.front:
 		ok(has(said(), "HP %d" % view.core.units[i].hp), "choosing who to heal doesn't show %s's HP" % view.core.units[i].name)
+	# Shown on the screen, not only there behind the button: blank plates lay over all four (Vig, Dec 30).
+	for k in 40:
+		await process_frame
+	var picks: Array = view.over.get_children().filter(func(c): return c is Button and c.has_meta("label") and not c.is_queued_for_deletion())
+	ok(picks.size() == 4, "%d foxes to choose from" % picks.size())
+	await RenderingServer.frame_post_draw
+	var with: Image = root.get_texture().get_image()
+	view.over.hide()
+	await process_frame
+	await RenderingServer.frame_post_draw
+	var bare: Image = root.get_texture().get_image()
+	view.over.show()
+	for b in picks:
+		var r: Rect2 = (root.get_final_transform() * b.get_global_rect()).grow(-8.0)
+		var off := 0.0
+		var n := 0
+		for x in range(int(r.position.x), int(r.end.x), 3):
+			for y in range(int(r.position.y), int(r.end.y), 3):
+				var p := with.get_pixel(x, y)
+				var q := bare.get_pixel(x, y)
+				off += (absf(p.r - q.r) + absf(p.g - q.g) + absf(p.b - q.b)) / 3.0
+				n += 1
+		print("PICK %s: %.3f" % [b.get_meta("label"), off / n])
+		ok(off / n < 0.15, "the button to choose %s covers his card (%.2f)" % [b.get_meta("label"), off / n])
 	print("CAMPAIGN FIGHT SCREEN PASS (%dx%d, %d bits of text at most)" % [s.x, s.y, most] if fails == 0 else "CAMPAIGN FIGHT SCREEN FAIL (%d problems, %d bits of text)" % [fails, most])
 	quit(0 if fails == 0 else 1)

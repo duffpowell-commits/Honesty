@@ -235,8 +235,7 @@ const parts = {
 		await g.ready('campaign', CAMPAIGN, /"lead": "torque"/, old);
 		await g.tap([572, 168], 3, 'erased');       // Erase and start
 		await g.let_go('campaign');
-		await g.tap([572, 141], 5, 'lead');         // Normal
-		await g.tap([100, 250], 3, 'new');          // Vig leads
+		await g.tap([572, 141], 5, 'new');          // Normal, and it starts
 		await settled(g, 'campaign', CAMPAIGN, /"lead": "vig"/, old);
 	},
 	async opening(g) {
@@ -263,9 +262,8 @@ const parts = {
 		await sound(g);                             // a save, and the copy it starts is held
 		await g.tap([422, 361], 9, 'title');        // The campaign, with no Continue
 		await g.tap([290, 345], 3);                 // New campaign
-		await g.tap([572, 141], 5, 'lead');         // Normal
 		await g.ready('unreadable', OPENING, /"difficulty": "normal"/, (await g.slow())[CAMPAIGN]);
-		await g.tap([100, 250], 3, 'new');          // Vig leads: the old file is moved aside and the new one written
+		await g.tap([572, 141], 5, 'new');          // Normal: the old file is moved aside and the new one written
 		await g.let_go('unreadable');
 		await settled(g, 'unreadable', CAMPAIGN, /"lead": "vig"/, old);
 		await kept_beside(g, 'unreadable', CAMPAIGN, old);

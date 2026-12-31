@@ -1,6 +1,6 @@
 extends SceneTree
 ## Plays the whole campaign through its real screens, start to credits, with the autoplayer picking
-## every button and every action: lead pick, roles, the cold open, five arcs of four floors with every
+## every button and every action: roles, the cold open, five arcs of four floors with every
 ## hook, mid-boss and villain pair, twelve studio days, the finale and the credits. Prints a line per
 ## step and "CAMPAIGN AUTOPLAY PASS (lead)" when the credits have rolled. Run with a log that is
 ## then searched for SCRIPT ERROR (tools/campaign_checks.sh does both).

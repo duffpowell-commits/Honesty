@@ -44,7 +44,6 @@ func _run() -> void:
 	var view := BattleView.new()
 	view.core = st.new_battle(team, 5, false)
 	view.arena = arena
-	view.lead = "vig"
 	layer.add_child(view)
 	var over := {"won": false}
 	var play := func():

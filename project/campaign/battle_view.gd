@@ -14,12 +14,14 @@ const Core = preload("res://campaign/battle_core.gd")
 const Auto = preload("res://campaign/autoplayer.gd")
 const Arena = preload("res://campaign/arena.gd")
 const Filigree = preload("res://campaign/filigree.gd")
+const Foe = preload("res://campaign/foe.gd")
 
 var core: Core
 var arena: Arena
 var game: Node                 # campaign.gd, for sound
 var auto := false
 var keys := {}                 # unit index -> arena key
+var blows := {}                # unit index -> how many each enemy has thrown, so that they alternate
 var trim := Filigree.new()     # gold scrollwork in the corners
 var top := Control.new()       # enemy chips
 var cards := Control.new()     # party cards
@@ -30,9 +32,11 @@ var intel: Label               # the warning about a big move, under the enemies
 var menu_mode := "main"
 var pending := {}              # a Baton Pass awaiting Dashboard confirmation
 var dashboard_large_text := false
-var lead := ""                 # who leads the run (the cards show the job alone: "ORCH LEAD" ran into the next one)
 var legend := false            # the first arc: INFO is gold, so a new player finds it
 var show_menus := false        # autoplay still draws the command menu for a moment (screenshots)
+var between := Callable()      # awaited before every turn: a story beat in the middle of a fight (the prologue)
+var coach := Callable()        # what to tell the player on this turn when the first fight's own tips have nothing to say
+var bench_seen := true        # false: the one on the Harness isn't in the room (the prologue: Draper is outside)
 var pick_no := 0               # which _pick_target call is the latest
 var picking := []              # [action, kind] while waiting for a target, so a turned phone redraws it
 var whole_cards := false       # every fox's numbers show (choosing who to heal), not only the one who's up
@@ -113,8 +117,9 @@ func stand() -> void:
 		f += 1
 	if core.bench >= 0:
 		var id: String = core.units[core.bench].id
-		arena.add_fox(id, Arena.BENCH_SPOT, atan2(Arena.FIGHT.x - Arena.BENCH_SPOT.x, Arena.FIGHT.z - Arena.BENCH_SPOT.z))
 		keys[core.bench] = id
+		arena.add_fox(id, Arena.BENCH_SPOT, atan2(Arena.FIGHT.x - Arena.BENCH_SPOT.x, Arena.FIGHT.z - Arena.BENCH_SPOT.z))
+		arena.actors[id].root.visible = bench_seen
 		arena.pose(id, "type")
 	var foes := core.alive(1)
 	var spots: Array = Arena.FOE_SPOTS[clampi(foes.size(), 1, 3) - 1]
@@ -143,6 +148,13 @@ func run() -> bool:
 	await _present(core.events.duplicate())
 	var seen := core.events.size()
 	while core.phase in ["input", "enemy"]:
+		if between.is_valid():
+			await between.call()
+			if core.events.size() > seen:      # somebody left, or came back
+				var news: Array = core.events.slice(seen)
+				seen = core.events.size()
+				await _present(news)
+				continue
 		if core.phase == "enemy":
 			await _wait(0.25)
 			core.enemy_turn()
@@ -246,8 +258,10 @@ func _draw_warning(from: float) -> float:
 		return from + 14.0
 	var left := COL_W + 16.0 if wide() else 12.0
 	var right := W() - 12.0
+	if wide() and _has_menu():
+		right = menu_rect().position.x - 8.0
 	if wide() and core.extra and core.phase == "input" and menu_mode == "main":      # One More's own commands reach up here
-		right -= COMMAND_W + 8.0
+		right = minf(right, W() - 12.0 - COMMAND_W - 8.0)
 	var room := right - left - 28.0 - SIGN_W
 	var px := 21
 	while px > 18 and wide() and _lines(words, px, room) > 1:
@@ -300,6 +314,8 @@ func _warning() -> String:
 
 func _draw_cards() -> void:
 	UI.clear(cards)
+	for i in core.front:                    # what the red bar says shows on him too
+		arena.spent(keys.get(i, ""), not core.units[i].ko and core.units[i].hp <= core.units[i].mhp * 0.3)
 	if wide():
 		for k in core.front.size():
 			_draw_tile(k)
@@ -319,7 +335,9 @@ func _draw_cards() -> void:
 		UI.bar(cards, Rect2(x + 8, y + 76, w - 20, 9), float(u.hp) / u.mhp, UI.GREEN if u.hp > u.mhp * 0.3 else UI.RED)
 		UI.label(cards, "SP %d" % u.sp, Vector2(x + 8, y + 86), 15, UI.CREAM, UI.MONO)
 		UI.bar(cards, Rect2(x + 8, y + 106, w - 20, 7), float(u.sp) / maxf(1, u.msp), Color("#5fb3ff"))
-		if u.ko:
+		if u.get("away", false):
+			UI.label(cards, "OFFLINE", Vector2(x + 2, y + 46), 22, UI.CYAN, UI.SLANT, w - 4, HORIZONTAL_ALIGNMENT_CENTER)
+		elif u.ko:
 			UI.label(cards, "OUT", Vector2(x + 10, y + 40), 34, UI.RED, UI.SLANT, w - 20, HORIZONTAL_ALIGNMENT_CENTER)
 		elif u.down:
 			UI.label(cards, "DOWN", Vector2(x + 10, y + 40), 28, UI.GOLD, UI.SLANT, w - 20, HORIZONTAL_ALIGNMENT_CENTER)
@@ -347,8 +365,9 @@ func _draw_tile(k: int) -> void:
 			UI.label(cards, "%s %d" % [row[0], row[1]], Vector2(tx, y + row[4]), 15, UI.CREAM, UI.MONO)
 			UI.bar(cards, Rect2(tx + 66, y + row[4] + 6, bw - 66, 8), row[2], row[3])
 	if u.ko or u.down:
-		var word := "OUT" if u.ko else "DOWN"
-		UI.label(cards, word, Vector2(x, y + face * 0.5 - 8), 24, UI.RED if u.ko else UI.GOLD, UI.SLANT, TILE_W, HORIZONTAL_ALIGNMENT_CENTER)
+		var away: bool = u.get("away", false)
+		var word := "OFFLINE" if away else "OUT" if u.ko else "DOWN"
+		UI.label(cards, word, Vector2(x, y + face * 0.5 - 8), 13 if away else 24, UI.CYAN if away else UI.RED if u.ko else UI.GOLD, UI.SLANT, TILE_W, HORIZONTAL_ALIGNMENT_CENTER)
 
 # ---------------------------------------------------------------- commands
 
@@ -388,6 +407,7 @@ func _show_menu(mode: String) -> void:
 				["GUARD", true, func(): chosen.emit({"kind": "guard"})]]
 			var lines: int = rows.size() + 2
 			_info_button()
+			_menu_button()
 			_tip()
 			const BW := COMMAND_W
 			var x0 := W() - 8.0 - BW
@@ -484,6 +504,20 @@ func _info_button() -> void:
 	var b := UI.button(menu, "INFO", Rect2(8, 12, 76, 64) if wide() else Rect2(W() - 76, 14, 68, 64), UI.GOLD if legend else QUIET, 18, 0.0)
 	b.pressed.connect(func(): _show_menu("info"))
 
+## The way to the settings and out, for a game that has one to open from a fight (the prologue: episode/bout.gd).
+func _has_menu() -> bool:
+	return game != null and game.has_method("open_menu")
+
+## Across from INFO sideways, in the corner the enemies' bars leave free; upright under it, below the warning.
+func menu_rect() -> Rect2:
+	return Rect2(W() - 80, 12, 72, 64) if wide() else Rect2(W() - 76, maxf(84.0, under_top + 10.0), 68, 64)
+
+func _menu_button() -> void:
+	if not _has_menu():
+		return
+	var b := UI.button(menu, "MENU", menu_rect(), QUIET, 18, 0.0)
+	b.pressed.connect(func(): game.open_menu())
+
 ## Everything that isn't needed this second: what the crew knows about each enemy, how the four are doing,
 ## and what the one on the Harness and the hooks do.
 func _info() -> void:
@@ -553,7 +587,7 @@ const WHY_WEAK := {"tick": "A Ticket Tick is paperwork, and paperwork hates a st
 func _tip_words() -> String:
 	var a: Dictionary = core.teach_step()
 	if a.is_empty():
-		return ""
+		return coach.call() if coach.is_valid() else ""
 	if a.kind == "all_out":
 		return "They're all on the floor, so nobody can hit back. Tap SHIP IT! and everyone piles on at once."
 	var foe: Dictionary = core.units[a.target]
@@ -679,8 +713,10 @@ func _pick_target(a: Dictionary, kind: String) -> void:
 		# The buttons go where the enemies are once the camera is still, however slow the frames are.
 		pick_no += 1
 		var mine := pick_no
-		while arena.cam_tween != null and arena.cam_tween.is_valid() and arena.cam_tween.is_running():
+		while is_inside_tree() and arena.cam_tween != null and arena.cam_tween.is_valid() and arena.cam_tween.is_running():
 			await get_tree().process_frame
+		if not is_inside_tree():
+			return
 		await get_tree().process_frame
 		if mine != pick_no or picking.is_empty():
 			return       # BACK was pressed or the phone turned while the camera moved
@@ -707,6 +743,9 @@ func _pick_target(a: Dictionary, kind: String) -> void:
 			font_size -= 1
 		var b := UI.button(over, hint, r, Color(0.07, 0.05, 0.09, 0.42) if u.side == 1 else Color(0.56, 0.89, 0.7, 0.22), font_size, 0.0)
 		b.set_meta("label", u.name)
+		if u.side == 0:      # over his card, which says who he is and how he's doing: a ring and a tint, never a plate
+			for state in ["normal", "hover", "pressed"]:
+				b.add_theme_stylebox_override(state, _ring(state == "pressed"))
 		if u.side == 1:
 			UI.bar(b, Rect2(14, r.size.y - 18, r.size.x - 28, 8), float(u.hp) / u.mhp, UI.RED)
 		b.add_theme_color_override("font_color", UI.CREAM)
@@ -716,6 +755,14 @@ func _pick_target(a: Dictionary, kind: String) -> void:
 			a["target"] = i
 			chosen.emit(a))
 		UI.pop_in(b, 0.2)
+
+static func _ring(held: bool) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = Color(0.56, 0.89, 0.7, 0.4 if held else 0.14)
+	s.border_color = UI.GOLD
+	s.set_border_width_all(4)
+	s.set_corner_radius_all(6)
+	return s
 
 ## What the crew knows this move will do to target `i`: "WEAK!", "resists", "untested".
 func _hint(a: Dictionary, i: int) -> String:
@@ -804,13 +851,17 @@ func _present(ev: Array) -> void:
 				continue
 			"scan":
 				_sfx("scan")
-				arena.ring_burst(arena.actors[keys[e.dst]].root.position, Color("#c58cff"), 1.8)
+				arena.gesture(keys[e.who], "call", "point")
+				var seen := create_tween()
+				seen.tween_interval(0.0 if arena.reduced else 0.4)
+				seen.tween_callback(func(): if arena.actors.has(keys[e.dst]): arena.ring_burst(arena.actors[keys[e.dst]].root.position, Color("#c58cff"), 1.8))
 				_banner("SCAN: " + core.units[e.dst].name, Color("#c58cff"))
 				_draw_top()
 				await _wait(0.6)
 			"charge":
 				_sfx("creak")
 				_banner(core.units[e.who].name + " is winding up " + e.name + "!", UI.RED)
+				arena.wind_up(keys[e.who])
 				arena.ring_burst(arena.actors[keys[e.who]].root.position, UI.RED, 2.4)
 				_draw_top()
 				await _wait(0.9)
@@ -821,11 +872,21 @@ func _present(ev: Array) -> void:
 				await _wait(0.8)
 			"enrage":
 				_banner(core.units[e.who].name + " stops holding back.", UI.RED)
+				arena.cast(keys[e.who], UI.RED, "big")
 				await _wait(0.7)
 			"revive":
 				arena.revive(keys[e.dst])
 				_sfx("up")
 				await _wait(0.4)
+			"leave":
+				arena.switch_off(keys[e.who], true)
+				_draw_cards()
+			"back":
+				arena.switch_off(keys[e.who], false)
+				arena.revive(keys[e.who])
+				_sfx("up")
+				_draw_cards()
+				await _wait(0.6)
 			"regen":
 				pass
 			"win":
@@ -841,6 +902,7 @@ func _present(ev: Array) -> void:
 			"lose":
 				_sfx("lose")
 				_banner("THE CREW IS DOWN", UI.RED)
+				arena.gloat()
 				await _wait(1.4)
 			_:
 				pass
@@ -869,21 +931,35 @@ func _act(e: Dictionary, ev: Array, k: int) -> void:
 	var style := "melee"
 	if e.kind in ["heal", "buff", "item", "mark", "revive"] or (e.kind == "attack" and D.SKILL.get(e.get("skill", ""), {}).get("target", "") == "all"):
 		style = "cast"
-	if e.kind in ["debuff", "cut", "drain"] and u.side == 1:
+	if e.kind in ["debuff", "cut"] and u.side == 1:
 		style = "cast"
 	var move := move_of(e)
-	if u.side == 0 and move != "help":
+	if u.side == 0 and move not in KIND:
 		style = "melee"
+	elif u.side == 1:
+		move = blow_of(e, style)
 	await _land(e.who, hits, style, color, -1, action_banner, move)
 
-## Which of a fox's own moves shows this: his plain attack, a skill on one, a heavy one, one for the whole room, or help.
+const KIND := ["help", "call", "pour"]      # done from his own place, to nobody who minds
+## Which of a fox's own moves shows this: his plain attack, a skill on one, a heavy one, one for the whole room, showing
+## them something, handing something over, or help.
 static func move_of(e: Dictionary) -> String:
 	var s: Dictionary = D.SKILL.get(e.get("skill", ""), {})
 	if e.kind in ["attack", "debuff"] and not s.is_empty() and e.skill != "poke":
 		if s.get("target", "") == "all":
 			return "all"
 		return "smash" if s.get("pow", 0) >= 80 else "skill"
-	return "attack" if e.kind in ["attack", "drain", "cut"] else "help"
+	return {"attack": "attack", "drain": "attack", "cut": "attack", "mark": "call", "item": "pour"}.get(e.kind, "help")
+
+## Which of an enemy's own: one of its two blows, the big one it was winding up, shutting itself up tight, or showing off.
+func blow_of(e: Dictionary, style: String) -> String:
+	if style == "cast":
+		if e.get("skill", "").begins_with("big_") or e.get("skill", "") == "close_loop":
+			return "big"
+		return "brace" if e.get("skill", "") == "e_guard" else "cast"
+	var id: String = core.units[e.who].id
+	blows[e.who] = blows.get(e.who, -1) + 1
+	return Foe.Moves.blow(D.ENEMY[id].moves, e.get("skill", ""), blows[e.who]) if D.ENEMY.has(id) else "attack"
 
 func _on_many(src: int, hits: Array) -> bool:
 	var who := {}
@@ -913,7 +989,7 @@ func _land(src: int, hits: Array, style: String, color := UI.GOLD, partner := -1
 				arena.shot_fox(who, 0.25)
 		elif ours and (move == "all" or _on_many(src, hits)):
 			arena.shot_strike(who, "", 0.28, move)
-		elif _on_many(src, hits) or (ours and move == "help"):      # he does it from his place, to one of them
+		elif _on_many(src, hits) or (ours and move in KIND):      # he does it from his place, to one of them
 			arena.shot_turn(who, 0.3)
 		else:
 			arena.shot_strike(who, keys[target], 0.28, move)
@@ -930,7 +1006,7 @@ func _land(src: int, hits: Array, style: String, color := UI.GOLD, partner := -1
 			impact = arena.lunge(who, keys[target], "melee", move)
 	else:
 		_sfx("up" if hits.size() > 0 and hits[0].t in ["heal", "buff"] else "whoosh")
-		impact = arena.cast(who, color)
+		impact = arena.cast(who, color, "cast" if ours else move, move if move in KIND else "help")
 	await _wait(impact)
 	if target < 0 and ours and not auto:
 		arena.shot_turn(who, 0.45)      # and out again, to see who it reached
@@ -957,10 +1033,12 @@ func _result(h: Dictionary, by := "") -> void:
 			if h.aff == "null":
 				if core.units[h.dst].side == 0:
 					arena.flinch(key, UI.DIM, false, by, true)
+				else:
+					arena.react(key, "shrug")
 				arena.number(at, "BLOCK", UI.DIM, 56)
 				_sfx("bad", 0.8)
 				return
-			arena.flinch(key, c, big, by, h.aff == "resist" and core.units[h.dst].side == 0)
+			arena.flinch(key, c, big, by, h.aff == "resist")
 			arena.number(at, str(h.dmg), UI.CREAM if core.units[h.dst].side == 1 else UI.RED, 84 if big else 66)
 			if h.aff == "weak":
 				arena.number(at + Vector3(0, 0.45, 0), "WEAK!", Color("#ff5a4a"), 64)
@@ -981,6 +1059,7 @@ func _result(h: Dictionary, by := "") -> void:
 		"absorb":
 			arena.number(arena.head(keys[h.dst]), "DRAIN +%d" % h.n, UI.GREEN, 56)
 			arena.heal_fx(keys[h.dst])
+			arena.react(keys[h.dst], "soak")
 			_sfx("bad")
 		"heal":
 			arena.heal_fx(keys[h.dst])
@@ -1001,8 +1080,10 @@ func _result(h: Dictionary, by := "") -> void:
 
 ## A band under the enemies' bars, over the back wall: in the middle of the screen it hid the enemies.
 func _banner(text: String, color: Color) -> Panel:
-	var p := UI.panel(over, Rect2(-20, H() * (0.165 if not wide() else 0.205), W() + 40, 64), Color(color, 0.92), -0.25)
-	var l := UI.label(p, text, Vector2(30, 6), 34, UI.INK if color.get_luminance() > 0.45 else UI.CREAM, UI.SLANT, W() - 20, HORIZONTAL_ALIGNMENT_CENTER)
+	# As deep as its words: upright, "... is winding up ..." takes two lines.
+	var deep := maxf(64.0, UI.SLANT.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_CENTER, W() - 20, 34).y + 24)
+	var p := UI.panel(over, Rect2(-40, H() * (0.165 if not wide() else 0.205), W() + 80, deep), Color(color, 0.92), -0.25)
+	var l := UI.label(p, text, Vector2(50, 6), 34, UI.INK if color.get_luminance() > 0.45 else UI.CREAM, UI.SLANT, W() - 20, HORIZONTAL_ALIGNMENT_CENTER)
 	l.add_theme_constant_override("outline_size", 0)
 	UI.slide_in(p, Vector2(-W(), 0), 0.22)
 	var t := p.create_tween()
@@ -1065,10 +1146,11 @@ func _baton(e: Dictionary) -> void:
 		arena.swap_places(keys[e.from], keys[e.to])
 		arena.stand_ready(keys[e.from], false)
 		arena.stand_ready(keys[e.to])
+		arena.pose(keys[e.from], "present")
+		arena.pose(keys[e.to], "hero", "smug")
 	else:
-		arena.hop(keys[e.to])
-	arena.pose(keys[e.from], "present")
-	arena.pose(keys[e.to], "hero", "smug")
+		arena.gesture(keys[e.from], "pass", "present")
+		arena.gesture(keys[e.to], "take", "hero", "smug")
 	await _wait(0.85 if not auto else 0.3)
 	var t := layer.create_tween()
 	t.tween_property(layer, "modulate:a", 0.0, 0.18)
@@ -1097,9 +1179,8 @@ func _dual_cutin(e: Dictionary) -> void:
 	var n := UI.label(layer, e.name, Vector2(0, H() * 0.6), 52, UI.CREAM, UI.SLANT, W(), HORIZONTAL_ALIGNMENT_CENTER)
 	UI.pop_in(n, 0.25, 0.2)
 	UI.label(layer, e.line, Vector2(30, H() * 0.69), 20, UI.CREAM, UI.BODY, W() - 60, HORIZONTAL_ALIGNMENT_CENTER)
-	arena.pose(keys[e.who], "point", "angry")
-	arena.pose(keys[e.partner], "point_up", "angry")
-	arena.hop(keys[e.partner])
+	arena.gesture(keys[e.who], "call", "point", "angry")
+	arena.gesture(keys[e.partner], "take", "point_up", "angry")
 	await _wait(1.3 if not auto else 0.35)
 	var t := layer.create_tween()
 	t.tween_property(layer, "modulate:a", 0.0, 0.2)
@@ -1142,3 +1223,5 @@ func _all_out(e: Dictionary, ev: Array, k: int) -> void:
 	arena.shake = 1.2
 	_banner("SHIPPED", UI.GOLD)
 	await _wait(0.9)
+	for i in core.alive(1):      # whoever is left gets up: the rules have him on his feet, and he lay there for the rest of the fight
+		arena.stand_up(keys[i])

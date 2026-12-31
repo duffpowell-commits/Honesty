@@ -41,17 +41,19 @@ var known: Dictionary = {}     # enemy id -> {type: true}: what the player has l
 var events: Array = []
 var stats := {"weak_hits": 0, "downs": 0, "batons": 0, "all_outs": 0, "duals": 0, "scans": 0, "turns": 0, "fox_downs": 0}
 var bonds := {}                # "a|b" -> rank (for dual techs)
-var lead := ""                 # the run's lead: never passes to the Harness (they stay on the front line)
+var bench_stays := false       # the one on the Harness can't be swapped in (the prologue: he's outside the window)
 var teach := false             # the very first fight: see _teach
 var taught := false            # the crew has had a One More in it
 var items := {}                # item -> count (shared with the run; the view writes it back)
 
 ## party: [{id, lv, hp, sp, role, mhp, msp, atk, def, agi, skills}] from the run (state.gd builds it),
-## role "harness" for the bench. foes: [[enemy id, level], ...].
+## role "harness" for the bench. foes: [[enemy id, level], ...], or [id, level, {"hp": times, "atk": times, "acts": turns a round,
+## "big": move}] for an enemy
+## that isn't as tough as its table says, winds up a move of its own, or ("aff") minds other things (the prologue's).
 func setup(party: Array, foes: Array, opts := {}) -> void:
 	dashboard_baton = opts.get("dashboard_baton", false)
 	diff = opts.get("difficulty", "normal")
-	lead = opts.get("lead", "")
+	bench_stays = opts.get("bench_stays", false)
 	rng.seed = opts.get("seed", 1)
 	hooks = opts.get("hooks", {}).duplicate()
 	base = opts.get("base", {})
@@ -66,7 +68,7 @@ func setup(party: Array, foes: Array, opts := {}) -> void:
 		else:
 			front.append(units.size() - 1)
 	for f in foes:
-		units.append(_enemy_unit(f[0], f[1]))
+		units.append(_enemy_unit(f[0], f[1], f[2] if f.size() > 2 else {}))
 		if dashboard_baton:
 			var u: Dictionary = units.back()
 			u.mhp = int(round(u.mhp * D.DASHBOARD_LINK.hp[diff]))
@@ -119,8 +121,8 @@ func teach_move(i: int) -> Dictionary:
 	return {}
 
 ## What the first fight would have the current fox do next, as an action, or {}: hit what an enemy hates; pass One
-## More to whoever can; SHIP IT with everyone down. When nobody the go can reach has it (the lead can't swap with the
-## Harness), set the enemy up instead: after Repro the next hit on it is a sure crit, and a crit knocks it over too.
+## More to whoever can; SHIP IT with everyone down. When nobody the go can reach has it, set
+## the enemy up instead: after Repro the next hit on it is a sure crit, and a crit knocks it over too.
 func teach_step() -> Dictionary:
 	if not teach or phase != "input" or stats.all_outs > 0:
 		return {}
@@ -161,16 +163,16 @@ func _fox_unit(p: Dictionary) -> Dictionary:
 		"atk": p.atk, "def": p.def, "agi": p.agi, "aff": aff, "role": p.role, "skills": p.skills, "kits": p.get("kits", {}),
 		"down": false, "ko": p.hp <= 0, "buff": {}, "marked": false, "guard": false, "hits": 0, "down_hits": 1}
 
-func _enemy_unit(id: String, lv: int) -> Dictionary:
+func _enemy_unit(id: String, lv: int, but := {}) -> Dictionary:
 	var e: Dictionary = D.ENEMY[id]
 	var g := 1.0 + lv * (D.BOSS_HP_K if e.get("boss", false) else D.MOB_HP_K)
-	var hp := int(round(e.hp * g * D.DIFFICULTY[diff].enemy_hp * (D.VILLAIN_HP if e.get("villain", false) else (D.MID_HP if e.get("boss", false) else 1.0))))
+	var hp := int(round(e.hp * g * D.DIFFICULTY[diff].enemy_hp * (D.VILLAIN_HP if e.get("villain", false) else (D.MID_HP if e.get("boss", false) else 1.0)) * but.get("hp", 1.0)))
 	return {"side": 1, "id": id, "name": e.name, "lv": lv, "hp": hp, "mhp": hp, "sp": 0, "msp": 0,
-		"atk": e.atk + lv * 1.25, "def": e.def + lv * 1.4, "agi": e.agi + lv * 1.1, "aff": e.aff, "role": "",
-		"skills": [], "moves": e.moves, "big": e.get("big", ""), "boss": e.get("boss", false), "villain": e.get("villain", false),
+		"atk": (e.atk + lv * 1.25) * but.get("atk", 1.0), "def": e.def + lv * 1.4, "agi": e.agi + lv * 1.1, "aff": but.get("aff", e.aff), "role": "",
+		"skills": [], "moves": e.moves, "big": but.get("big", e.get("big", "")), "boss": e.get("boss", false), "villain": e.get("villain", false),
 		"down": false, "ko": false, "buff": {}, "marked": false, "guard": false, "hits": 0, "down_hits": e.get("down_hits", 1),
 		"charging": "", "charged_at": -9, "xp": e.xp, "cash": e.cash, "enraged": false,
-		"acts": 2 if e.get("boss", false) and not e.get("villain", false) else 1}
+		"acts": but.get("acts", 2 if e.get("boss", false) and not e.get("villain", false) else 1)}
 
 # ---------------------------------------------------------------- reading
 
@@ -190,6 +192,27 @@ func all_down() -> bool:
 
 func unit(i: int) -> Dictionary:
 	return units[i]
+
+## A fox drops out of the fight for a while, not hurt: nobody can hit him, heal him or wake him, and his turns pass
+## (Claude's outage, in the prologue). come_back() puts him in again, whole, and it's his turn next.
+func leave(i: int) -> void:
+	units[i].ko = true
+	units[i].down = false
+	units[i].away = true
+	queue.erase(i)
+	events.append({"t": "leave", "who": i})
+	if i == cur and phase == "input":
+		_next()
+
+func come_back(i: int) -> void:
+	var u: Dictionary = units[i]
+	u.ko = false
+	u.away = false
+	u.hp = u.mhp
+	u.sp = u.msp
+	queue.erase(i)
+	queue.push_front(i)
+	events.append({"t": "back", "who": i})
 
 func harness_live() -> bool:
 	return bench >= 0 and not units[bench].ko
@@ -241,7 +264,7 @@ func _targets(kind: String) -> Array:
 		"ally":
 			return front.filter(func(i): return not units[i].ko)
 		"fallen":
-			return front.filter(func(i): return units[i].ko)
+			return front.filter(func(i): return units[i].ko and not units[i].get("away", false))
 	return [-1]
 
 ## Dual techs the fox at `i` can start now: partner on the front line, bond high enough, SP for both.
@@ -408,17 +431,15 @@ func act(a: Dictionary) -> Array:
 	return events.slice(start)
 
 ## Whether the fox with One More may hand it to unit `to` now. Not to a fox that is out, or down
-## (a downed fox spends its next turn getting up), or already in this chain; and never to the
-## Harness from the lead, because the swap would bench the lead.
+## (a downed fox spends its next turn getting up), or already in this chain; nor to a
+## Harness who stays where he is (the prologue).
 func can_baton(to: int) -> bool:
 	if not extra or to < 0 or to >= units.size() or to == cur or to in chain:
 		return false
 	var u: Dictionary = units[to]
 	if u.side != 0 or u.ko or u.down:
 		return false
-	if to == bench:
-		return units[cur].id != lead
-	return to in front
+	return to in front or (to == bench and not bench_stays)
 
 func _baton(to: int) -> void:
 	if not can_baton(to):

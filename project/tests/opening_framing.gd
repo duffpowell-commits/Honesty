@@ -142,7 +142,7 @@ func _process(delta: float) -> bool:
 	if sim > 600.0:
 		fail("timed out")
 		return _end()
-	if ep == null or not is_instance_valid(ep) or not ep.has_method("coach") or ep.hud == null:
+	if ep == null or not is_instance_valid(ep) or not ep.has_method("battle") or ep.hud == null:
 		return false
 	var hud: Control = ep.hud
 	var cam: Vector3 = ep.stage.cam.global_position

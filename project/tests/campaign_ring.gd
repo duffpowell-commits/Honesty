@@ -89,7 +89,6 @@ func _line_up(arc: int, foes: Array) -> void:
 	view = BattleView.new()
 	view.core = st.new_battle(team, 5, false)
 	view.arena = arena
-	view.lead = "vig"
 	layer.add_child(view)
 	arena.set_reduced(true)        # the shots cut, so each one can be read at once
 	view.stand()
@@ -257,7 +256,8 @@ func _strike(who: String, whom: String) -> void:
 		if flat(a.root.position).distance_to(to) < at.distance_to(to):
 			at = flat(a.root.position)
 			turned = a.root.rotation.y
-	ok((at - to).length() < a.girth + b.girth + 0.6 and (at - to).length() > b.girth, "%s stops %.2f m off, theirs is %.2f" % [what, (at - to).length(), b.girth])
+	var arm: float = a.girth + 0.6 if a.rig == null else maxf(a.girth + 0.6, a.rig.reach("attack") + 0.25)      # a long one needn't come as close
+	ok((at - to).length() < arm + b.girth and (at - to).length() > b.girth, "%s stops %.2f m off, theirs is %.2f" % [what, (at - to).length(), b.girth])
 	ok((at - to).normalized().dot((home - to).normalized()) > 0.95, "%s lands on the wrong side" % what)
 	ok(Vector2(sin(turned), cos(turned)).dot((to - home).normalized()) > 0.95, "%s isn't facing them" % what)
 	arena.flinch(whom, Color.WHITE, true, who)

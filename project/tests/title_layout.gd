@@ -3,11 +3,13 @@ extends SceneTree
 ## the painting is the whole backdrop at its own shape (never stretched), it covers the screen on usual
 ## phone and 16:9 shapes, the lettering and the five foxes (its keep box) are whole on screen, and every
 ## title button sits over the table below them, on screen and at least 48 px both ways. Upright, the
-## title is the card it was, with no painting. Saves a screenshot.
+## title is the card it was, with no painting. Saves a screenshot. Last, Settings on the painted title opens the
+## phone on Settings (Vig, Dec 30: the first time, it opened Messages).
 ##   xvfb-run -a godot --path project --rendering-driver opengl3 --resolution 844x390 \
 ##       --script res://tests/title_layout.gd -- [screenshot.png]
 ## Last line: TITLE LAYOUT PASS (<size>) or TITLE LAYOUT FAIL.
 
+const Hud = preload("res://episode/hud.gd")
 const MIN_PX_WIDE := 48.0
 const MIN_PX := 44.0
 var shot := ""
@@ -73,6 +75,16 @@ func _process(delta: float) -> bool:
 	if shot != "":
 		root.get_texture().get_image().save_png(shot)
 	print("title buttons: %d" % buttons.size())
+	if wide:
+		var settings := buttons.filter(func(b): return b.get_meta("key", "") == "menu")
+		var huds := _all(root).filter(func(n): return n is Hud)
+		if settings.size() != 1 or huds.size() != 1:
+			_fail("%d Settings buttons and %d huds" % [settings.size(), huds.size()])
+		else:
+			settings[0].pressed.emit()
+			if not huds[0].phone or huds[0].tab != 3:
+				_fail("Settings on the title opens tab %d" % huds[0].tab)
+			huds[0].phone = false
 	print("TITLE LAYOUT PASS (%dx%d)" % [win.x, win.y] if fails == 0 else "TITLE LAYOUT FAIL (%d)" % fails)
 	quit(0 if fails == 0 else 1)
 	return true

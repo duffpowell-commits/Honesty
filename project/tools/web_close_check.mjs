@@ -429,9 +429,7 @@ const parts = {
 		let page = await v.open({ late: true });
 		await tap(page, [422, 361], 9);           // The campaign
 		await tap(page, [290, 345], 3);           // New campaign
-		await tap(page, [585, 136], 5);           // Normal
-		await shot(page, 'campaign_lead');
-		await tap(page, [100, 250], 0);           // Vig leads
+		await tap(page, [585, 136], 0);           // Normal, and it starts
 		const took = await until(page, /"lead": "/, CAMPAIGN_KEY);
 		check(took >= 0 && await early(page, /"lead": "/), `campaign: its first save is in localStorage after ${took} ms, and not in IndexedDB`);
 		await v.close(page);

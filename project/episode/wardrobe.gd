@@ -119,6 +119,29 @@ static func tailor_fable(fox: Node3D) -> Dictionary:
 		g.visible = false
 	return {"part": part, "plain": plain, "suit": suit, "gear": gear}
 
+## Claude back as Fable, on his fighting rig: the third eye is lit.
+static func lit_eye(skel: Skeleton3D) -> Node3D:
+	var head := BoneAttachment3D.new()
+	skel.add_child(head)
+	head.bone_name = "Head"
+	var halo := Kit.picture(head, GLOW, Vector2(0.16, 0.16), Vector3(0, 0.185, 0.135), true)
+	halo.material_override.albedo_color = CYAN
+	halo.material_override.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	return head
+
+## A fox switched off: his own textures, tinted gray.
+static func gray(fox: Node, on: bool) -> void:
+	for part: MeshInstance3D in fox.find_children("*", "MeshInstance3D", true, false):
+		for k in part.mesh.get_surface_count():
+			if not on:
+				part.set_surface_override_material(k, null)
+				continue
+			var mat := part.get_active_material(k)
+			if mat is BaseMaterial3D:
+				var g: BaseMaterial3D = mat.duplicate()
+				g.albedo_color = g.albedo_color * Color(0.5, 0.52, 0.58)
+				part.set_surface_override_material(k, g)
+
 static func wear(kit: Dictionary, on: bool) -> void:
 	kit.part.mesh = kit.suit if on else kit.plain
 	for g in kit.gear:

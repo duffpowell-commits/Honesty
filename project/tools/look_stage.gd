@@ -1,9 +1,9 @@
 extends SceneTree
-## Renders the stage in one incident set-up, with the real Stage and Rules, for looking at art.
+## Renders the stage in one incident set-up, with the real Stage and Props, for looking at art.
 ##   xvfb-run -a godot --path . --rendering-driver opengl3 --resolution 844x390 \
 ##     --script res://tools/look_stage.gd -- <drift|drift_fixed|green|scope|fable> <out.png> [shot]
 const Stage = preload("res://episode/stage.gd")
-const Rules = preload("res://episode/rules.gd")
+const Props = preload("res://episode/props.gd")
 func _initialize() -> void:
 	_run.call_deferred()
 func _run() -> void:
@@ -14,24 +14,19 @@ func _run() -> void:
 	await process_frame
 	stage.formation("line", false)
 	stage.show_table(false)
-	var r := Rules.new()
 	var shot := "battle"
 	match what:
 		"drift", "drift_fixed":
-			r.start("drift")
+			var r := Props.new("drift")
 			if what == "drift_fixed":
 				r.heads[0].state = "verified"
 				r.heads[1].state = "fixed"
-				r.heads[2].tape = 2
-				r.heads[2].splits = 2
 			stage.sync_hydra(r.heads, true, true)
 		"green":
-			r.start("green")
-			stage.sync_board(r.checks, false)
+			stage.sync_board(["green", "green", "green", "green"], false)
 		"scope":
-			r.start("scope", 3, true)
 			stage.set_fable(true)
-			stage.sync_creep(r)
+			stage.sync_creep(Props.new("scope"))
 		"fable":
 			stage.set_fable(true)
 			shot = "party"

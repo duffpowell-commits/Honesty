@@ -4,14 +4,14 @@ extends Node3D
 ## node owns the room, the four foxes (walking on the fox_walk crew), the camera and the three
 ## things the team faces: the gray patties, the build board that says everything passed, the Drift
 ## Hydra, the backlog that crawls out in waves, the Scope Creep. It shows what it is told; the
-## rules live in rules.gd.
+## rules live in props.gd.
 
 const Foe = preload("res://campaign/foe.gd")
 const FoxCrew = preload("res://fox_walk/fox_crew.gd")
 const Acting = preload("res://episode/acting.gd")
 const Kit = preload("res://episode/kit.gd")
 const Wardrobe = preload("res://episode/wardrobe.gd")
-const Rules = preload("res://episode/rules.gd")
+const Props = preload("res://episode/props.gd")
 const VigMover = preload("res://fox_walk/vig_mover.gd")
 ## The four foxes are the hand-built models the campaign uses (cast/hand/README.md), on the approved rigs' own
 ## 25 bones. Vig keeps his pilot mover and its walk; the other three stand on their talking clip and cut
@@ -27,7 +27,6 @@ const RIGS := {1: preload("res://cast/hand/blitzo.glb"), 2: preload("res://cast/
 ## Claude that stands where Claude stands, and the acting is mirrored onto it while Fable shows.
 var fable_driver: Node3D
 var fable_act: RefCounted
-var grays := {}             # mesh -> its gray "switched off" materials, by surface
 const NAMES := ["vig", "blitzo", "torque", "claude"]
 const CAST := [preload("res://cast/vig.glb"), preload("res://cast/blitzo.glb"),
 	preload("res://cast/torque.glb"), preload("res://cast/claude.glb")]
@@ -272,7 +271,7 @@ func _cast() -> void:
 		crew.set_mark("bow_" + n, Vector3(-1.45 + i * 1.1, 0, 0.75), 0.25 - i * 0.12)
 		crew.set_mark(crew.home_mark(n), desks[i], [0.5, 1.1, 0.3, -0.5][i])
 		var m: Node3D
-		if i == Rules.VIG:
+		if i == Props.VIG:
 			# His own materials and logo stay as delivered: no paint, no shoulder patch.
 			m = crew.add_fox(n, VIG_RIG, null, crew.home_mark(n), VigMover)
 		elif RIGS.has(i):
@@ -290,16 +289,16 @@ func _cast() -> void:
 		tag.hide()
 		tags.append(tag)
 	var fable_on: Node3D = crew.movers["claude"].fox
-	if RIGS.has(Rules.CLAUDE):
+	if RIGS.has(Props.CLAUDE):
 		fable_driver = FoxMover.new()
 		var claude_m: Node3D = crew.movers["claude"]
 		claude_m.ground.add_child(fable_driver)
-		fable_driver.setup(CAST[Rules.CLAUDE].instantiate(), GAIT[Rules.CLAUDE])
+		fable_driver.setup(CAST[Props.CLAUDE].instantiate(), GAIT[Props.CLAUDE])
 		fable_driver.set_process(false)
 		for part in fable_driver.fox.find_children("*", "MeshInstance3D", true, false):
 			part.visible = false
 		fable_on = fable_driver.fox
-		fable_act = Acting.new(fable_driver, Rules.CLAUDE)
+		fable_act = Acting.new(fable_driver, Props.CLAUDE)
 	fable_kit = Wardrobe.tailor_fable(fable_on)
 	_fable_body(fable_on)
 	# Where Vig's arrival (step_turn_settle) ends in the opening: the clip walks about 2 m and turns
@@ -335,7 +334,7 @@ func vig_settle_in(mark: String) -> void:
 	if reduced:
 		return
 	var start: Array = VigMover.cine_start(at[0], at[1])
-	mover(Rules.VIG).perform(start[0], start[1])
+	mover(Props.VIG).perform(start[0], start[1])
 
 ## Vig stands where vig_settle_in(mark) will start him (the title screen, so the opening starts without a jump).
 func vig_wait_for(mark: String) -> void:
@@ -343,10 +342,10 @@ func vig_wait_for(mark: String) -> void:
 	crew.place("vig", mark)
 	if not reduced:
 		var start: Array = VigMover.cine_start(at[0], at[1])
-		mover(Rules.VIG).snap_to(start[0], start[1])
+		mover(Props.VIG).snap_to(start[0], start[1])
 
 func vig_settled() -> void:
-	mover(Rules.VIG).finish_cinematic()
+	mover(Props.VIG).finish_cinematic()
 
 ## A gesture with whichever arm the camera can see.
 func gesture(i: int, pose: String, time := 0.22) -> void:
@@ -441,15 +440,16 @@ func formation(kind: String, walk := true) -> void:
 func set_offline(on: bool) -> void:
 	if on == offline_sign.visible:
 		return
-	var m := mover(Rules.CLAUDE)
+	var m := mover(Props.CLAUDE)
 	if on:
 		crew.cue("claude", [])
 		m.stop()
-		gesture(Rules.CLAUDE, "reach", 0.05)
-		acts[Rules.CLAUDE].apply(0.2)
-	acts[Rules.CLAUDE].freeze(on)
-	if RIGS.has(Rules.CLAUDE):
-		_gray(m.fox, on)
+		gesture(Props.CLAUDE, "reach", 0.05)
+		acts[Props.CLAUDE].look_at(m.global_position + Vector3(0.2, 1.6, 1.6))      # his face to the room as it goes out
+		acts[Props.CLAUDE].apply(0.2)
+	acts[Props.CLAUDE].freeze(on)
+	if RIGS.has(Props.CLAUDE):
+		Wardrobe.gray(m.fox, on)
 	else:
 		Wardrobe.mesh_of(m.fox).set_surface_override_material(0, gray_paint if on else paint)
 	offline_sign.visible = on
@@ -504,22 +504,6 @@ func _fable_body(fox: Node3D) -> void:
 		mark.rotation.y = side * PI / 2
 	fable_body.hide()
 
-## A rig fox switched off: its own textures, tinted gray (the cast foxes swap to gray paint instead).
-func _gray(fox: Node3D, on: bool) -> void:
-	for part in fox.find_children("*", "MeshInstance3D", true, false):
-		var mi := part as MeshInstance3D
-		if not grays.has(mi):
-			var list: Array = []
-			for k in mi.mesh.get_surface_count():
-				var mat := mi.get_active_material(k)
-				var g: Material = mat.duplicate() if mat != null else null
-				if g is BaseMaterial3D:
-					(g as BaseMaterial3D).albedo_color = (g as BaseMaterial3D).albedo_color * Color(0.5, 0.52, 0.58)
-				list.append(g)
-			grays[mi] = list
-		for k in mi.mesh.get_surface_count():
-			mi.set_surface_override_material(k, grays[mi][k] if on else null)
-
 ## Fable's hidden cast Claude: stands, and while Fable shows wears Claude's acting.
 func _step_fable_driver(delta: float) -> void:
 	if fable_driver == null:
@@ -527,7 +511,7 @@ func _step_fable_driver(delta: float) -> void:
 	fable_driver.step(0.0 if reduced and not fable_driver.busy() else delta)
 	if fable_body == null or not fable_body.visible:
 		return
-	var a = acts[Rules.CLAUDE]
+	var a = acts[Props.CLAUDE]
 	for f in ["from", "to", "t", "span", "pose_name", "face_now", "face_to", "talking", "look", "look_goal", "look_point", "mirror", "pop"]:
 		fable_act.set(f, a.get(f))
 	fable_act.still = reduced
@@ -549,7 +533,7 @@ func set_fable(on: bool) -> void:
 	Wardrobe.wear(fable_kit, false)
 	for k in fable_kit.gear.size():
 		fable_kit.gear[k].visible = on and k > 0
-	if RIGS.has(Rules.CLAUDE):
+	if RIGS.has(Props.CLAUDE):
 		for part in crew.movers["claude"].fox.find_children("*", "MeshInstance3D", true, false):
 			part.visible = not on
 	else:
@@ -557,8 +541,8 @@ func set_fable(on: bool) -> void:
 	for p in claude_patches:
 		p.visible = not on
 	fable_body.visible = on
-	tags[Rules.CLAUDE].text = "Fable" if on else "Claude"
-	tags[Rules.CLAUDE].modulate = Color("#3fe6ff") if on else TAG_COLORS[Rules.CLAUDE]
+	tags[Props.CLAUDE].text = "Fable" if on else "Claude"
+	tags[Props.CLAUDE].modulate = Color("#3fe6ff") if on else TAG_COLORS[Props.CLAUDE]
 
 func show_tags(on: bool) -> void:
 	for t in tags:
@@ -681,10 +665,10 @@ func _board() -> void:
 	head.outline_size = 0
 	board_sub = Kit.sign(board, "", Vector3(0.6, 2.28, 0.052), 26, LIGHTS.green, Kit.MONO_FONT, false)
 	board_sub.outline_size = 0
-	for c in Rules.CHECKS.size():
+	for c in Props.CHECKS.size():
 		var y := 1.94 - c * 0.39
 		var lamp := Kit.ball(board, 0.13, Vector3(-1.02, y, 0.11), LIGHTS.green, 1.4)
-		var title := Kit.sign(board, Rules.CHECKS[c].name, Vector3(-0.8, y + 0.06, 0.052), 40, Color("#f7f2df"), Kit.UI_FONT, false)
+		var title := Kit.sign(board, Props.CHECKS[c].name, Vector3(-0.8, y + 0.06, 0.052), 40, Color("#f7f2df"), Kit.UI_FONT, false)
 		var note := Kit.sign(board, "", Vector3(-0.8, y - 0.11, 0.052), 23, Color("#c7ccd6"), Kit.MONO_FONT, false)
 		var tag := Kit.sign(board, "PASS", Vector3(1.17, y + 0.04, 0.052), 34, LIGHTS.green, Kit.MONO_FONT, false)
 		for l in [title, note, tag]:
@@ -712,18 +696,18 @@ func sync_board(checks: Array, scanned: bool, stamped := 0) -> void:
 		l.tag.modulate = LIGHTS[st]
 		l.note.text = ""
 		if st == "red":
-			l.note.text = "Bug: " + Rules.CHECKS[c].bug
+			l.note.text = "Bug: " + Props.CHECKS[c].bug
 		elif st == "fixed":
 			l.note.text = "Fixed. Not re-run yet."
 		elif scanned:
-			l.note.text = ("Evidence: " + Rules.CHECKS[c].evidence) if st == "green" else "Re-run with evidence."
+			l.note.text = ("Evidence: " + Props.CHECKS[c].evidence) if st == "green" else "Re-run with evidence."
 		l.note.modulate = Color("#ffb7a8") if st == "red" else Color("#c7ccd6")
 		open += int(st == "red" or st == "fixed")
 	var reds := 0
 	var fakes := 0
 	for c in lights.size():
 		reds += int(checks[c] == "red")
-		fakes += int(Rules.CHECKS[c].fake and checks[c] != "proven")
+		fakes += int(Props.CHECKS[c].fake and checks[c] != "proven")
 	if reds > false_green_reds:
 		false_green_jolt = 0.0 if reduced else 1.0
 		false_green_foe.act("hit")
@@ -1029,24 +1013,24 @@ func _creep() -> void:
 		cards.append({"node": card, "title": title, "tag": tag, "show": 0.0, "goal": 0.0})
 
 ## The tray as the rules have it: up to three ticket cards held out, the rest still in the printer.
-func sync_creep(rules: Rules) -> void:
+func sync_creep(props: Props) -> void:
 	creep.visible = true
-	var shown := rules.visible_tray()
+	var shown := props.visible_tray()
 	for c in 3:
 		var card: Dictionary = cards[c]
 		card.goal = 1.0 if c < shown.size() else 0.0
 		if c < shown.size():
 			var id: String = shown[c]
-			card.title.text = Rules.TICKETS[id].title
-			if id in rules.known:
-				card.tag.text = "MUST SHIP" if Rules.TICKETS[id].must else "NOBODY ASKED"
-				card.tag.modulate = Color("#235f48") if Rules.TICKETS[id].must else Color("#7a1f2b")
+			card.title.text = Props.TICKETS[id].title
+			if id in props.known:
+				card.tag.text = "MUST SHIP" if Props.TICKETS[id].must else "NOBODY ASKED"
+				card.tag.modulate = Color("#235f48") if Props.TICKETS[id].must else Color("#7a1f2b")
 			else:
 				card.tag.text = "? ? ?"
 				card.tag.modulate = Color("#685449")
 		if reduced:
 			card.show = card.goal
-	creep_goal = clampf(0.35 + 0.13 * rules.tray.size() + 0.05 * rules.deck.size(), 0.0, 1.4)
+	creep_goal = clampf(0.35 + 0.13 * props.tray.size() + 0.05 * props.deck.size(), 0.0, 1.4)
 	creep_model.show()
 
 func hide_creep() -> void:
@@ -1369,7 +1353,7 @@ func talk_shot(i: int, time := 0.35) -> void:
 ## The camera in front of one fox, looking back at its face and whatever hangs over its head.
 func face_up(i: int, time := 0.6) -> void:
 	var at := mover(i).global_position
-	SHOTS["close"] = [at + Vector3(1.9, 1.5, 2.3), at + Vector3(0, 1.72, 0), 40.0]
+	SHOTS["close"] = [at + Vector3(1.05, 1.7, 1.35), at + Vector3(0.12, 1.66, 0), 44.0]
 	shot("close", time)
 
 func jolt(amount := 0.25) -> void:

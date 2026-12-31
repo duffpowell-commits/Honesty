@@ -15,7 +15,7 @@ replaces placeholders file by file; nothing in the rules depends on a model.
 
 | Part | What happens | Where |
 | --- | --- | --- |
-| Cold open | The Full Automation's letter, Draper walks in, pick a lead, give out roles, a first fight | `story.gd` CAMP_INTRO, `campaign.gd` |
+| Cold open | The Full Automation's letter, Draper walks in, give out roles, a first fight | `story.gd` CAMP_INTRO, `campaign.gd` |
 | Arcs 1 to 5 | One villain pair each: the Approvers, the Narrators, the Optimizers, the Rewriters, the Closers. They cut the crew's hooks on the way in | `data.gd` ARCS, `story.gd` ARC |
 | A field | Four floors of a branching map: fights, a hook to win back per floor, safe rooms, caches, events. Floor 3 ends at a mid-boss (False Green, the Drift Hydra, Scope Creep, the Rebase Wyrm, Fable Unsupervised), floor 4 at the pair | `state.gd` FLOORS, `campaign.gd` field |
 | Studio days | Three days of two slots between arcs: hang out in pairs (bonds), train, upgrade the studio, shop, spar, crunch (money now, tired later) or rest | `data.gd` ACTIVITY, `campaign.gd` days |

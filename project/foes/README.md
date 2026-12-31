@@ -45,10 +45,16 @@ The idea: they are the studio's own things, gone bad. Same wood, brass, cloth, p
   `down`, `ko`. `<id>.webp`: its picture, with folds and worn edges baked in, not light: the room's lights do that.
   `foe.gdshader` is matt, opens the darks and puts lamplight on the edges, so nothing sinks into the rug.
 - `campaign/foe.gd` plays them. An attack lands at 0.34 s and a cast at 0.38 s, because the arena's hits do.
+- `moves.gd` has the rest of what they do, written in code on the same bones (Duff, Dec 30: the combat animation review):
+  a second blow for each of them, and a wind-up that holds, letting go of it, taking a heavy or a light one, soaking one
+  up, shutting itself up tight, getting up, being finished where it lies, and gloating. `Moves.blow()` says which of its
+  two blows shows a move. All of it lands when the first six did.
+- `reach.gd` (written by `tools/foe_reach.gd`; run it again when a blow changes): how far each blow gets, so that the
+  arena stops the enemy where it touches. `tests/foe_moves_tests.gd` checks that it does, on every one of them.
 - `foes/table.gd` (written by `tools/foes/index.py`): heights and eye levels. `Foe.SIZE` makes them all bigger.
 - `Arena.FOE_ROOM` is how much room each has in the ring: a big one comes in a little smaller when two or three share it.
 - They are finished all the way round; several keep a joke on their backs.
 - `portraits/`: the enemies who talk, taken from their own models by `tools/foe_portraits.gd`.
 - `tests/campaign_foes.gd` checks every enemy: model, clips, budgets, feet on the floor, and the arena's calls.
 
-Rebuild with `tools/foes/build.sh [id ...]`, then look with `tools/look_enemies.gd`.
+Rebuild with `tools/foes/build.sh [id ...]`, then look with `tools/look_enemies.gd`, or in a fight with `tools/look_foe_fight.gd`.

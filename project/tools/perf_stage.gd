@@ -1,11 +1,11 @@
 extends SceneTree
 ## Visible triangles, draw calls, frame time and memory for each incident's set-up and camera, with
-## the real Stage and Rules. Budget: 300k visible triangles (standard), 500k (high).
+## the real Stage and Props. Budget: 300k visible triangles (standard), 500k (high).
 ##   xvfb-run -a godot --path . --rendering-driver opengl3 --resolution 844x390 --script res://tools/perf_stage.gd
 ## Frame times here are a software renderer in a container, not a phone: read the triangle and
 ## draw-call counts as the portable numbers. Last line: PERF PASS or PERF FAIL.
 const Stage = preload("res://episode/stage.gd")
-const Rules = preload("res://episode/rules.gd")
+const Props = preload("res://episode/props.gd")
 const BUDGET := 300000
 const SETUPS := [["patty", "battle"], ["green", "battle"], ["drift", "battle"], ["drift", "threat"], ["backlog", "battle"],
 	["scope", "battle"], ["scope", "finale"], ["fable", "hero"], ["office", "office"]]
@@ -24,22 +24,17 @@ func _run() -> void:
 		stage.hide_mobs()
 		stage.hide_creep()
 		stage.set_fable(su[0] in ["scope", "fable"])
-		var r := Rules.new()
 		match su[0]:
 			"patty":
 				stage.lunch(false, false)
 			"green":
-				r.start("green")
-				stage.sync_board(r.checks, false)
+				stage.sync_board(["green", "green", "green", "green"], false)
 			"drift":
-				r.start("drift")
-				stage.sync_hydra(r.heads, true, true)
+				stage.sync_hydra(Props.new("drift").heads, true, true)
 			"backlog":
-				r.start("backlog", 2, true)
-				stage.sync_mobs(r.mobs, false)
+				stage.sync_mobs(Props.new("backlog").mobs, false)
 			"scope":
-				r.start("scope", 3, true)
-				stage.sync_creep(r)
+				stage.sync_creep(Props.new("scope"))
 		stage.cut(su[1])
 		for f in 120:
 			await process_frame

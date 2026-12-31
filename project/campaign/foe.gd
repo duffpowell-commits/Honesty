@@ -2,21 +2,27 @@ extends Node3D
 ## One enemy: a skinned mesh, one baked picture and its clips, all built from code by tools/foes (see foes/README.md).
 ## The arena still moves the whole actor (lunges, knock-backs); this plays what the body does about it.
 ##
-## Every enemy has the same six clips. "attack" lands at 0.34 s and "cast" at 0.38 s, when the arena's hits do;
+## Every enemy has six clips in its model. "attack" lands at 0.34 s and "cast" at 0.38 s, when the arena's hits do;
 ## "down" ends lying down and stays there until rise(); "ko" ends in pieces, then the arena takes it away.
+## foes/moves.gd adds the rest: a second blow, winding up and letting go, taking a heavy one or a light one, getting up.
 
 const Table = preload("res://foes/table.gd")
 const LOOK = preload("res://foes/foe.gdshader")
+const Moves = preload("res://foes/moves.gd")
+const Reach = preload("res://foes/reach.gd")
 const CLIPS := ["idle", "attack", "cast", "hit", "down", "ko"]
 ## The small ones are bigger than life by this much: an enemy has to be nameable on a phone held upright.
 const SIZE := 1.25
 var k := SIZE                  # what this one is scaled by
+var kind := ""
 var height := 1.4
 var face := 1.2                # how high the eyes are: where a close-up looks
 var girth := 0.5               # half of how wide it stands
 var player: AnimationPlayer
 var down := false
 var gone := false
+var wound := false             # holding a big one back: it stands like that, not idle, until it lets go
+var happy := false             # the crew is out cold
 var still := false             # reduced motion: no idle, the rest pose instead; moves still play
 
 static func has(id: String) -> bool:
@@ -25,6 +31,7 @@ static func has(id: String) -> bool:
 ## `room` is the most it may take up, half its width and its height: a big one comes in smaller when three share the ring.
 func setup(id: String, phase := 0.0, room := Vector2.INF) -> void:
 	var f: Dictionary = Table.FOES[id]
+	kind = id
 	var scene: Node3D = load("res://foes/%s.glb" % id).instantiate()
 	add_child(scene)
 	var parts := scene.find_children("*", "MeshInstance3D", true, false)
@@ -50,6 +57,10 @@ func setup(id: String, phase := 0.0, room := Vector2.INF) -> void:
 		part.extra_cull_margin = height      # a lunge or a fall reaches past the resting box
 	player = scene.find_children("*", "AnimationPlayer", true, false)[0]
 	player.get_animation("idle").loop_mode = Animation.LOOP_LINEAR
+	player.add_animation_library("more", Moves.library(id, player))
+	# A bone the new clip says nothing about goes back to rest. Left alone it stayed as the last one had it: hit in the
+	# middle of a jump, it hung there.
+	player.deterministic = true
 	player.animation_finished.connect(_finished)
 	player.play("idle")
 	player.seek(fposmod(phase, player.get_animation("idle").length), true)
@@ -81,31 +92,65 @@ func cutting(bone: String) -> ArrayMesh:
 
 ## Plays a move over whatever it was doing. A downed enemy only stirs: it doesn't get up to flinch.
 func act(clip: String) -> void:
-	if gone or (down and clip in ["hit", "attack", "cast"]):
+	if gone or (down and clip not in ["down", "ko"]):
 		return
 	if clip == "down":
 		down = true
+		wound = false
 	elif clip == "ko":
 		gone = true
+		wound = false
+		if down:                             # it doesn't get up to fall over
+			clip = "fold"
+	elif clip in ["attack", "heavy", "big", "cast"]:
+		wound = false
 	player.speed_scale = 1.0
-	player.stop(true)
-	player.play(clip, 0.06)
+	if player.current_animation == called(clip):      # the same one again: from the top. (Only then: stopping loses the blend.)
+		player.stop(true)
+	player.play(called(clip), 0.07 if clip in ["hit", "stagger", "shrug", "down", "ko", "fold"] else 0.11)
+
+## A clip's name as the player has it, and how long it is.
+func called(clip: String) -> String:
+	return "more/" + clip if clip in Moves.ADDED else clip
+
+## How far in front of its middle a blow gets, as it lands.
+func reach(clip: String) -> float:
+	return Reach.REACH[kind][1 if clip == "heavy" else 0] * k
+
+func lasts(clip: String) -> float:
+	return player.get_animation(called(clip)).length
+
+## Winds up a big one and holds it, shaking, until it is let go or knocked out of it.
+func wind_up() -> void:
+	if down or gone:
+		return
+	wound = true
+	_rest(0.18)
+
+func cheer() -> void:
+	if down or gone:
+		return
+	happy = true
+	wound = false
+	_rest(0.2)
 
 func rise() -> void:
-	down = false
-	_rest(0.35)
+	if down and not gone:
+		down = false
+		player.speed_scale = 1.0
+		player.play(called("rise"), 0.04)
 
 func _finished(clip: StringName) -> void:
-	if not down and not gone and clip != &"idle":
+	if not down and not gone and clip not in [&"idle", &"more/charge", &"more/cheer"]:
 		_rest(0.2)
 
 func _rest(blend: float) -> void:
-	player.play("idle", blend)
+	player.play("more/charge" if wound else "more/cheer" if happy else "idle", blend)
 	player.speed_scale = 1.0
 
 func _process(_delta: float) -> void:
 	# Reduced motion: hold the first idle frame once the blend into it is done.
-	if player.current_animation == "idle":
+	if player.current_animation in ["idle", "more/charge", "more/cheer"]:
 		player.speed_scale = 0.0 if still and player.current_animation_position > 0.4 else 1.0
 
 ## Stops a clip at a moment, for pictures and tests.
