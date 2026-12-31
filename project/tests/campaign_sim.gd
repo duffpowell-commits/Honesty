@@ -16,6 +16,7 @@ var fails := []
 var actions := 0
 
 var trace := false
+var link_saves := {}      # lead -> the Normal run as it walks into the Dashboard's floor five room
 
 func _init() -> void:
 	State.save_path = "user://campaign_sim.cfg"
@@ -32,6 +33,7 @@ func _init() -> void:
 		elif r.max_retries > 3:
 			fails.append("smart %s needed %d retries on one fight (brick wall)" % [lead, r.max_retries])
 		print("LEAD %s: finished=%s battles=%d losses=%d max_retries=%d final_lv=%s actions=%d" % [lead, r.finished, r.battles, r.losses, r.max_retries, r.levels, r.actions])
+	dashboard_link()
 	var mash := play("vig", "normal", "mash", false)
 	print("MASH: finished=%s reached arc %d (%s)" % [mash.finished, mash.arc + 1, mash.why])
 	if mash.finished or mash.arc > 0:
@@ -59,13 +61,15 @@ func play(lead: String, diff: String, style: String, verbose: bool) -> Dictionar
 	for arc in D.ARCS.size():
 		out.arc = arc
 		s.start_arc(arc)
-		if arc == 4:
-			s.data.step = "field"  # Include the Scan checkpoint and opening order.
+		if arc in [2, 4]:
+			s.data.step = "field"  # Include the Dashboard's Baton Pass rule, the Scan checkpoint and opening order.
 		var hooks_restored := 0
 		while true:
 			var n := s.here()
 			var kind: String = n.kind
 			var ok := true
+			if arc == 2 and s.data.field.floor == State.FLOORS.size() and kind == "battle" and diff == "normal" and style == "smart":
+				link_saves[lead] = s.snapshot()
 			match kind:
 				"battle", "hook", "mid", "boss":
 					if kind in ["mid", "boss"] and style == "smart":
@@ -106,6 +110,68 @@ func play(lead: String, diff: String, style: String, verbose: bool) -> Dictionar
 	out.actions = actions - start_actions
 	return out
 
+## Duff, Dec 30: "Make Dashboard floor 5 tougher." The crews that really get there (every lead, Normal) fight the room
+## over and over, then walk into the Optimizers as the room left them: there is no rest between. "smart" passes only
+## when it has to; "passer" hands every One More along, which is what the room's rule is about.
+func dashboard_link() -> void:
+	const N := 100
+	if link_saves.size() != D.FOXES.size():
+		fails.append("only %d of %d leads reached the Dashboard's floor five" % [link_saves.size(), D.FOXES.size()])
+		return
+	for style in ["smart", "passer"]:
+		var all := {"won": 0, "one": 0, "two": 0, "def": 0, "boss": 0}
+		var worst_boss := N
+		for lead in link_saves:
+			var boss := 0
+			for k in N:
+				var s := State.new(link_saves[lead].duplicate(true))
+				var n := s.here()
+				var b := s.new_battle(s.node_foes(n), n.seed + 2000 + k * 31, n.seed % 3 == 0, false, "", "battle")
+				drive(b, style)
+				all.won += int(b.phase == "won")
+				all.one += int(b.phase == "won" and b.round_no == 1)
+				all.two += int(b.stats.batons >= Core.DASHBOARD_BATON_LIMIT)
+				all.def += int(b.dashboard_def_used)
+				if b.phase != "won":
+					continue
+				s.finish_battle(b)
+				s.move_to(s.next_nodes()[0])
+				var pair := s.node_foes(s.here())
+				s.bench(s.suggest_bench(pair))
+				var after := s.new_battle(pair, s.here().seed + 2000 + k * 31, false, false, "", "boss")
+				drive(after, "smart")
+				boss += int(after.phase == "won")
+			all.boss += boss
+			worst_boss = mini(worst_boss, boss)
+		var pct := {}
+		for key in all:
+			pct[key] = 100.0 * all[key] / (N * link_saves.size())
+		print("DASHBOARD FLOOR 5 %s: won %.0f%%, in one round %.0f%%, second pass %.0f%%, DEF Up %.0f%%, boss first try %.0f%% (worst lead %d%%)" % [
+			style, pct.won, pct.one, pct.two, pct.def, pct.boss, worst_boss])
+		if pct.won < 95:
+			fails.append("Dashboard floor 5 is a brick wall for a %s crew" % style)
+		if pct.one > 15:
+			fails.append("a %s crew clears Dashboard floor 5 in one round too often" % style)
+		if style == "passer" and pct.def < 60:
+			fails.append("the second Baton Pass's DEF Up hardly ever shows on Dashboard floor 5")
+		if pct.boss < 70 or worst_boss < 45:
+			fails.append("Dashboard floor 5 leaves a %s crew too worn out for the Optimizers" % style)
+
+func drive(b: Core, style: String) -> void:
+	var steps := 0
+	while b.phase in ["input", "enemy"] and steps < 3000:
+		steps += 1
+		if b.phase == "enemy":
+			b.enemy_turn()
+			continue
+		var a := {}
+		if style == "passer" and b.extra and not b.all_down():
+			for x in b.legal():
+				if x.kind == "baton" and x.to != b.bench:
+					a = x
+					break
+		b.act(a if not a.is_empty() else Auto.choose(b, "smart"))
+
 func pick_next(s: State) -> int:
 	var opts: Array = s.next_nodes()
 	var hp := 0.0
@@ -124,7 +190,7 @@ func pick_next(s: State) -> int:
 func fight(s: State, foes: Array, seed: int, style: String, out: Dictionary, ambush: bool, teach := false, opening := "") -> bool:
 	var snap := s.snapshot()
 	for attempt in 6:
-		var kind: String = s.here().kind if s.data.arc == 4 and s.data.step == "field" else ""
+		var kind: String = s.here().kind if s.data.arc in [2, 4] and s.data.step == "field" else ""
 		var b := s.new_battle(foes, seed + attempt * 31, ambush, teach, opening, kind)
 		var steps := 0
 		while b.phase in ["input", "enemy"] and steps < 3000:

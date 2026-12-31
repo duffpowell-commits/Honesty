@@ -69,6 +69,11 @@ func setup(party: Array, foes: Array, opts := {}) -> void:
 			front.append(units.size() - 1)
 	for f in foes:
 		units.append(_enemy_unit(f[0], f[1], f[2] if f.size() > 2 else {}))
+		if dashboard_baton:
+			var u: Dictionary = units.back()
+			u.mhp = int(round(u.mhp * D.DASHBOARD_LINK.hp[diff]))
+			u.hp = u.mhp
+			u.down_hits = D.DASHBOARD_LINK.down_hits.get(u.id, u.down_hits)
 	if bench < 0:
 		for h in hooks:
 			hooks[h] = false      # nobody is running the hooks

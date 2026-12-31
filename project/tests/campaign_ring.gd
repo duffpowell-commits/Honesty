@@ -49,7 +49,7 @@ func _run() -> void:
 	await process_frame
 	var done := []
 	for arc in D.ARCS.size():
-		for foes in D.ARCS[arc].pool + [D.ARCS[arc].mid, D.ARCS[arc].pair] + ([["shadow_fable"]] if arc == 4 else []):
+		for foes in D.ARCS[arc].pool + [D.ARCS[arc].mid, D.ARCS[arc].pair] + ([["shadow_fable"]] if arc == 4 else []) + ([D.DASHBOARD_LINK.foes] if arc == 2 else []):
 			if not foes in done:
 				done.append(foes)
 				await _line_up(arc, foes)
