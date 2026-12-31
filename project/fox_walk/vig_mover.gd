@@ -75,7 +75,7 @@ func setup(fox_scene: Node3D, _gait = null) -> void:
 	add_child(fox)
 	add_child(ground)
 	player = fox.find_children("*", "AnimationPlayer", true, false)[0]
-	player.add_animation_library("pilot", LIB)
+	player.add_animation_library("pilot", _without_lid())
 	# Only the playing clip's tracks are written: the in-place loops never reset the rig node or the
 	# blink, and the acting layer's bone rotations go on top after each advance.
 	player.deterministic = false
@@ -86,7 +86,7 @@ func setup(fox_scene: Node3D, _gait = null) -> void:
 		if part.find_blend_shape_by_name(BLINK) >= 0:
 			lid = part
 			lid_shape = part.find_blend_shape_by_name(BLINK)
-	var authored := player.get_animation(CINE)
+	var authored := LIB.get_animation("step_turn_settle")
 	for t in authored.get_track_count():
 		if authored.track_get_type(t) == Animation.TYPE_BLEND_SHAPE:
 			cine_lid.append([t, HALF_LID if str(authored.track_get_path(t)).ends_with("HalfClosed") else 1.0])
@@ -95,6 +95,18 @@ func setup(fox_scene: Node3D, _gait = null) -> void:
 	_loop(IDLE_CLIP, 0.0)
 	player.advance(0.0)
 	_follow_ground()
+
+## The clips without the approved rig's lid. This model has none by that name, and the player warned about it each time he
+## came on (Vig's log, Dec 30). `cine_lid` still reads it off the whole clip.
+static func _without_lid() -> AnimationLibrary:
+	var lib: AnimationLibrary = LIB.duplicate()
+	var clip: Animation = LIB.get_animation("step_turn_settle").duplicate()
+	for t in range(clip.get_track_count() - 1, -1, -1):
+		if "ThirdEyeUpperLid" in str(clip.track_get_path(t)):
+			clip.remove_track(t)
+	lib.remove_animation("step_turn_settle")
+	lib.add_animation("step_turn_settle", clip)
+	return lib
 
 ## The clip's own end, relative to its start: [offset on the floor, heading change].
 static func cine_delta() -> Array:
@@ -321,7 +333,7 @@ func _blink(delta: float) -> void:
 	if cine:
 		var shut := 0.0
 		for pair in cine_lid:
-			shut += player.get_animation(CINE).blend_shape_track_interpolate(pair[0], player.current_animation_position) * float(pair[1])
+			shut += LIB.get_animation("step_turn_settle").blend_shape_track_interpolate(pair[0], player.current_animation_position) * float(pair[1])
 		lid.set_blend_shape_value(lid_shape, clampf(shut * SHUT, 0.0, 1.0))
 		return
 	if blink_t < 0.0:
