@@ -1,6 +1,6 @@
 extends Control
 ## A fight on screen: the arena does the moving, this draws the commands, the bars and the cut-ins
-## (ONE MORE, BATON PASS, SHIP IT, dual techs), and turns taps into actions for battle_core.
+## (RERUN, PUSH COMMIT, SHIP IT, dual techs), and turns taps into actions for battle_core.
 ## The screen only holds what this turn needs: who's up and what they have, how hurt everyone is, a weak
 ## spot once it's known. The rest (the whole weakness chart, roles, SP, hooks, what the marks mean) is one
 ## tap away, on INFO. `run()` plays the fight to the end and returns true if the crew won.
@@ -241,7 +241,7 @@ func _draw_top() -> void:
 	var below := _draw_warning(all.end.y)
 	under_top = below - 6.0 if intel != null else all.end.y
 	if core.dashboard_baton:
-		var progress := "BATON PASSES %d/%d" % [mini(core.stats.batons, Core.DASHBOARD_BATON_LIMIT), Core.DASHBOARD_BATON_LIMIT]
+		var progress := "COMMITS PUSHED %d/%d" % [mini(core.stats.batons, Core.DASHBOARD_BATON_LIMIT), Core.DASHBOARD_BATON_LIMIT]
 		var px := 22 if dashboard_large_text else 18
 		var long := UI.BODY.get_string_size(progress, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
 		UI.panel(top, Rect2((W() - long) / 2.0 - 16.0, below - 3.0, long + 32.0, px + 14.0), UI.INK, -0.1)
@@ -395,7 +395,7 @@ func _show_menu(mode: String) -> void:
 			if _has(acts, "all_out"):
 				rows.append(["SHIP IT!", UI.RED, func(): chosen.emit({"kind": "all_out"})])
 			if _has(acts, "baton"):
-				rows.append(["BATON PASS", UI.CYAN, func(): _show_menu("baton")])
+				rows.append(["PUSH COMMIT", UI.CYAN, func(): _show_menu("baton")])
 			rows.append(["ATTACK", UI.CREAM, func(): _pick_target({"kind": "attack"}, "one")])
 			rows.append(["SKILL", UI.GOLD, func(): _show_menu("skill")])
 			# The quieter ones, half the size, two to a row under the big ones. Always the same four in the same four
@@ -415,7 +415,7 @@ func _show_menu(mode: String) -> void:
 			if core.extra:
 				# Six rows sideways leave a gap of 20 under the enemies' bars.
 				var tight := wide() and y0 - 36.0 < strip_rect(3).end.y
-				UI.label(menu, "ONE MORE", Vector2(x0, y0 - (20.0 if tight else 36.0)), 15 if tight else 24, UI.GOLD, UI.SLANT, BW, HORIZONTAL_ALIGNMENT_CENTER)
+				UI.label(menu, "RERUN", Vector2(x0, y0 - (20.0 if tight else 36.0)), 15 if tight else 24, UI.GOLD, UI.SLANT, BW, HORIZONTAL_ALIGNMENT_CENTER)
 			for k in rows.size():
 				var r: Array = rows[k]
 				var b := UI.button(menu, r[0], Rect2(x0, y0 + k * 70, BW, 64), r[1], 26)
@@ -453,8 +453,8 @@ func _show_menu(mode: String) -> void:
 						if a.kind == "baton":
 							var to: Dictionary = core.units[a.to]
 							var swap: bool = a.to == core.bench
-							rows.append(["→ " + to.name + ("  (swap in)" if swap else ""), UI.CYAN, true,
-								"Takes the One More, hits %d%% harder.%s" % [int((D.BATON_BOOST[mini(core.chain.size(), 3)] - 1.0) * 100), " Swaps into %s's role." % u.name if swap else ""],
+							rows.append([push_to(to) + ("  (swap in)" if swap else ""), UI.CYAN, true,
+								"Takes the rerun, hits %d%% harder.%s" % [int((D.BATON_BOOST[mini(core.chain.size(), 3)] - 1.0) * 100), " Swaps into %s's role." % u.name if swap else ""],
 								func(): _pick_baton(a)])
 			if wide():
 				_list_wide(rows)
@@ -468,6 +468,16 @@ func _show_menu(mode: String) -> void:
 				UI.slide_in(b, Vector2(0, 30), 0.2, k * 0.03)
 			var back := UI.button(menu, "BACK", Rect2(W() - 180, H() - 150 - 4, 160, 60), UI.DIM, 24)
 			back.pressed.connect(func(): _show_menu("main"))
+
+## The button that hands a rerun over says who gets it (Duff, Dec 30: PUSH COMMIT, "PUSH TO VIG").
+static func push_to(u: Dictionary) -> String:
+	return "PUSH TO " + u.name.to_upper()
+
+## The size, `px` at most, at which these words show whole on a button this wide.
+static func _fit(words: String, px: int, width: float) -> int:
+	while px > 14 and UI.SLANT.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > width - 34.0:
+		px -= 1
+	return px
 
 func _pick_baton(action: Dictionary) -> void:
 	if not core.can_baton(action.to):
@@ -483,12 +493,13 @@ func _dashboard_baton_confirm() -> void:
 	var rect := Rect2((W() - width) / 2.0, (H() - 208.0) / 2.0, width, 208)
 	var panel := UI.panel(menu, rect, Color(0.07, 0.05, 0.09, 0.98), 0.0, UI.GOLD)
 	var px := 28 if dashboard_large_text else 23
-	UI.label(panel, "SECOND BATON PASS", Vector2(20, 10), px, UI.GOLD, UI.SLANT, width - 40, HORIZONTAL_ALIGNMENT_CENTER)
+	UI.label(panel, "SECOND PUSH COMMIT", Vector2(20, 10), px, UI.GOLD, UI.SLANT, width - 40, HORIZONTAL_ALIGNMENT_CENTER)
 	var warning := "The next enemy to act gets DEF Up for %d of its turns." % Core.DASHBOARD_DEF_TURNS
 	UI.label(panel, warning, Vector2(20, 54), px, UI.CREAM, UI.BODY, width - 40, HORIZONTAL_ALIGNMENT_CENTER)
-	var button_width := (width - 52.0) / 2.0
-	var back := UI.button(panel, "BACK", Rect2(20, 130, button_width, 66), QUIET, px, 0.0)
-	var confirm := UI.button(panel, "PASS BATON", Rect2(width - 20 - button_width, 130, button_width, 66), UI.CYAN, px, 0.0)
+	var back_width := 140.0          # the other one says whose it is, whole
+	var push := push_to(core.units[pending.to])
+	var back := UI.button(panel, "BACK", Rect2(20, 130, back_width, 66), QUIET, px, 0.0)
+	var confirm := UI.button(panel, push, Rect2(32 + back_width, 130, width - 52 - back_width, 66), UI.CYAN, _fit(push, px, width - 52 - back_width), 0.0)
 	back.pressed.connect(func():
 		pending = {}
 		_show_menu("baton"))
@@ -544,7 +555,7 @@ func _info() -> void:
 				Color("#ff8a78") if m == "weak" else UI.CREAM if m in ["resist", "null", "absorb"] else UI.DIM, UI.BODY, cw, HORIZONTAL_ALIGNMENT_CENTER)
 		y += 25.0
 	y += 4.0
-	y += _para("Hit a weak spot and it falls over, so you go again. ? = nobody has tried that on it yet.", Vector2(x, y), pw, UI.DIM)
+	y += _para("Hit a weak spot and it falls over, so you get a rerun: you go again. ? = nobody has tried that on it yet.", Vector2(x, y), pw, UI.DIM)
 	y += 12.0
 	var half := pw * 0.5 if wide() else pw
 	UI.label(menu, "Us", Vector2(x, y), 22, UI.GOLD, UI.SLANT)
@@ -593,16 +604,16 @@ func _tip_words() -> String:
 	var foe: Dictionary = core.units[a.target]
 	if a.get("ready", false):
 		return "%s is set up: the next hit is sure to knock it over. Tap ATTACK, then %s." % [foe.name, foe.name]
-	var again := "It's down, so you go again. " if core.extra else ""
+	var again := "It's down, so you get a rerun. " if core.extra else ""
 	if a.kind == "baton":
 		var to: String = core.units[a.to].name
 		if a.get("set_up", false):
-			return again + "Nobody up front has what %s hates, but %s can set it up. Tap BATON PASS to hand over your go." % [foe.name, to]
-		return again + "%s doesn't mind anything you've got. %s has something it hates. Tap BATON PASS to hand over your go." % [foe.name, to]
+			return again + "Nobody up front has what %s hates, but %s can set it up. Tap PUSH COMMIT, then %s, to hand over your rerun." % [foe.name, to, push_to(core.units[a.to])]
+		return again + "%s doesn't mind anything you've got. %s has something it hates. Tap PUSH COMMIT, then %s, to hand over your rerun." % [foe.name, to, push_to(core.units[a.to])]
 	var sk: Dictionary = D.SKILL[a.skill]
 	if a.get("set_up", false):
 		return again + "Nobody up front has what %s hates, so set it up. Tap SKILL, then %s: the next hit on it is sure to knock it over." % [foe.name, sk.name]
-	return "%s Tap SKILL, then %s. It falls over, so you go again." % [
+	return "%s Tap SKILL, then %s. It falls over, so you get a rerun: you go again." % [
 		WHY_WEAK.get(foe.id, "%s can't stand %s moves." % [foe.name, D.TYPE_NAMES[sk.type]]), sk.name]
 
 func _tip() -> void:
@@ -1102,12 +1113,12 @@ func _float_text(text: String, color: Color) -> void:
 	t.parallel().tween_property(l, "modulate:a", 0.0, 0.8).set_delay(0.3)
 	t.tween_callback(l.queue_free)
 
-## ONE MORE: the fox's portrait slashes in from the side with the words.
+## RERUN: the fox's portrait slashes in from the side with the words.
 func _one_more(e: Dictionary) -> void:
 	var u: Dictionary = core.units[e.who]
 	_sfx("good", 1.2)
 	if u.side == 1:
-		_banner(u.name + ": ONE MORE", UI.RED)
+		_banner(u.name + ": RERUN", UI.RED)
 		await _wait(0.6)
 		return
 	var layer := Control.new()
@@ -1115,7 +1126,7 @@ func _one_more(e: Dictionary) -> void:
 	over.add_child(layer)
 	var stripe := UI.panel(layer, Rect2(-60, H() * 0.24, W() + 120, H() * 0.2), Color(D.FOX[u.id].color, 0.95), -0.35)
 	UI.portrait(stripe, u.id, Rect2(70, 10, H() * 0.2 - 20, H() * 0.2 - 20))
-	var words := UI.label(stripe, "ONE MORE!", Vector2(H() * 0.2 + 40, H() * 0.05), 64, UI.CREAM, UI.SLANT)
+	var words := UI.label(stripe, "RERUN!", Vector2(H() * 0.2 + 40, H() * 0.05), 64, UI.CREAM, UI.SLANT)
 	words.rotation = -0.08
 	UI.slide_in(stripe, Vector2(W() + 200, 0), 0.2)
 	await _wait(0.75 if not auto else 0.3)
@@ -1139,7 +1150,8 @@ func _baton(e: Dictionary) -> void:
 	UI.portrait(right, b.id, Rect2(W() * 0.56 - H() * 0.18 - 8, 8, H() * 0.18 - 16, H() * 0.18 - 16))
 	UI.slide_in(left, Vector2(-W(), 0), 0.2)
 	UI.slide_in(right, Vector2(W(), 0), 0.2)
-	var words := UI.label(layer, "BATON PASS" + ("  ·  SWAP IN" if e.swap else ""), Vector2(0, H() * 0.45), 46, UI.CREAM, UI.SLANT, W(), HORIZONTAL_ALIGNMENT_CENTER)
+	var said: String = "PUSH COMMIT" + ("  ·  SWAP IN" if e.swap else "")
+	var words := UI.label(layer, said, Vector2(0, H() * 0.45), _fit(said, 46, W()), UI.CREAM, UI.SLANT, W(), HORIZONTAL_ALIGNMENT_CENTER)
 	UI.pop_in(words, 0.2, 0.15)
 	if e.swap:
 		# The Harness and the passer trade places on the floor.

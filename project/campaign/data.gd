@@ -68,7 +68,7 @@ const FOX := {
 const ROLES := ["orchestrator", "builder", "reviewer", "playtester", "harness"]
 const ROLE := {
 	"orchestrator": {"name": "Orchestrator", "short": "ORCH", "boost": "ship", "color": Color("#ffc542"),
-		"text": "Calls the plays. Rally and Stand Down; baton passes from the Orchestrator hit harder.",
+		"text": "Calls the plays with Rally and Stand Down. Ship moves hit harder.",
 		"skills": [[1, "rally"], [10, "stand_down"]]},
 	"builder": {"name": "Builder", "short": "BLD", "boost": "build", "color": Color("#5fb3ff"),
 		"text": "Keeps the crew standing. Patch heals one; Scaffold raises everyone's guard.",
@@ -80,7 +80,7 @@ const ROLE := {
 		"text": "Breaks it on purpose. Repro sets up a sure crit; Bug Bash hits everything. Items work better.",
 		"skills": [[1, "repro"], [6, "bug_bash"]]},
 	"harness": {"name": "Harness", "short": "HRN", "boost": "", "color": Color("#3fe6ff"),
-		"text": "Stays back. Warns what's coming, and gives the others SP (what skills cost) every round. Baton Pass swaps them in.",
+		"text": "Stays back. Warns what's coming, and gives the others SP (what skills cost) every round. Push Commit swaps them in.",
 		"skills": []},
 }
 const FRONT := ["orchestrator", "builder", "reviewer", "playtester"]

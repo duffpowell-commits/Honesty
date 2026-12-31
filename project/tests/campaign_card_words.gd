@@ -3,6 +3,9 @@ extends SceneTree
 ## inside its card, clear of the others and of the card's own words, and big enough for a thumb. The answers come from
 ## campaign.gd itself and from the events, so a new card is checked without being added here.
 ##
+## And no words a player can read still call the two moves by their old names (Duff, Dec 30: Baton Pass is PUSH COMMIT,
+## One More is RERUN; the code keeps the old ones).
+##
 ##   godot --headless --path project --script res://tests/campaign_card_words.gd      # CAMPAIGN CARD WORDS PASS
 
 const Campaign = preload("res://campaign/campaign.gd")
@@ -45,7 +48,81 @@ func every_card() -> Array:
 		["Retry the fight", "Change the lineup, then retry", "Switch to Safe Mode and retry", "Save and quit to title"]])
 	return out
 
+## The old names in what a player can read, in every folder of the game: a script's texts, whichever quotes they are in,
+## comments left out; and scenes, data and pages whole. Not looked at: tests/ and tools/, which never ship; READMEs and
+## other .md files, which are ours; and .godot/, which is made from the rest. Ordinary "one more" stays: "One more floor",
+## "One more thing", the card ONE MORE LOOK, and the action id "one_more".
+const NOT_READ := ["res://tests", "res://tools", "res://.godot"]
+const READ := ["gd", "tscn", "tres", "json", "cfg", "csv", "txt", "html", "godot"]
+var texts := 0
+var files := 0
+var in_script := RegEx.create_from_string("#[^\\n]*|\"\"\"[\\s\\S]*?\"\"\"|'''[\\s\\S]*?'''|\"(?:[^\"\\\\\\n]|\\\\[\\s\\S])*\"|'(?:[^'\\\\\\n]|\\\\[\\s\\S])*'")
+var old := RegEx.create_from_string("(?i:baton[ -]?pass|pass(es|ed)? (the )?baton)|\\bBATON\\b|\\bBaton\\b|ONE MORE(?! LOOK)|One More")
+
+## The texts in this script that still use an old name.
+func old_in(source: String) -> Array:
+	var out := []
+	for m in in_script.search_all(source):
+		if m.get_string().begins_with("#"):
+			continue
+		texts += 1
+		if old.search(m.get_string()) != null:
+			out.append(m.get_string())
+	return out
+
+## [file, text] for every old name under this folder.
+func old_under(folder: String) -> Array:
+	var out := []
+	for file in DirAccess.get_files_at(folder):
+		if file.get_extension() not in READ:
+			continue
+		files += 1
+		var path := folder.path_join(file)
+		var source := FileAccess.get_file_as_string(path)
+		if file.get_extension() == "gd":
+			out.append_array(old_in(source).map(func(t): return [path, t]))
+		else:
+			out.append_array(Array(source.split("\n")).filter(func(l): return old.search(l) != null).map(func(l): return [path, l.left(120)]))
+	for sub in DirAccess.get_directories_at(folder):
+		if folder.path_join(sub) not in NOT_READ:
+			out.append_array(old_under(folder.path_join(sub)))
+	return out
+
+func old_names() -> void:
+	# The check itself first: what it has to find, and what it has to leave alone (Codex, Dec 30: it missed both of the
+	# first two, one for its quotes and one for its folder).
+	for t in ["var a = 'ONE MORE'", "var a = \"BATON PASS\"", "var a := \"\"\"First line.\nTap BATON PASS.\"\"\"", "f(\"a # b\", \"passes the baton\")",
+			"var a = \"it's\" + 'a \"Baton Pass\"'", "x = [\"SECOND BATON PASS\", 1]      # words", "var a = \"she said \\\"One More\\\"\""]:
+		if old_in(t).size() != 1:
+			bad("the check for old names misses %s" % t)
+	for t in ["# BATON PASS, as it was", "x = 1      # \"ONE MORE\"", "## it's 'Baton Pass' in the code", "var a = \"One more floor.\"", "a = \"ONE MORE LOOK\"", "a = {\"t\": \"one_more\"}", "a = \"baton\""]:
+		if not old_in(t).is_empty():
+			bad("the check for old names stops at %s" % t)
+	var deep := "user://old_names/a/b"
+	DirAccess.make_dir_recursive_absolute(deep)
+	for f in [["one.gd", "var caption = 'ONE MORE'"], ["two.json", "{\"say\": \"BATON PASS\"}"], ["three.md", "BATON PASS"]]:
+		var file := FileAccess.open(deep.path_join(f[0]), FileAccess.WRITE)
+		file.store_string(f[1])
+		file.close()
+	var hit: Array = old_under("user://old_names").map(func(h): return h[0].get_file())
+	hit.sort()
+	if hit != ["one.gd", "two.json"]:
+		bad("two folders down, the check for old names finds %s" % [hit])
+	for f in ["one.gd", "two.json", "three.md"]:
+		DirAccess.remove_absolute(deep.path_join(f))
+	for d in [deep, "user://old_names/a", "user://old_names"]:
+		DirAccess.remove_absolute(d)
+
+	texts = 0
+	files = 0
+	for h in old_under("res://"):
+		bad("%s still says %s" % h)
+	print("old names: %d files, %d texts read" % [files, texts])
+	if not FileAccess.file_exists("res://fox_walk/vig_mover.gd") or files < 80 or texts < 10000:
+		bad("only %d files and %d texts read: this check no longer reads them all" % [files, texts])
+
 func run() -> void:
+	old_names()
 	for shape in SHAPES:
 		var game: Campaign = Dashboard.ClearProbe.new()
 		root.add_child(game)

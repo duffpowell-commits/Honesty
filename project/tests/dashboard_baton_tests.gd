@@ -128,10 +128,10 @@ func _run() -> void:
 		view._pick_baton({"kind": "baton", "to": 2})
 		await process_frame
 		await process_frame
-		var counter := _label(view.top, "BATON PASSES 1/2")
+		var counter := _label(view.top, "COMMITS PUSHED 1/2")
 		var warning := _label(view.menu, "The next enemy to act gets DEF Up for 3 of its turns.")
-		var title := _label(view.menu, "SECOND BATON PASS")
-		var confirm := _button(view.menu, "PASS BATON")
+		var title := _label(view.menu, "SECOND PUSH COMMIT")
+		var confirm := _button(view.menu, "PUSH TO " + battle.units[2].name.to_upper())
 		var back := _button(view.menu, "BACK")
 		var layout_ok := is_instance_valid(counter) and is_instance_valid(warning) and is_instance_valid(title) \
 			and is_instance_valid(confirm) and is_instance_valid(back)
@@ -147,6 +147,18 @@ func _run() -> void:
 				and not confirm.get_global_rect().intersects(back.get_global_rect()) \
 				and confirm.size.y * scale >= 48.0 and back.size.y * scale >= 48.0
 		check(layout_ok, "844x390 counter, warning and tap targets fit (Larger Text %s)" % larger)
+		# Whoever the rerun goes to, his whole name is on the button.
+		for i in battle.units.size():
+			if battle.units[i].side == 0:
+				view.pending = {"kind": "baton", "to": i}
+				view._show_menu("dashboard_confirm")
+				var b := _button(view.menu, "PUSH TO " + battle.units[i].name.to_upper())
+				var free: float = b.size.x - b.get_theme_stylebox("normal").content_margin_left - b.get_theme_stylebox("normal").content_margin_right if is_instance_valid(b) else 0.0
+				check(is_instance_valid(b) and b.get_theme_font("font").get_string_size(b.text, HORIZONTAL_ALIGNMENT_LEFT, -1, b.get_theme_font_size("font_size")).x <= free,
+					"the button names %s, whole (Larger Text %s)" % [battle.units[i].name, larger])
+		view._pick_baton({"kind": "baton", "to": 2})
+		confirm = _button(view.menu, "PUSH TO " + battle.units[2].name.to_upper())
+		back = _button(view.menu, "BACK")
 		if is_instance_valid(back) and not larger:
 			back.pressed.emit()
 			check(accepted.is_empty() and battle.stats.batons == 1 and view.pending.is_empty(),

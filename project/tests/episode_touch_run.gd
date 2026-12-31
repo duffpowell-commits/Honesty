@@ -322,7 +322,7 @@ func _fight() -> void:
 		var cut := tip.find("Tap ")
 		if tip != "" and not throwing:
 			check(cut >= 0, "a tip that doesn't say what to tap: " + tip)
-			for k in ["SHIP IT!", "BATON PASS", "ATTACK", "SKILL", "SCAN", "ITEM", "GUARD"]:
+			for k in ["SHIP IT!", "PUSH COMMIT", "ATTACK", "SKILL", "SCAN", "ITEM", "GUARD"]:
 				if tip.substr(cut + 4).begins_with(k):
 					word = k
 			tips[word] = tips.get(word, 0) + 1
@@ -339,8 +339,8 @@ func _fight() -> void:
 		return
 	# A list: the one the tip named, or whoever has what the enemy hates.
 	for x in on:
-		var named: String = x.text.get_slice("  ·", 0).get_slice(" ×", 0).trim_prefix("→ ")
-		if named != "BACK" and (want_skill.begins_with(named) if v.menu_mode != "baton" else ("but %s does" % named) in want_target):
+		var named: String = x.text.get_slice("  ·", 0).get_slice(" ×", 0)
+		if named != "BACK" and (want_skill.begins_with(named) if v.menu_mode != "baton" else ("then %s," % named) in want_target):
 			press(x.get_global_rect(), x.text)
 			cool = 14
 			return

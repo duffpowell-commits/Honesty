@@ -5,8 +5,8 @@ extends RefCounted
 ##
 ## The rules, in Persona's shape:
 ## - A hit on a weakness, or a critical hit, knocks the target down. Knocking down a target that was
-##   standing gives the attacker ONE MORE action.
-## - With One More in hand the fox may BATON PASS it to another fox on the front line (each pass in a
+##   standing gives the attacker ONE MORE action (RERUN on screen).
+## - With One More in hand the fox may BATON PASS it (PUSH COMMIT on screen) to another fox on the front line (each pass in a
 ##   chain hits harder), or to the Harness, who swaps in and takes the passer's role and kit.
 ## - When every enemy is down and a fox has One More, the crew can SHIP IT: an all-out attack.
 ## - A downed unit spends its next turn getting up. Bosses go down only after `down_hits` weak hits.
@@ -621,6 +621,8 @@ func _strike(src: int, dst: int, power: float, type: String) -> bool:
 		if d.hits >= d.down_hits:
 			d.down = true
 			downed = true
+			if d.side == 1:
+				d.charging = ""      # and the big move it was winding up goes with it, as the warning says
 			stats.downs += 1
 			if d.side == 0:
 				stats.fox_downs += 1

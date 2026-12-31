@@ -32,7 +32,7 @@ const TITLES := {"green": ["INCIDENT 1", "FALSE GREEN"],
 ## What each incident is and what it teaches, on its card.
 const BRIEFS := {"green": "Two of the four green lights never tested anything.\nTorque goes first. The gold box says what to tap, and why.",
 	"drift": "Everything we threw out this morning, stitched together.\nSomething this big takes three weak hits to knock down. Keep everyone's health up.",
-	"backlog": "Small ones first. Each one you knock down gives you another go,\nand you can hand that go to somebody else.",
+	"backlog": "Small ones first. Each one you knock down gives you a rerun: another go.\nPush Commit hands that rerun to somebody else.",
 	"scope": "It winds up one huge hit at a time.\nGuard when you're warned, then hit it while it rests."}
 const AS_FABLE := ["pileup", "backlog", "creep", "scope", "finish", "end"]    # chapters Claude is Fable in from the start
 const SOUNDS := ["tap", "good", "bad", "boom", "stamp", "whoosh", "down", "up", "print", "win", "lose", "scan", "creak"]
@@ -637,7 +637,7 @@ func words_before(enc: String, wave: int) -> Array:
 				speaker_shot(T),
 				"Torque: Backlog Brute. Stamps don't bother it. It hates Ship. That's you, Vig.",
 				speaker_shot(B),
-				"Blitzo: I'll flatten the little one, then you take my turn."]
+				"Blitzo: I'll flatten the little one, then I'll push my rerun to you."]
 		["scope", 0]:
 			return [func():
 					stage.shot("office", 0.6)

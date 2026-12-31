@@ -30,10 +30,10 @@ stands where, and why it belongs to which fox: `sets/README.md`. `arena.gd` `go_
 ## The fight
 
 - Weakness chart: Build, Break, Review, Test, Ship. A weak hit or a crit knocks a target down; knocking
-  down a standing target gives ONE MORE. Bosses take 3 weak hits to go down.
-- BATON PASS hands a One More to another front-line fox (each pass in a chain hits harder), or to the
+  down a standing target gives a RERUN (`one_more` in the code). Bosses take 3 weak hits to go down.
+- PUSH COMMIT (`baton` in the code; Duff renamed both, Dec 30) hands a rerun to another front-line fox (each pass in a chain hits harder), or to the
   Harness, who swaps in and takes the passer's role and kit. The swap stays after the fight.
-- Every enemy down plus a One More: SHIP IT, the all-out attack.
+- Every enemy down plus a rerun: SHIP IT, the all-out attack.
 - Roles: Orchestrator, Builder, Reviewer, Playtester on the front line, Harness on the bench. Each role
   adds skills and boosts one type. Only the Reviewer scans (free, once a turn). The Harness feeds the
   front line SP every round and runs the hooks (lint: weaknesses show after a hit; guard: a fox holds at
@@ -67,8 +67,8 @@ xvfb-run -a godot --path project --rendering-driver opengl3 --resolution 390x844
   attack lands beside its target on the attacker's side and goes home, and swaps go round the outside.
   `tests/campaign_fight_clip.gd` records a fight.
 - The first fight teaches three ideas, each the first time it can be used and each with its reason (`battle_core.gd`
-  `_teach`, `battle_view.gd` `_tip_words`): hit what an enemy hates and it falls over, so you go again (One More); hand
-  that go to a fox who has what the other one hates (BATON PASS); with everyone down nobody can hit back (SHIP IT). When the lead can't reach that fox
+  `_teach`, `battle_view.gd` `_tip_words`): hit what an enemy hates and it falls over, so you go again (RERUN); hand
+  that go to a fox who has what the other one hates (PUSH COMMIT); with everyone down nobody can hit back (SHIP IT). When the lead can't reach that fox
   (the only one is on the Harness) the tips set the enemy up with Repro instead, for a sure knock-down (`teach_step`). The
   crew acts first and each enemy survives the first weakness hit it takes. Through the first arc a line under the chart
   says what its marks mean. `tests/campaign_first_fight.gd` checks the rules headless and the screens with xvfb-run.

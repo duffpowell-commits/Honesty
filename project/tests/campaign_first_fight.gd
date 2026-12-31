@@ -237,15 +237,15 @@ func _play(off: String, tag: String) -> void:
 	await tap(v.core.units[m.target].name)
 	await create_timer(1.0).timeout
 	ok(v.core.taught, "following the tip gives no One More")
-	while not (v.core.phase == "input" and find("BATON PASS") != null) and not stuck():
+	while not (v.core.phase == "input" and find("PUSH COMMIT") != null) and not stuck():
 		await process_frame
 	await create_timer(0.8).timeout
 	await shot(tag + "4_one_more")
 	if v.core.teach_step().get("kind", "") != "baton":      # nobody he can pass to has it: the other way round
 		await _follow(v, tag)
 		return
-	tip_ok(v, "BATON PASS")
-	await tap("BATON PASS")
+	tip_ok(v, "PUSH COMMIT")
+	await tap("PUSH COMMIT")
 	await create_timer(1.0).timeout
 	await shot(tag + "5_baton")
 	# Settled, every word on the screen is clear of every other choice's button.
@@ -260,7 +260,7 @@ func _play(off: String, tag: String) -> void:
 	ok(to >= 0, "nobody to pass to")
 	if to < 0:
 		return
-	await tap("→ " + v.core.units[to].name)
+	await tap("PUSH TO " + v.core.units[to].name.to_upper())
 	await _follow(v, tag)
 
 ## The rest of the fight by its tips alone, with real taps, until SHIP IT.
@@ -288,9 +288,9 @@ func _follow(v: Node, tag: String) -> void:
 				ok(not is_instance_valid(v) or tips(v).is_empty(), "a tip is still up after SHIP IT")
 				return
 			"baton":
-				tip_ok(v, "BATON PASS")
-				await tap("BATON PASS")
-				await tap("→ " + v.core.units[a.to].name)
+				tip_ok(v, "PUSH COMMIT")
+				await tap("PUSH COMMIT")
+				await tap("PUSH TO " + v.core.units[a.to].name.to_upper())
 			"attack":
 				tip_ok(v, "Tap ATTACK")
 				await tap("ATTACK")

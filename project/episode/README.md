@@ -25,9 +25,9 @@ four puzzles with rules of their own until then.
 
 | Fight | The new thing | Who it introduces |
 | --- | --- | --- |
-| False Green | A weak spot knocks an enemy down and gives One More; all of them down is SHIP IT. Then Scan finds a weak spot, and a boss takes three hits on it to go down | Torque |
+| False Green | A weak spot knocks an enemy down and gives a rerun; all of them down is SHIP IT. Then Scan finds a weak spot, and a boss takes three hits on it to go down | Torque |
 | Drift Hydra | Health: Patch and Coffee. A fox who is OFFLINE, and what Fable's Diagnostic Sweep does to a whole room | Claude |
-| Backlog | One More again and again, and Baton Pass to the fox whose blow they hate | Blitzo |
+| Backlog | Reruns again and again, and Push Commit to the fox whose blow they hate | Blitzo |
 | Scope Creep | Guard when an enemy winds up, and what the Harness warns of | Vig, Draper |
 
 `fights.gd` holds the waves, how strong each enemy is here, and every tip (`tip()`): a tip shows the first few times it
