@@ -315,6 +315,12 @@ const ARCS := [
 		"mid": ["shadow_fable"], "boss_lv": 32, "mid_lv": 30,
 		"hooks": ["guard", "lint", "budget"]},
 ]
+## The Dashboard's floor five room, the one with the Baton Pass rule (Duff, Dec 30: "Make Dashboard floor 5 tougher").
+## Three enemies that hate three different things, so no one sweep drops them all and passing pays; "hp" multiplies
+## theirs in this room only; the Brute takes two weak hits to go down. Crunch's is lower because Crunch adds its own
+## on top, and the Optimizers come straight after with no rest. tests/campaign_sim.gd holds the numbers to it.
+const DASHBOARD_LINK := {"foes": ["vanity", "darkpat", "brute"], "hp": {"safe": 4.0, "normal": 4.0, "hard": 3.0},
+	"down_hits": {"brute": 2}}
 const DAYS_BETWEEN := 3
 const SLOTS := ["Daytime", "Evening"]
 
