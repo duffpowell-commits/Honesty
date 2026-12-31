@@ -713,8 +713,10 @@ func _pick_target(a: Dictionary, kind: String) -> void:
 		# The buttons go where the enemies are once the camera is still, however slow the frames are.
 		pick_no += 1
 		var mine := pick_no
-		while arena.cam_tween != null and arena.cam_tween.is_valid() and arena.cam_tween.is_running():
+		while is_inside_tree() and arena.cam_tween != null and arena.cam_tween.is_valid() and arena.cam_tween.is_running():
 			await get_tree().process_frame
+		if not is_inside_tree():
+			return
 		await get_tree().process_frame
 		if mine != pick_no or picking.is_empty():
 			return       # BACK was pressed or the phone turned while the camera moved
@@ -741,6 +743,9 @@ func _pick_target(a: Dictionary, kind: String) -> void:
 			font_size -= 1
 		var b := UI.button(over, hint, r, Color(0.07, 0.05, 0.09, 0.42) if u.side == 1 else Color(0.56, 0.89, 0.7, 0.22), font_size, 0.0)
 		b.set_meta("label", u.name)
+		if u.side == 0:      # over his card, which says who he is and how he's doing: a ring and a tint, never a plate
+			for state in ["normal", "hover", "pressed"]:
+				b.add_theme_stylebox_override(state, _ring(state == "pressed"))
 		if u.side == 1:
 			UI.bar(b, Rect2(14, r.size.y - 18, r.size.x - 28, 8), float(u.hp) / u.mhp, UI.RED)
 		b.add_theme_color_override("font_color", UI.CREAM)
@@ -750,6 +755,14 @@ func _pick_target(a: Dictionary, kind: String) -> void:
 			a["target"] = i
 			chosen.emit(a))
 		UI.pop_in(b, 0.2)
+
+static func _ring(held: bool) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = Color(0.56, 0.89, 0.7, 0.4 if held else 0.14)
+	s.border_color = UI.GOLD
+	s.set_border_width_all(4)
+	s.set_corner_radius_all(6)
+	return s
 
 ## What the crew knows this move will do to target `i`: "WEAK!", "resists", "untested".
 func _hint(a: Dictionary, i: int) -> String:

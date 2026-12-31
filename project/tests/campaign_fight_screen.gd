@@ -378,5 +378,29 @@ func _run() -> void:
 	await process_frame
 	for i in view.core.front:
 		ok(has(said(), "HP %d" % view.core.units[i].hp), "choosing who to heal doesn't show %s's HP" % view.core.units[i].name)
+	# Shown on the screen, not only there behind the button: blank plates lay over all four (Vig, Dec 30).
+	for k in 40:
+		await process_frame
+	var picks: Array = view.over.get_children().filter(func(c): return c is Button and c.has_meta("label") and not c.is_queued_for_deletion())
+	ok(picks.size() == 4, "%d foxes to choose from" % picks.size())
+	await RenderingServer.frame_post_draw
+	var with: Image = root.get_texture().get_image()
+	view.over.hide()
+	await process_frame
+	await RenderingServer.frame_post_draw
+	var bare: Image = root.get_texture().get_image()
+	view.over.show()
+	for b in picks:
+		var r: Rect2 = (root.get_final_transform() * b.get_global_rect()).grow(-8.0)
+		var off := 0.0
+		var n := 0
+		for x in range(int(r.position.x), int(r.end.x), 3):
+			for y in range(int(r.position.y), int(r.end.y), 3):
+				var p := with.get_pixel(x, y)
+				var q := bare.get_pixel(x, y)
+				off += (absf(p.r - q.r) + absf(p.g - q.g) + absf(p.b - q.b)) / 3.0
+				n += 1
+		print("PICK %s: %.3f" % [b.get_meta("label"), off / n])
+		ok(off / n < 0.15, "the button to choose %s covers his card (%.2f)" % [b.get_meta("label"), off / n])
 	print("CAMPAIGN FIGHT SCREEN PASS (%dx%d, %d bits of text at most)" % [s.x, s.y, most] if fails == 0 else "CAMPAIGN FIGHT SCREEN FAIL (%d problems, %d bits of text)" % [fails, most])
 	quit(0 if fails == 0 else 1)

@@ -136,6 +136,8 @@ func _coach(enc: String) -> String:
 
 ## The room's own menu, from the player's turn in a fight: the settings, starting the incident over, the title. The fight
 ## stands still under it and nothing is written: leaving goes back to the wave's start, as closing the game does.
+## It waits for the menu's X and never looks each frame: on the way out this node is out of the tree for a moment before
+## it's gone, and a loop that asks a tree it hasn't got for the next frame never ends in a release build (Vig, Dec 30).
 func open_menu() -> void:
 	if ep.hud.phone:
 		return
@@ -144,8 +146,7 @@ func open_menu() -> void:
 	_shape()
 	ep.hud.visible = true
 	ep.hud.open_phone()
-	while ep.hud.phone:
-		await get_tree().process_frame
+	await ep.hud.phone_closed
 	ep.hud.visible = false
 	layer.visible = true
 	_shape()

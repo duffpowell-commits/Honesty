@@ -13,7 +13,9 @@ extends SceneTree
 ##   - In the middle of a wave, sideways and upright, MENU is a button of its own, clear of the others. The switches under
 ##     it work, on the fight too, and neither the fight nor the save's run has moved when it closes, the phone turned
 ##     round in between or not. The title and Continue go back to that wave with what the crew had when it began, and
-##     Restart incident to the incident's card (Codex, Dec 30: a fight had no way to any of that).
+##     Restart incident to the incident's card (Codex, Dec 30: a fight had no way to any of that). Those two are tapped
+##     as a phone delivers a tap, before the frame and not in the middle of it, during a One More too, and nothing may go
+##     wrong behind them: an error line here is a frozen game in a web or phone build (Vig, Dec 30).
 ##   godot --headless --fixed-fps 30 --path . --script res://tests/episode_settings.gd [-- save|still|switch|fight|disk]
 ## Last line: EPISODE SETTINGS PASS or EPISODE SETTINGS FAIL.
 const Episode = preload("res://episode/episode.gd")
@@ -26,6 +28,13 @@ const OLD := "user://episode_settings_tests_old.cfg"      # stands in for the ea
 const INCIDENTS := ["patty", "green", "drift", "backlog", "scope"]
 var fails := 0
 var ep: Node
+var ear := Ear.new()
+
+class Ear extends Logger:
+	var heard: PackedStringArray = []
+	func _log_error(function: String, file: String, line: int, code: String, why: String, _notify: bool, type: int, _traces: Array[ScriptBacktrace]) -> void:
+		if type != ERROR_TYPE_WARNING:
+			heard.append("%s (%s:%d %s)" % [why if why != "" else code, file, line, function])
 
 func check(ok: bool, what: String) -> void:
 	print(("PASS  " if ok else "FAIL  ") + what)
@@ -508,6 +517,31 @@ func press(at: Vector2) -> void:
 	for f in 3:
 		await process_frame
 
+## The same button tapped the way a phone's own taps come in: the engine hands them out before the frame begins.
+func finger(key: String) -> void:
+	for b in ep.hud.buttons():
+		if b.key == key:
+			for down in [true, false]:
+				var ev := InputEventMouseButton.new()
+				ev.button_index = MOUSE_BUTTON_LEFT
+				ev.pressed = down
+				ev.position = root.get_final_transform() * b.rect.get_center()
+				ev.global_position = ev.position
+				Input.parse_input_event(ev)
+			for f in 3:
+				await process_frame
+			return
+	print("no button ", key)
+
+## Waits for the scene that comes after this one, with its card up.
+func next_scene() -> void:
+	var here := ep
+	for k in 90:
+		await process_frame
+		if current_scene != null and current_scene != here and current_scene.get("hud") != null and not current_scene.hud.card.is_empty():
+			break
+	ep = current_scene
+
 ## The fight's commands that are up now: {words: button}.
 func commands() -> Dictionary:
 	var out := {}
@@ -594,15 +628,25 @@ func in_a_fight(shape: Vector2i) -> void:
 	root.size = shape
 	await for_secs(0.8)
 	check(await press_command("GUARD") and await to_commands() and fight_now() != was, "%s: and it goes on" % at)
+	# Out from the middle of a One More, with somebody on the floor: whoever is up has just what the Tick hates.
+	var core = ep.bout.view.core
+	for i in core.alive(1):
+		if core.units[i].id == "tick":
+			for f in core.front:
+				if not "smash_stamp" in core.units[f].skills:
+					core.units[f].skills = core.units[f].skills + ["smash_stamp"]
+				core.units[f].sp = 30
+			ep.bout.view.chosen.emit({"kind": "skill", "skill": "smash_stamp", "target": i})
+	check(await to_commands() and core.extra, "%s: a weak hit, and One More" % at)
 
 	await press_command("MENU")
 	await tap("tab:Settings")
-	await tap("title")
-	for k in 90:
-		await process_frame
-		if current_scene != null and current_scene != ep and current_scene.get("hud") != null and not current_scene.hud.card.is_empty():
-			break
-	ep = current_scene
+	OS.add_logger(ear)
+	await finger("title")
+	await next_scene()
+	OS.remove_logger(ear)
+	check(ear.heard.is_empty(), "%s: nothing went wrong on the way to the title: %s" % [at, " | ".join(ear.heard)])
+	ear.heard.clear()
 	check(ep.hud.card.get("title_art", false) and ep.bout == null and run_in_save() == run, "%s: Title screen goes there, and the wave's start is still in the save" % at)
 	var on: Array = ep.hud.card.buttons.map(func(b): return b[0])
 	check(on[0] in ["resume", "continue"] and await tap("card:" + on[0]), "%s: Continue is there (%s)" % [at, on])
@@ -612,11 +656,11 @@ func in_a_fight(shape: Vector2i) -> void:
 	await press_command("MENU")
 	await tap("tab:Settings")
 	await tap("restart")
-	await tap("restart")
-	for k in 90:
-		await process_frame
-		if current_scene != null and current_scene != ep and current_scene.get("hud") != null and not current_scene.hud.card.is_empty():
-			break
-	ep = current_scene
+	OS.add_logger(ear)
+	await finger("restart")
+	await next_scene()
+	OS.remove_logger(ear)
+	check(ear.heard.is_empty(), "%s: nor on the way to a restart: %s" % [at, " | ".join(ear.heard)])
+	ear.heard.clear()
 	check(ep.hud.card.get("title", "") == Episode.TITLES.backlog[0] and ep.bout == null, "%s: Restart incident goes back to its card (%s)" % [at, ep.hud.card.get("title", "")])
 	root.size = Vector2i(844, 390)

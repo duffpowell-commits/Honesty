@@ -6,6 +6,7 @@ extends Control
 
 signal advanced              # the player tapped past a line
 signal chose(id: String)     # a card, finisher or phone button
+signal phone_closed          # its X, and only that: leaving for the title or a restart takes this scene away instead
 
 const Kit = preload("res://episode/kit.gd")
 const Voice = preload("res://voice.gd")
@@ -577,7 +578,8 @@ func _phone(s: Vector2) -> void:
 		phone = false
 		if card.get("title_art", false):
 			tab = 0                    # in the game the phone opens on Messages the first time, whatever was read on the title
-		redraw(), "close")
+		redraw()
+		phone_closed.emit(), "close")
 	var inner := Rect2(r.position + Vector2(16, 64) * k, r.size - Vector2(32, 76) * k)
 	match tab:
 		0:
@@ -715,9 +717,13 @@ func _text(text: String, r: Rect2, px: int, color: Color, font: Font = Kit.UI_FO
 func _title_px(r: Rect2, title: String, sub: String, cue: Array) -> int:
 	var area := _title_area(r, sub, cue)
 	var px := 15
-	while px > 8 and _lines(title, area.x, px) * _px(px) * 1.25 > area.y:
+	while px > 8 and (_lines(title, area.x, px) * _px(px) * 1.25 > area.y or _broken(title, area.x, px)):
 		px -= 1
 	return px
+
+## Is a word of it too long for the line? It would lose its last letter to the next one ("Message / s", upright).
+func _broken(title: String, w: float, px: int) -> bool:
+	return Array(title.replace("\n", " ").split(" ")).any(func(word): return Kit.UI_FONT.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(6, int(_px(px)))).x > w)
 
 func _title_area(r: Rect2, sub: String, cue: Array) -> Vector2:
 	var two := sub != ""
