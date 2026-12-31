@@ -68,6 +68,37 @@ static func rest(st: State, b: Core) -> void:
 		st.data.foxes[id].hp = mini(s.mhp, after[id].hp + int((s.mhp - after[id].hp) * BETWEEN_WAVES))
 		st.data.foxes[id].sp = mini(s.msp, after[id].sp + int((s.msp - after[id].sp) * BETWEEN_WAVES))
 
+## What an incident's save has to say about the crew between two waves: how they are, what is left in the bag, what they
+## have found out. Without it, leaving and pressing Continue was a free night's sleep (Vig's check of PR 46, Dec 30).
+static func left(st: State) -> Dictionary:
+	var foxes := {}
+	for id in D.FOXES:
+		foxes[id] = [st.data.foxes[id].hp, st.data.foxes[id].sp]
+	return {"foxes": foxes, "items": st.data.items.duplicate(), "known": st.data.known.duplicate(true)}
+
+## And back out of a save, which is only a text file: what isn't the right kind of thing, or is better than whole, isn't used.
+static func as_left(st: State, kept) -> void:
+	if not kept is Dictionary:
+		return
+	var foxes = kept.get("foxes")
+	for id in D.FOXES:
+		var two = foxes.get(id) if foxes is Dictionary else null
+		if two is Array and two.size() == 2 and two.all(func(n): return n is int and n >= 0):
+			var s := st.stats_of(id)
+			st.data.foxes[id].hp = clampi(two[0], 1, s.mhp)
+			st.data.foxes[id].sp = clampi(two[1], 0, s.msp)
+	var items = kept.get("items")
+	if items is Dictionary:
+		for it in st.data.items:
+			var n = items.get(it, 0)
+			if n is int:
+				st.data.items[it] = clampi(n, 0, st.data.items[it])
+	var known = kept.get("known")
+	if known is Dictionary:
+		for id in known:
+			if D.ENEMY.has(id) and known[id] is Dictionary:
+				st.data.known[id] = known[id].duplicate()
+
 # ---------------------------------------------------------------- Claude's three rounds away
 
 static func claude_in(b: Core) -> int:

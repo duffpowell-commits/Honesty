@@ -9,6 +9,7 @@ extends SceneTree
 ## Last line: EPISODE RESUME PASS or EPISODE RESUME FAIL.
 const Episode = preload("res://episode/episode.gd")
 const Fights = preload("res://episode/fights.gd")
+const D = preload("res://campaign/data.gd")
 const STEPS := ["look", "mark", "lines"]      # the three taps
 const SAVE := "user://episode_resume_tests.cfg"
 var fails := 0
@@ -183,7 +184,32 @@ func _run() -> void:
 			check(ep.bout.view.core.front.all(func(i): return ep.bout.view.core.units[i].hp == ep.bout.view.core.units[i].mhp), "%s, wave %d: the crew came back hurt" % [enc, w + 1])
 			var kept := ConfigFile.new()
 			kept.load(SAVE)
-			check(kept.get_value("run", "rules") == {"enc": enc, "wave": w}, "%s, wave %d: the save now says %s" % [enc, w + 1, kept.get_value("run", "rules")])
+			check(kept.get_value("run", "rules").enc == enc and kept.get_value("run", "rules").wave == w, "%s, wave %d: the save now says %s" % [enc, w + 1, kept.get_value("run", "rules")])
+
+	# Left in a second wave, hurt and with one coffee poured: they are as hurt, and it is as gone, when it comes back (Vig,
+	# Dec 30: check what Continue makes of the first wave's costs). A hand-written one can't make them better than whole.
+	for odd in [false, true]:
+		var st := Fights.crew("backlog", "normal")
+		var left := {"foxes": {}, "items": {"coffee": 1}, "known": {"tick": {"break": true}}}
+		for id in D.FOXES:
+			left.foxes[id] = [11, 5] if not odd else ["x", 9999]
+		if odd:
+			left.items = {"coffee": 40, "nothing": 3}
+			left.known = 7
+		await open(written("backlog", before("backlog"), {"enc": "backlog", "wave": 1, "crew": left}))
+		check(await to_fight(), "a hurt crew never got to the fight")
+		var core: Object = ep.bout.view.core
+		for i in core.front:
+			var u: Dictionary = core.units[i]
+			if odd:
+				check(u.hp == u.mhp and u.sp <= u.msp, "an odd save gave %s %s HP and %s SP" % [u.id, u.hp, u.sp])
+			else:
+				check(u.hp == 11 and u.sp == 5, "%s came back with %d HP and %d SP, not 11 and 5" % [u.id, u.hp, u.sp])
+		check(core.items.get("coffee", 0) == (1 if not odd else Fights.LIST.backlog.coffee) and not core.items.has("nothing"), "came back with %s" % core.items)
+		var again := ConfigFile.new()
+		again.load(SAVE)
+		if not odd:
+			check(again.get_value("run", "rules").get("crew", {}).get("foxes", {}) == left.foxes, "and it isn't kept for the next time")
 
 	# Saves from the puzzles. Won: it stays won. Part way, or anything odd in it: that incident's fight, from a wave it has.
 	for enc in Fights.LIST:

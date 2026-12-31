@@ -675,13 +675,18 @@ func battle(enc: String) -> void:
 		wave = clampi(int(at), 0, waves - 1) if at is int or at is float else 0
 		if saved_rules.get("outcome", "") is String and saved_rules.get("outcome", "") == "won":
 			return                 # a save from when the incidents were puzzles, left on its winning turn: it stays won
+	var kept = saved_rules.get("crew")
 	saved_rules = {}
 	if wave == 0:
 		await card(TITLES[enc][0], TITLES[enc][1], BRIEFS[enc], [["go", "Start"]])
 	var st := Fights.crew(enc, "safe" if stats.safe else "normal")
+	if wave > 0:
+		Fights.as_left(st, kept)
 	var tries := 0
 	while wave < waves:
 		fight = {"enc": enc, "wave": wave}
+		if wave > 0:
+			fight.crew = Fights.left(st)
 		_save()
 		if tries == 0:
 			cinema(true)
