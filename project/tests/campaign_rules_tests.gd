@@ -63,6 +63,18 @@ func _run() -> void:
 	b.act({"kind": "skill", "skill": "hotfix_jab", "target": foe})
 	check(b.units[foe].down, "a Build hit on a Build-weak enemy knocks it down")
 	check(b.extra and b.cur == claude, "knocking a standing enemy down gives One More to the same fox")
+	# Knocked down in the middle of winding up a big move, it loses the move too, as the red warning says: "Guard, or knock
+	# it down first." It used to get up and land it a round later (Vig's play of PR 46).
+	var wound := fresh_battle([["creep", 3]])
+	var creep: int = wound.alive(1)[0]
+	wound.units[creep].charging = "big_build"
+	wound.units[creep].hits = wound.units[creep].down_hits - 1
+	wound.units[creep].hp = 9000
+	wound.cur = fox_index(wound, "vig")
+	wound.phase = "input"
+	var stopper: String = wound.units[wound.cur].skills.filter(func(k): return D.SKILL[k].kind == "attack" and wound.units[creep].aff.get(D.SKILL[k].type, "") == "weak")[0]
+	wound.act({"kind": "skill", "skill": stopper, "target": creep})
+	check(wound.units[creep].down and wound.units[creep].charging == "", "a knock-down takes the wound-up move with it (down %s, still winding up '%s')" % [wound.units[creep].down, wound.units[creep].charging])
 	var legal_kinds := b.legal().map(func(a): return a.kind)
 	check("baton" in legal_kinds, "One More in hand offers Baton Pass")
 	check(not "all_out" in legal_kinds, "SHIP IT is not offered while an enemy still stands")

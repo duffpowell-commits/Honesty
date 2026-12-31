@@ -621,6 +621,8 @@ func _strike(src: int, dst: int, power: float, type: String) -> bool:
 		if d.hits >= d.down_hits:
 			d.down = true
 			downed = true
+			if d.side == 1:
+				d.charging = ""      # and the big move it was winding up goes with it, as the warning says
 			stats.downs += 1
 			if d.side == 0:
 				stats.fox_downs += 1
