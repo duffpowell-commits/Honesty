@@ -132,6 +132,27 @@ func _coach(enc: String) -> String:
 	var t := Fights.say(enc, view.core, told)
 	return "" if t.is_empty() else t[1]
 
+# ---------------------------------------------------------------- the menu
+
+## The room's own menu, from the player's turn in a fight: the settings, starting the incident over, the title. The fight
+## stands still under it and nothing is written: leaving goes back to the wave's start, as closing the game does.
+func open_menu() -> void:
+	if ep.hud.phone:
+		return
+	sfx("tap")
+	layer.visible = false
+	_shape()
+	ep.hud.visible = true
+	ep.hud.open_phone()
+	while ep.hud.phone:
+		await get_tree().process_frame
+	ep.hud.visible = false
+	layer.visible = true
+	_shape()
+	await get_tree().process_frame
+	arena.reshoot()
+	shape_changed.emit()
+
 # ---------------------------------------------------------------- introductions
 
 ## A fox, his face and who he is, in the campaign's own words for him (data.gd), until it's tapped away.

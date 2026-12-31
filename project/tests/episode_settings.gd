@@ -10,10 +10,17 @@ extends SceneTree
 ##     foxes and enemies, every prop, every light. With it off things do move, so the measuring works.
 ##   - A lost fight with nowhere to save says so before the player is asked what to do.
 ##   - Switched on with an incident's enemies out, it stops each enemy already in the room, and switched off, each moves.
-##   godot --headless --fixed-fps 30 --path . --script res://tests/episode_settings.gd [-- save|still|switch|disk]
+##   - In the middle of a wave, sideways and upright, MENU is a button of its own, clear of the others. The switches under
+##     it work, on the fight too, and neither the fight nor the save's run has moved when it closes, the phone turned
+##     round in between or not. The title and Continue go back to that wave with what the crew had when it began, and
+##     Restart incident to the incident's card (Codex, Dec 30: a fight had no way to any of that).
+##   godot --headless --fixed-fps 30 --path . --script res://tests/episode_settings.gd [-- save|still|switch|fight|disk]
 ## Last line: EPISODE SETTINGS PASS or EPISODE SETTINGS FAIL.
 const Episode = preload("res://episode/episode.gd")
 const SaveFile = preload("res://save_file.gd")
+const Fights = preload("res://episode/fights.gd")
+const D = preload("res://campaign/data.gd")
+const UI = preload("res://campaign/ui.gd")
 const SAVE := "user://episode_settings_tests.cfg"
 const OLD := "user://episode_settings_tests_old.cfg"      # stands in for the earlier build's settings, never the real ones
 const INCIDENTS := ["patty", "green", "drift", "backlog", "scope"]
@@ -49,6 +56,9 @@ func _run() -> void:
 		await stillness()
 	if only.is_empty() or "switch" in only:
 		await switching()
+	if only.is_empty() or "fight" in only:
+		for shape in [Vector2i(844, 390), Vector2i(390, 844)]:
+			await in_a_fight(shape)
 	clean()
 	print("EPISODE SETTINGS PASS" if fails == 0 else "EPISODE SETTINGS FAIL")
 	quit(0 if fails == 0 else 1)
@@ -484,3 +494,129 @@ func switching() -> void:
 				var at: String = str(ep.stage.get_path_to(who[n]))
 				var some: bool = m.any(func(x): return str(x).begins_with(at))
 				check(some != ep.prefs.reduce, "%s, %s: %s" % [n, part, "still" if ep.prefs.reduce else "moving"])
+
+# ---------------------------------------------------------------- from a fight
+
+func press(at: Vector2) -> void:
+	for down in [true, false]:
+		var ev := InputEventMouseButton.new()
+		ev.button_index = MOUSE_BUTTON_LEFT
+		ev.pressed = down
+		ev.position = at
+		ev.global_position = at
+		root.push_input(ev, true)
+	for f in 3:
+		await process_frame
+
+## The fight's commands that are up now: {words: button}.
+func commands() -> Dictionary:
+	var out := {}
+	if ep.bout != null and ep.bout.layer.visible and ep.bout.view != null:
+		for b in ep.bout.view.menu.find_children("*", "Button", true, false):
+			if not b.is_queued_for_deletion():
+				out[b.text] = b
+	return out
+
+func to_commands(secs := 90.0) -> bool:
+	var end: float = ep.clock + secs
+	while ep.clock < end:
+		await process_frame
+		if ep.hud.waiting:
+			ep.hud.advanced.emit()
+		if ep.bout != null and ep.bout.card != "":
+			ep.bout.met.emit()
+		if commands().has("ATTACK"):
+			await for_secs(0.8)      # they have slid in
+			return true
+	return false
+
+func press_command(words: String) -> bool:
+	var b = commands().get(words)
+	if b == null or b.disabled:
+		return false
+	await press(b.get_global_rect().get_center())
+	return true
+
+## All there is to know about the fight.
+func fight_now() -> String:
+	var b = ep.bout.view.core
+	return var_to_str([b.units, b.cur, b.round_no, b.phase, b.queue, b.items, b.known, b.stats, b.events.size()])
+
+func in_a_fight(shape: Vector2i) -> void:
+	var at := "%dx%d" % [shape.x, shape.y]
+	clean()
+	root.size = shape
+	saved_run("backlog", false)
+	var cfg := ConfigFile.new()
+	cfg.load(SAVE)
+	var crew := {"foxes": {}, "items": {"coffee": 1}, "known": {"tick": {"break": true}}}
+	for id in D.FOXES:
+		crew.foxes[id] = [31, 9]
+	cfg.set_value("run", "rules", {"enc": "backlog", "wave": 1, "crew": crew})
+	cfg.save(SAVE)
+	await open("resume")
+	var got_there := await to_commands()
+	var first := fight_now()
+	check(got_there and await press_command("GUARD") and await to_commands(), "%s: into the second wave, and a turn taken" % at)
+	var run := run_in_save()
+	var was := fight_now()
+	var all := commands()
+	check(all.has("MENU"), "%s: there is a MENU" % at)
+	if not all.has("MENU"):
+		return
+	var r: Rect2 = all.MENU.get_global_rect()
+	check(ep.bout.screen.get_global_rect().encloses(r) and minf(r.size.x, r.size.y) >= 60.0, "%s: it's whole and a thumb wide (%s)" % [at, r])
+	for b in all:
+		if b != "MENU":
+			check(not all[b].get_global_rect().intersects(r), "%s: clear of %s" % [at, b])
+	check(ep.bout.view.intel == null or not ep.bout.view.intel.get_global_rect().intersects(r), "%s: and of the warning" % at)
+	await press_command("MENU")
+	check(ep.hud.visible and ep.hud.phone and not ep.bout.layer.visible, "%s: a tap opens the menu" % at)
+	await tap("tab:Settings")
+	for key in ["reduce", "large", "sound"]:
+		var before: bool = ep.prefs[key]
+		check(await tap("set:" + key) and ep.prefs[key] == not before, "%s: %s switches" % [at, key])
+		cfg = ConfigFile.new()
+		cfg.load(SAVE)
+		check(cfg.get_value("prefs", key, before) == not before and run_in_save() == run, "%s: %s is in the save, and the run is as it was" % [at, key])
+	check(ep.bout.arena.reduced and UI.still, "%s: Reduce motion has reached the fight" % at)
+	await for_secs(3.0)
+	check(fight_now() == was, "%s: the fight has waited" % at)
+	root.size = Vector2i(shape.y, shape.x)      # the phone turns while the menu is up
+	for k in 5:
+		await process_frame
+	await tap("close")
+	for k in 5:
+		await process_frame
+	check(not ep.hud.visible and ep.bout.layer.visible and fight_now() == was, "%s: closed, the fight is back as it was" % at)
+	all = commands()
+	check(all.has("ATTACK") and all.values().all(func(b): return ep.bout.screen.get_global_rect().encloses(b.get_global_rect())), "%s: its commands fit the turned phone" % at)
+	root.size = shape
+	await for_secs(0.8)
+	check(await press_command("GUARD") and await to_commands() and fight_now() != was, "%s: and it goes on" % at)
+
+	await press_command("MENU")
+	await tap("tab:Settings")
+	await tap("title")
+	for k in 90:
+		await process_frame
+		if current_scene != null and current_scene != ep and current_scene.get("hud") != null and not current_scene.hud.card.is_empty():
+			break
+	ep = current_scene
+	check(ep.hud.card.get("title_art", false) and ep.bout == null and run_in_save() == run, "%s: Title screen goes there, and the wave's start is still in the save" % at)
+	var on: Array = ep.hud.card.buttons.map(func(b): return b[0])
+	check(on[0] in ["resume", "continue"] and await tap("card:" + on[0]), "%s: Continue is there (%s)" % [at, on])
+	check(await to_commands(), "%s: Continue gets to the fight" % at)
+	check(ep.fight.wave == 1 and ep.fight.crew.foxes == crew.foxes and fight_now() == first, "%s: the second wave, with what the crew had when it began, and the same dice" % at)
+
+	await press_command("MENU")
+	await tap("tab:Settings")
+	await tap("restart")
+	await tap("restart")
+	for k in 90:
+		await process_frame
+		if current_scene != null and current_scene != ep and current_scene.get("hud") != null and not current_scene.hud.card.is_empty():
+			break
+	ep = current_scene
+	check(ep.hud.card.get("title", "") == Episode.TITLES.backlog[0] and ep.bout == null, "%s: Restart incident goes back to its card (%s)" % [at, ep.hud.card.get("title", "")])
+	root.size = Vector2i(844, 390)

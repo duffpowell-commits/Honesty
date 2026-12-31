@@ -671,10 +671,15 @@ func battle(enc: String) -> void:
 	var waves: int = Fights.LIST[enc].waves.size()
 	var wave := 0
 	if saved_rules.get("enc", "") is String and saved_rules.get("enc", "") == enc:
-		var at = saved_rules.get("wave", 0)
-		wave = clampi(int(at), 0, waves - 1) if at is int or at is float else 0
-		if saved_rules.get("outcome", "") is String and saved_rules.get("outcome", "") == "won":
-			return                 # a save from when the incidents were puzzles, left on its winning turn: it stays won
+		if saved_rules.has("outcome"):
+			# A save from when the incidents were puzzles: only those wrote that. Left on its winning turn, it stays won.
+			# Otherwise the incident starts over as a fight. Its "wave" counted the puzzle's own three, and going on
+			# from the same number here skipped the first fight and Blitzo's introduction (Codex, Dec 30).
+			if saved_rules.outcome is String and saved_rules.outcome == "won":
+				return
+		else:
+			var at = saved_rules.get("wave", 0)
+			wave = clampi(int(at), 0, waves - 1) if at is int or at is float else 0
 	var kept = saved_rules.get("crew")
 	saved_rules = {}
 	if wave == 0:

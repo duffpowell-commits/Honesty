@@ -258,8 +258,10 @@ func _draw_warning(from: float) -> float:
 		return from + 14.0
 	var left := COL_W + 16.0 if wide() else 12.0
 	var right := W() - 12.0
+	if wide() and _has_menu():
+		right = menu_rect().position.x - 8.0
 	if wide() and core.extra and core.phase == "input" and menu_mode == "main":      # One More's own commands reach up here
-		right -= COMMAND_W + 8.0
+		right = minf(right, W() - 12.0 - COMMAND_W - 8.0)
 	var room := right - left - 28.0 - SIGN_W
 	var px := 21
 	while px > 18 and wide() and _lines(words, px, room) > 1:
@@ -405,6 +407,7 @@ func _show_menu(mode: String) -> void:
 				["GUARD", true, func(): chosen.emit({"kind": "guard"})]]
 			var lines: int = rows.size() + 2
 			_info_button()
+			_menu_button()
 			_tip()
 			const BW := COMMAND_W
 			var x0 := W() - 8.0 - BW
@@ -500,6 +503,20 @@ const QUIET := Color(0.25, 0.2, 0.31, 0.95)      # the commands you need less of
 func _info_button() -> void:
 	var b := UI.button(menu, "INFO", Rect2(8, 12, 76, 64) if wide() else Rect2(W() - 76, 14, 68, 64), UI.GOLD if legend else QUIET, 18, 0.0)
 	b.pressed.connect(func(): _show_menu("info"))
+
+## The way to the settings and out, for a game that has one to open from a fight (the prologue: episode/bout.gd).
+func _has_menu() -> bool:
+	return game != null and game.has_method("open_menu")
+
+## Across from INFO sideways, in the corner the enemies' bars leave free; upright under it, below the warning.
+func menu_rect() -> Rect2:
+	return Rect2(W() - 80, 12, 72, 64) if wide() else Rect2(W() - 76, maxf(84.0, under_top + 10.0), 68, 64)
+
+func _menu_button() -> void:
+	if not _has_menu():
+		return
+	var b := UI.button(menu, "MENU", menu_rect(), QUIET, 18, 0.0)
+	b.pressed.connect(func(): game.open_menu())
 
 ## Everything that isn't needed this second: what the crew knows about each enemy, how the four are doing,
 ## and what the one on the Harness and the hooks do.

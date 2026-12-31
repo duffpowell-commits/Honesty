@@ -241,17 +241,19 @@ func _tall(s: Vector2) -> void:
 ## The menu button (always, and above any card), and Skip while a scene is playing.
 func _corner(s: Vector2, pad: float) -> void:
 	var at := Vector2(s.x - pad - 62 * k, pad)
-	_button(Rect2(at, Vector2(62, 50 if wide else 44) * k), "Menu", "", 4, true, func():
-		phone = true
-		armed = false
-		leaving = ""
-		redraw(), "menu")
+	_button(Rect2(at, Vector2(62, 50 if wide else 44) * k), "Menu", "", 4, true, open_phone, "menu")
 	if cinema and card.is_empty():
 		# Landscape: under Menu. Portrait (round 1, Gate 2): under the picture, at the foot of the
 		# screen, so it never covers what the scene shows (the patty cards sit at the top right).
 		var at_y := pad + 56 * k if wide else s.y - pad - 44 * k
 		_button(Rect2(s.x - pad - 96 * k, at_y, 96 * k, 44 * k), "Skip »", "", 4, true,
 			func(): chose.emit("skip"), "skip")
+
+func open_phone() -> void:
+	phone = true
+	armed = false
+	leaving = ""
+	redraw()
 
 func _talk_px() -> int:
 	return 14

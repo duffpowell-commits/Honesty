@@ -211,16 +211,23 @@ func _run() -> void:
 		if not odd:
 			check(again.get_value("run", "rules").get("crew", {}).get("foxes", {}) == left.foxes, "and it isn't kept for the next time")
 
-	# Saves from the puzzles. Won: it stays won. Part way, or anything odd in it: that incident's fight, from a wave it has.
+	# Saves from the puzzles. Won: it stays won. Part way, or anything odd in it: that incident's fight, from its first wave,
+	# with its card and whoever it introduces (the Backlog puzzle had three waves of its own: Codex, Dec 30).
 	for enc in Fights.LIST:
 		var after: String = Episode.ORDER[Episode.ORDER.find(enc) + 1]
 		var old := {"enc": enc, "turns": 5, "context": 2, "chaos": 3, "outcome": "won", "wave": 0, "mistakes": 1}
 		await open(written(enc, before(enc).merged({"wrong": {enc: 1}}), old))
 		check(await to_line(after), "%s, an old save left on its winning turn, never got to %s" % [enc, after])
-		for odd in [["", 2], ["lost", 0], [7, "x"], ["", -4]]:
+		for odd in [["", 1], ["", 2], ["lost", 0], [7, "x"], ["", -4]]:
 			old.outcome = odd[0]
 			old.wave = odd[1]
 			await open(written(enc, before(enc), old))
-			check(await to_fight() and ep.fight.enc == enc and ep.fight.wave < Fights.LIST[enc].waves.size(), "%s, an old save part way (%s): no fight came" % [enc, odd])
+			check(ep.hud.card.get("title", "") == Episode.TITLES[enc][0], "%s, an old save part way (%s): came back to the card '%s'" % [enc, odd, ep.hud.card.get("title", "")])
+			check(await to_fight() and ep.fight.enc == enc and ep.fight.wave == 0, "%s, an old save part way (%s): came back to %s" % [enc, odd, ep.fight])
+			for k in 300:
+				if ep.bout.card != "":
+					break
+				await process_frame
+			check(ep.bout.card == Fights.LIST[enc].waves[0].meet[0], "%s, an old save part way (%s): nobody was introduced" % [enc, odd])
 	print("EPISODE RESUME PASS" if fails == 0 else "EPISODE RESUME FAIL (%d)" % fails)
 	quit(0 if fails == 0 else 1)
