@@ -9,12 +9,14 @@ Duff, Jan 1, 2027, asked whether every finished build should go public by itself
 play test happen before a pull request is merged, so what is left to check here is that this really is main's build:
   1. the run is for the main branch: a push, or somebody starting the workflow by hand on it. Never a pull request.
   2. the commit it built is on main. (Not "is main's newest": a later merge that only touches notes starts no build.)
-  3. no newer build was ever started on the page. That goes by the numbered files there, finished or not, and never by
-     version.json, which is missing for as long as a broken upload leaves it missing. The same build may run again:
-     release/put_up.sh sends only what didn't arrive, and nothing of a build that is finished.
+  3. no newer build ever began to go up. That goes by the page's own record (release/put_up.py), which says so before any
+     file is touched, and not by the files, which a broken upload can lose. The same build may run again.
 Checks, screens and android passing on the same commit is the job's `needs`; one publish at a time is its `concurrency`.
 """
-import json, os, re, sys, urllib.error, urllib.request
+import json, os, sys, urllib.error, urllib.request
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import put_up
 
 MAIN = "refs/heads/main"
 
@@ -27,17 +29,20 @@ def refusals(f):
     if f["main_is"] not in ("ahead", "identical"):      # main, next to this commit
         no.append("%s isn't on main (%s)" % (f["sha"], f["main_is"]))
     if not isinstance(f["newest"], int):
-        no.append("can't tell which builds are on the page")
+        no.append("can't tell which builds began to go up")
     elif f["code"] < f["newest"]:
-        no.append("build %d is older than build %d on the page" % (f["code"], f["newest"]))
+        no.append("build %d is older than build %d, which already began to go up" % (f["code"], f["newest"]))
     return no
 
 
 def newest(release):
-    """The highest build number any file on the page has: 0 with no page or an empty one, None if it holds files and no build."""
-    names = [a["name"] for a in release.get("assets", [])]
-    codes = [int(m.group(1)) for m in (re.match(r"^total-foxup-(\d+)\.(?:apk|json)$", n) for n in names) if m]
-    return max(codes) if codes else (None if names else 0)
+    """The highest build that ever began to go up: 0 with no page yet, None if the page's record makes no sense."""
+    if release == {}:
+        return 0
+    try:
+        return put_up.state_of({"text": release.get("body") or ""})["started"]
+    except put_up.Stop:
+        return None
 
 
 def get(path, missing=None):

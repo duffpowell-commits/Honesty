@@ -21,7 +21,7 @@ check(when and when.group(1) == "github.ref == 'refs/heads/main' && github.event
 check(re.search(r"(?m)^    concurrency:\n      group: slop-wars-publish\n      cancel-in-progress: false$", job), "two publishes can run at once")
 check(re.search(r"(?m)^    needs: \[checks, screens, android\]$", job), "publish doesn't need checks, screens and android")
 gate_at = job.find("python3 release/gate.py")
-check(0 < gate_at < job.find("release/put_up.sh") and "gh release" not in job[:gate_at], "something touches the release before the gate")
+check(0 < gate_at < job.find("release/put_up.py") and "gh release" not in job[:gate_at], "something touches the release before the gate")
 writers = [n for n, b in jobs.items() if re.search(r"contents: write|actions: write|write-all", b)]
 check(writers == ["publish"] and not re.search(r"(?m)^  [a-z-]+: write", top), "jobs that can write: %s" % writers)
 check(re.search(r"(?m)^  push:\n    branches: \[main\]$", top) and "tags:" not in top and "pull_request_target" not in flow, "the workflow starts on something other than main and pull requests")
@@ -30,7 +30,7 @@ check("--export-release Android" in flow and "--export-debug" not in flow, "the 
 
 # The words a player reads: the game's name is Total Foxup.
 read = lambda *path: open(os.path.join(here, "..", *path)).read()
-for where, text in (("the update screen", read("project", "updater.gd")), ("the page", read("release", "page.md")), ("the page's title", read("release", "put_up.sh"))):
+for where, text in (("the update screen", read("project", "updater.gd")), ("the page", read("release", "page.md")), ("the page's title", read("release", "put_up.py"))):
     check(not re.search(r"slop wars", text, re.I), "%s still says the old name" % where)
     check("Total Foxup" in text, "%s doesn't say Total Foxup" % where)
 
@@ -52,18 +52,18 @@ for what, change in broken.items():
     check(gate.refusals({**good, **change}) != [], "%s was let through" % what)
 
 
-up = lambda *names: {"assets": [{"name": n} for n in names]}
-check(gate.newest({}) == 0 and gate.newest(up()) == 0, "a first page isn't build 0")
-check(gate.newest(up("total-foxup-59.apk", "total-foxup-59.json", "total-foxup-8.apk", "version.json")) == 59, "the newest build on the page is misread")
-# Codex, PR #48: an upload that broke off leaves builds and no version.json. That page isn't a new one.
-check(gate.newest(up("total-foxup-133.apk", "total-foxup-133.json", "total-foxup-134.apk")) == 134, "without version.json the page counts as empty")
-check(gate.refusals({**good, "code": 132, "newest": gate.newest(up("total-foxup-133.apk", "total-foxup-134.apk"))}) != [], "an older build gets in while version.json is missing")
-check(gate.newest(up("version.json")) is None, "a page with a version.json and no build counts as readable")
+up = lambda record: {"body": "Words.\n\n<!-- builds: %s -->" % record, "assets": [{"name": "total-foxup-9.apk"}]}
+check(gate.newest({}) == 0, "a first page isn't build 0")
+check(gate.newest(up('{"started": 134}')) == 134, "the newest build is misread")
+# Codex, PR #48: an upload that broke off can leave builds and no version.json, or lose its own file. The record stays.
+check(gate.refusals({**good, "code": 132, "newest": gate.newest(up('{"started": 134}'))}) != [], "an older build gets in after a broken upload")
+for bad in ({"body": None, "assets": []}, {"body": "Words."}, up("{}"), up("[]"), up('{"started": "9"}')):
+    check(gate.newest(bad) is None, "a page with no good record counts as readable: %s" % bad)
 
 # What the gate asks GitHub.
 kept, real = dict(os.environ), gate.get
 os.environ.update(GITHUB_REF="refs/heads/main", GITHUB_SHA=SHA, GITHUB_EVENT_NAME="push", GITHUB_RUN_NUMBER="60")
-answers = {"releases/tags/play": up("total-foxup-59.apk", "version.json"), "compare/%s...main" % SHA: {"status": "ahead"}}
+answers = {"releases/tags/play": up('{"started": 59}'), "compare/%s...main" % SHA: {"status": "ahead"}}
 gate.get = lambda path, missing=None: answers[path]
 check(gate.refusals(gate.facts()) == [], "a good build was refused from GitHub's own answers")
 gate.get = real

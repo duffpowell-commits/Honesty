@@ -1,162 +1,234 @@
 #!/usr/bin/env python3
-"""put_up.sh against a pretend GitHub: a page that starts empty, builds in a row, runs started again, and uploads that break
-off at every step, twice in a row too. After every single try, what the page advertises has to be there, whole, and no
-byte of a finished build may have changed. Last line: PUT UP PASS or FAIL."""
-import concurrent.futures, hashlib, itertools, json, os, re, shutil, subprocess, sys, tempfile
-here, TAG, PRE = os.path.dirname(os.path.abspath(__file__)), "play", "total-foxup"
+"""put_up.py against a pretend GitHub that breaks off at every step: before doing it, after doing it, halfway through a file,
+or with the old file gone and the new one not sent. After every change to the page, as a phone could see it:
+  - what version.json names is there, whole
+  - so is the build it named before that, for a phone that was just told about it, and neither ever changes
+  - the build it names never goes back
+and a run for a build lower than one that ever began to go up is refused and changes nothing. Last line: PUT UP PASS or FAIL."""
+import hashlib, itertools, json, os, random, sys, tempfile
+here = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, here)
+import put_up as P
+
 fails = []
-GH = """#!/usr/bin/env python3
-# What put_up.sh asks of gh. BREAK=<word> makes that one fail; 'gone:<name>' takes the old file away and sends nothing;
-# 'half:<name>' leaves a file half sent.
-import hashlib, os, shutil, sys
-S, a, broken = os.environ['STORE'], sys.argv[1:], os.environ.get('BREAK', '')
-what = a[0] if a[0] == 'api' else a[1]
-open(os.environ['ASKED'], 'a').write(what + ' ' + ' '.join(a[2:]) + '\\n')
-if broken == what: sys.exit('gh: HTTP 502')
-if what == 'api':
-    if not os.path.isdir(S): sys.exit('gh: Not Found (HTTP 404)')
-    for n in sorted(os.listdir(S)): print(n, 'uploaded', 'sha256:' + hashlib.sha256(open(S + '/' + n, 'rb').read()).hexdigest())
-elif what == 'create': os.makedirs(S)
-elif what == 'download': shutil.copy(S + '/' + a[a.index('-p') + 1], a[a.index('-O') + 1])
-elif what == 'upload':
-    name = os.path.basename(a[3])
-    if os.path.exists(S + '/' + name): os.remove(S + '/' + name)       # what --clobber does first
-    if broken == 'gone:' + name: sys.exit('gh: HTTP 502')
-    shutil.copy(a[3], S)
-    if broken == 'half:' + name: open(S + '/' + name, 'wb').write(b'half')
-elif what == 'delete-asset': os.remove(S + '/' + a[3])
-"""
+COMMIT = "a" * 40
+room = tempfile.TemporaryDirectory()
+sha = lambda b: hashlib.sha256(b).hexdigest()
 
 
 def check(ok, what):
     if not ok:
         fails.append(what)
-        print("FAIL  " + what)
+        if len(fails) < 15:
+            print("FAIL  " + what)
 
 
-sha = lambda b: hashlib.sha256(b).hexdigest()
-
-
-class Page:
+class Pretend:
+    """The page, in memory. `trouble` is (which call to break, how)."""
     def __init__(self):
-        self.dir = tempfile.mkdtemp()
-        self.store, self.asked, self.finished = self.dir + "/store", self.dir + "/asked", {}
-        os.makedirs(self.dir + "/bin")
-        open(self.dir + "/bin/gh", "w").write(GH)
-        os.chmod(self.dir + "/bin/gh", 0o755)
+        self.text, self.files, self.half = None, {}, set()
+        self.seen, self.bytes, self.changes, self.top, self.story = [], {}, 0, 0, []
+        self.trouble, self.calls = None, 0
 
-    def put(self, code, broken="", body=None):
-        out = tempfile.mkdtemp(dir=self.dir)
-        apk = body or ("app %d" % code).encode()
-        open("%s/%s-%d.apk" % (out, PRE, code), "wb").write(apk)
-        json.dump({"code": code, "apk": "%s-%d.apk" % (PRE, code), "sha256": sha(apk)}, open(out + "/version.json", "w"))
-        open(out + "/page.md", "w").write("words")
-        open(self.asked, "w").close()
-        env = dict(os.environ, PATH=self.dir + "/bin:" + os.environ["PATH"], STORE=self.store, ASKED=self.asked, BREAK=broken, WAIT="0", GITHUB_SHA="a" * 40, GITHUB_REPOSITORY="o/r")
-        r = subprocess.run(["bash", here + "/put_up.sh", str(code), out], env=env, capture_output=True, text=True)
-        self.said = r.stdout + r.stderr
-        self.watch("build %d, broken: %s" % (code, broken or "nothing"))
-        return r.returncode == 0
+    def copy(self):
+        new = Pretend()
+        new.__dict__.update(self.__dict__, files=dict(self.files), half=set(self.half), seen=list(self.seen), bytes=dict(self.bytes), story=list(self.story))
+        return new
 
-    def files(self):
-        return {n: open(self.store + "/" + n, "rb").read() for n in sorted(os.listdir(self.store))} if os.path.isdir(self.store) else {}
+    def step(self, do, gone=None, half=None):
+        self.calls += 1
+        how = self.trouble[1] if self.trouble and self.trouble[0] == self.calls else None
+        if how == "before":
+            raise P.Trouble("broke before")
+        if how == "gone" and gone or how == "half" and half:
+            (gone if how == "gone" else half)()
+            self.changed()
+            raise P.Trouble("broke: " + how)
+        out = do()
+        if how:
+            raise P.Trouble("broke after")
+        return out
 
-    def watch(self, when):
-        """After every try: a finished build is as it was, or gone whole; and version.json names one that is there."""
-        f = self.files()
-        for n, b in f.items():
-            m = re.fullmatch(PRE + r"-(\d+)\.json", n)
-            if m and b != b"half":
-                a = f.get("%s-%s.apk" % (PRE, m[1]))
-                was = self.finished.setdefault(m[1], a)
-                check(a == was and a is not None, "%s: finished build %s changed or lost its APK" % (when, m[1]))
-        self.live(when)
+    def changed(self):
+        """Looks at the page the way a phone would, after every single change."""
+        self.changes += 1
+        f = self.files
+        if "version.json" in f and "version.json" not in self.half:
+            v = json.loads(f["version.json"])
+            if not self.seen or self.seen[-1] != v["code"]:
+                check(not self.seen or v["code"] > self.seen[-1], "%s: phones were told %s and then %s" % (self.story, self.seen, v["code"]))
+                self.seen.append(v["code"])
+                self.bytes[v["code"]] = v["sha256"]
+        for code in self.seen[-2:]:
+            name = "%s-%d.apk" % (P.PRE, code)
+            check(name not in self.half and sha(f.get(name, b"")) == self.bytes[code], "%s: phones were told %s, and build %d isn't there as it was" % (self.story, self.seen, code))
 
-    def live(self, when="now"):
-        f = self.files()
-        if f.get("version.json", b"half") == b"half":
-            return None
-        v = json.loads(f["version.json"])
-        check(sha(f.get(v["apk"], b"")) == v["sha256"], "%s: the page advertises build %d and its file isn't whole" % (when, v["code"]))
-        return v["code"]
+    def page(self):
+        return self.step(lambda: None if self.text is None else {"id": 1, "text": self.text, "files": {n: None if n in self.half else sha(b) for n, b in self.files.items()}})
 
-    def builds(self):
-        return sorted({int(m[1]) for m in (re.fullmatch(PRE + r"-(\d+)\.\w+", n) for n in self.files()) if m})
+    def create(self, text):
+        self.step(lambda: (setattr(self, "text", text), self.changed()))
 
-    def wrote(self):
-        return [l for l in open(self.asked).read().split("\n") if l.split(" ")[0] in ("upload", "delete-asset", "create")]
+    def write(self, page, text):
+        self.step(lambda: (setattr(self, "text", text), self.changed()))
+
+    def send(self, name, path):
+        def gone():
+            self.files.pop(name, None), self.half.discard(name)
+
+        def half():
+            self.files[name] = b"half"
+            self.half.add(name)
+
+        def whole():
+            self.files[name] = open(path, "rb").read()
+            self.half.discard(name)
+            self.changed()
+        self.step(whole, gone, half)
+
+    def delete(self, name):
+        self.step(lambda: (self.files.pop(name), self.half.discard(name), self.changed()))
+
+    def go(self, code, trouble=None, bytes_="one"):
+        """One run. True if it says the build is up."""
+        self.story.append((code, trouble))
+        self.trouble, self.calls = trouble, 0
+        was = (self.text, dict(self.files), set(self.half), self.changes)
+        path = "%s/%d-%s" % (room.name, code, bytes_)
+        if not os.path.exists(path):
+            open(path, "w").write("app %d %s" % (code, bytes_))
+        began = self.top
+        try:
+            P.put_up(self, code, path, COMMIT, "The words for build %d." % code, wait=0)
+            ok = True
+        except P.Stop:
+            ok = False
+            check(code < began or trouble, "%s: build %d was refused" % (self.story, code))
+        except P.Trouble:
+            ok = False
+        if code < began:
+            check(not ok and (self.text, self.files, self.half) == was[:3] and self.changes == was[3], "%s: build %d got in after build %d began" % (self.story, code, began))
+        elif self.changes > was[3]:
+            self.top = max(self.top, code)
+        if ok:
+            check(self.seen[-1] == code, "%s: it says build %d is up, phones are told %s" % (self.story, code, self.seen))
+        if trouble is None and code >= began:
+            check(ok, "%s: build %d couldn't go up with nothing in the way" % (self.story, code))
+            left = {n for n in self.files if n.endswith(".apk")}
+            check(left == {"%s-%d.apk" % (P.PRE, c) for c in self.seen[-2:]}, "%s: phones were told %s, the page holds %s" % (self.story, self.seen, sorted(left)))
+            check(self.text.startswith("The words for build %d." % code), "%s: the page's words are another build's" % self.story)
+        return ok
 
 
-p = Page()
-check(p.put(5) and p.live() == 5, "the first build didn't go up: " + p.said)
-check(p.put(7) and p.live() == 7 and p.builds() == [5, 7], "the second build, or the one before it, isn't up: %s" % p.builds())
-check(p.put(8) and p.live() == 8 and p.builds() == [7, 8], "the oldest didn't go: %s" % p.builds())
-# The same run started again, even if it built different bytes this time; and an older one.
-was = p.files()
-check(p.put(8) and p.files() == was and not p.wrote(), "the same build again wrote to the page: %s" % p.wrote())
-check(p.put(8, body=b"other bytes") and p.files() == was and not p.wrote(), "the same build with other bytes wrote to the page: %s" % p.wrote())
-for old in (6, 7):
-    check(not p.put(old, body=b"other bytes") and p.files() == was and not p.wrote(), "older build %d got in" % old)
-check(not p.put(9, "api") and p.files() == was and not p.wrote(), "without an answer from GitHub it wrote to the page")
-p.put(8, "delete-asset")
-check(p.files() == was, "the page moved on its own")
+HOW = ("before", "after", "gone", "half")
+start = Pretend()
+check(start.go(8) and start.go(9) and start.seen == [8, 9], "two builds in a row didn't go up")
+probe = start.copy()
+probe.go(10)
+LONGEST = probe.calls + 3         # a run that has to catch up first makes a call or two more
+troubles = [None] + [(k, h) for k in range(1, LONGEST) for h in HOW]
 
-# Every pair of troubles in a row, on a page that holds 8 and 9 while 10 goes up, with an older run and a different build
-# of the same number trying to get in between. At the end 10 goes up, and 9 is still there as it was.
-troubles = ["api", "download", "upload", "edit", "delete-asset"] + ["%s:%s" % (how, n) for how in ("gone", "half") for n in ("%s-10.apk" % PRE, "%s-10.json" % PRE, "version.json")]
+# The cases Codex found, by name: #48 and #80.
+# A build that broke off is skipped: 9, the last one phones heard of, outlives 11.
+for what in ("half", "gone"):
+    for k in range(1, LONGEST):
+        q = start.copy()
+        q.go(10, (k, what))
+        q.go(11)
+        check(q.seen[-1] == 11 and "%s-9.apk" % P.PRE in q.files or 10 in q.seen, "9 is gone after 10 broke (%s at %d) and 11 went up" % (what, k))
+# 10 sent by half, then lost altogether by its second try: 9 is refused, by the publisher itself.
+for k, j in itertools.product(range(1, LONGEST), repeat=2):
+    q = start.copy()
+    q.go(10, (k, "half"))
+    q.go(10, (j, "gone"), "two")
+    if q.top == 10:
+        was = q.changes
+        check(not q.go(9, None, "two") and q.changes == was, "9 got in after 10 began (half at %d, gone at %d)" % (k, j))
 
+# A build that arrived whole and wasn't told yet isn't sent a second time, even if the run built other bytes.
+for k in range(1, LONGEST):
+    q = start.copy()
+    q.go(10, (k, "before"))
+    if P.STATE.search(q.text) and '"ready"' in q.text:
+        was = q.files["%s-10.apk" % P.PRE]
+        check(q.go(10, None, "two") and q.files["%s-10.apk" % P.PRE] == was, "a build that was ready was sent again (broke at %d)" % k)
 
-def pair(one, two):
-    q = Page()
-    q.put(8), q.put(9)
-    nine = {n: b for n, b in q.files().items() if "-9." in n}
-    q.put(10, one)
-    q.put(9, body=b"other bytes")
-    q.put(10, two, body=b"ten, built again")
-    q.put(9, body=b"other bytes")
-    check(q.live() in (9, 10, None), "%s, then %s: the page advertises %s" % (one, two, q.live()))
-    what = "%s, then %s" % (one, two)
-    check(q.put(10, body=b"ten, a third time"), "%s: 10 can't go up: %s" % (what, q.said))
-    check(q.live() == 10 and {n: b for n, b in q.files().items() if "-9." in n} == nine, "%s: 10 is up as %s and 9 isn't what it was" % (what, q.live()))
-    check(q.builds() == [9, 10], "%s: the page holds %s" % (what, q.builds()))
-    check(q.put(11) and q.live() == 11 and 11 in q.builds(), "%s: 11 can't go up: %s" % (what, q.said))
-    shutil.rmtree(q.dir)
+# Every pair of broken runs of 9, 10 and 11, then each of them with nothing in the way.
+n = 0
+for (a, t), (b, u) in itertools.product(itertools.product((9, 10, 11), troubles), repeat=2):
+    one = start.copy()
+    one.go(a, t, "two")
+    one.go(b, u, "three")
+    for c in (9, 10, 11, 12):
+        last = one.copy()
+        last.go(c, None, "four")
+        last.go(13)
+        n += 1
+# Long unlucky streaks, and first pages that break off.
+luck = random.Random(80)
+for _ in range(6000):
+    q, top = (start.copy() if luck.random() < .7 else Pretend()), 10
+    for _ in range(luck.randrange(2, 9)):
+        top += luck.random() < .35
+        q.go(max(1, top - luck.choice((0, 0, 0, 1, 2))), luck.choice(troubles) if luck.random() < .8 else None, luck.choice("abc"))
+    q.go(top + 1)
+    n += 1
 
+# A page whose record is gone or makes no sense is left alone.
+good = start.text
+for bad in ("", "words only", "<!-- builds: {} -->", "<!-- builds: [] -->", '<!-- builds: {"started": "9"} -->', good.replace('"started": 9', '"started": 7'), good.replace("-9.apk", "-8.apk"), good[:-9]):
+    q = start.copy()
+    q.text = bad
+    was = (dict(q.files), q.changes)
+    q.top = 99           # every run has to be refused
+    check(not q.go(10) and (q.files, q.changes) == was, "a page with this record was written to: " + bad[-60:])
+# The page lost the APK phones are told about: the same build leaves it, the next one puts it right.
+q = start.copy()
+del q.files["%s-9.apk" % P.PRE]
+q.changed = lambda: None
+try:
+    P.put_up(q, 9, "%s/9-one" % room.name, COMMIT, "", wait=0)
+    check(False, "a build whose APK is gone says it is up")
+except P.Stop:
+    pass
+P.put_up(q, 10, "%s/10-one" % room.name, COMMIT, "", wait=0)
+check(json.loads(q.files["version.json"])["code"] == 10 and "%s-10.apk" % P.PRE in q.files, "the next build didn't put the page right")
 
-with concurrent.futures.ThreadPoolExecutor(os.cpu_count()) as pool:
-    list(pool.map(lambda t: pair(*t), itertools.product(troubles, troubles)))
-
-# A version.json that makes no sense: the files decide, not it.
-for junk in (b"", b"half", b"<html>", b"[]", b'{"code": 99}', b'{"code": "8", "apk": "../x", "sha256": "1"}'):
-    q = Page()
-    q.put(8), q.put(9)
-    for again in (9, 10):
-        open(q.store + "/version.json", "wb").write(junk)
-        q.live = lambda when="now", q=q: None
-        ok = q.put(again)
-        del q.live
-        check(ok and q.live() == again, "with version.json as %s, build %d didn't put it right: %s" % (junk, again, q.said))
-    shutil.rmtree(q.dir)
-# The page lost an APK it advertises: the same run leaves it alone and says so, the next build puts it right.
-q = Page()
-q.put(8)
-os.remove(q.store + "/%s-8.apk" % PRE)
-was, q.finished = q.files(), {}
-q.watch = lambda when: None
-check(not q.put(8) and q.files() == was and not q.wrote(), "a page that isn't whole was written to by the same build")
-check(q.put(9) and q.live() == 9, "the next build didn't put the page right: " + q.said)
-# version.json alone on a page is nobody's work: stop.
-q = Page()
-os.makedirs(q.store)
-open(q.store + "/version.json", "w").write("{}")
-q.watch = lambda when: None
-check(not q.put(3) and not q.wrote(), "a page with a version.json and no builds was written to")
-# A first page that breaks off at any step can be started again.
-for one in troubles:
-    q = Page()
-    q.put(10, one)
-    check(q.put(10) and q.live() == 10, "a first page broken by %s can't be started again: %s" % (one, q.said))
-    shutil.rmtree(q.dir)
-print("%d pairs of troubles tried" % (len(troubles) ** 2))
+# What the real one asks of gh, with a gh that writes down its words.
+with tempfile.TemporaryDirectory() as d:
+    open(d + "/gh", "w").write("""#!/usr/bin/env python3
+import json, os, sys
+a = sys.argv[1:]
+open(os.environ['ASKED'], 'a').write(json.dumps(a) + '\\n')
+if 'upload' in a: assert os.path.basename(a[3]) == 'x-1.apk' and open(a[3]).read() == 'app'
+if a[0] == 'api' and '-X' not in a:
+    if os.environ.get('NONE'): sys.exit('gh: Not Found (HTTP 404)')
+    if os.environ.get('DOWN'): sys.exit('gh: HTTP 502')
+    print(json.dumps({'id': 7, 'body': None, 'assets': [{'name': 'a', 'state': 'uploaded', 'digest': 'sha256:12'}, {'name': 'b', 'state': 'starter', 'digest': None}]}))
+""")
+    os.chmod(d + "/gh", 0o755)
+    open(d + "/f", "w").write("app")
+    kept = dict(os.environ)
+    os.environ.update(PATH=d + ":" + os.environ["PATH"], ASKED=d + "/asked", GITHUB_REPOSITORY="o/r", GITHUB_SHA=COMMIT)
+    g = P.GitHub()
+    page = g.page()
+    check(page == {"id": 7, "text": "", "files": {"a": "12", "b": None}}, "the real page is misread: %s" % page)
+    g.create("t"), g.write(page, "new\nwords"), g.send("x-1.apk", d + "/f"), g.delete("x-1.apk")
+    asked = [json.loads(l) for l in open(d + "/asked")]
+    check(asked[1][:3] == ["release", "create", P.TAG] and "--prerelease" in asked[1], "create asks: %s" % asked[1])
+    check(asked[2] == ["api", "-X", "PATCH", "repos/o/r/releases/7", "-f", "body=new\nwords", "--silent"], "write asks: %s" % asked[2])
+    check(asked[3][:3] == ["release", "upload", P.TAG] and "--clobber" in asked[3], "send asks: %s" % asked[3])
+    check(asked[4][:4] == ["release", "delete-asset", P.TAG, "x-1.apk"] and "--yes" in asked[4], "delete asks: %s" % asked[4])
+    os.environ["NONE"] = "1"
+    check(g.page() is None, "no page yet counts as a page")
+    del os.environ["NONE"]
+    os.environ["DOWN"] = "1"
+    try:
+        g.page()
+        check(False, "GitHub being down counts as no page yet")
+    except P.Trouble:
+        pass
+    os.environ.clear(), os.environ.update(kept)
+print("%d broken histories tried" % n)
 print("PUT UP PASS" if not fails else "PUT UP FAIL (%d)" % len(fails))
 sys.exit(1 if fails else 0)

@@ -248,10 +248,11 @@ jobs:
         with:
           name: slop-wars-campaign-apk
           path: apk
-      - name: Write the page and version.json
-        run: bash release/make_page.sh apk/slop-wars.apk "$CODE" "$GITHUB_SHA" out
       - name: Put it on the page, version.json last
-        run: bash release/put_up.sh "$CODE" out
+        run: |
+          (cd apk && sha256sum -c <(sed "s| build/android/| |" slop-wars.apk.sha256))      # the one the android job checked
+          bash release/page_words.sh "$CODE" "$GITHUB_SHA" > page.md
+          python3 release/put_up.py "$CODE" apk/slop-wars.apk "$GITHUB_SHA" page.md
 
   # An update on a real Android, in GitHub's emulator: only when somebody starts this workflow by hand. On main it lets the
   # page's last build find the new one by itself. With from_run it installs this run's APK over that run's.
