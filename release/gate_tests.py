@@ -57,6 +57,9 @@ check(gate.newest({}) == 0, "a first page isn't build 0")
 check(gate.newest(up('{"started": 134}')) == 134, "the newest build is misread")
 # Codex, PR #48: an upload that broke off can leave builds and no version.json, or lose its own file. The record stays.
 check(gate.refusals({**good, "code": 132, "newest": gate.newest(up('{"started": 134}'))}) != [], "an older build gets in after a broken upload")
+b = lambda n: '{"code": %d, "apk": "total-foxup-%d.apk", "sha256": "%s", "commit": "%s"}' % (n, n, "0" * 64, SHA)
+check(gate.newest(up('{"started": 10, "ready": %s, "up": %s, "before": %s}' % (b(10), b(9), b(8)))) == 10, "a full record is misread")
+check(gate.newest(up('{"started": 10, "ready": %s, "up": %s, "before": %s}' % (b(8), b(9), b(8)))) is None, "a record with an old build ready counts as readable")
 for bad in ({"body": None, "assets": []}, {"body": "Words."}, up("{}"), up("[]"), up('{"started": "9"}')):
     check(gate.newest(bad) is None, "a page with no good record counts as readable: %s" % bad)
 

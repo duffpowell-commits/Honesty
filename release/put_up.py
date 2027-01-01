@@ -85,8 +85,11 @@ def state_of(page):
         ok = type(s["started"]) is int and s["started"] > 0 and set(s) <= {"started", "ready", "up", "before"}
         for k in ("ready", "up", "before"):
             b = s.get(k)
-            ok = ok and (b is None or type(b["code"]) is int and b["apk"] == "%s-%d.apk" % (PRE, b["code"]) and re.fullmatch("[0-9a-f]{64}", b["sha256"])
+            ok = ok and (b is None or type(b["code"]) is int and b["code"] > 0 and b["apk"] == "%s-%d.apk" % (PRE, b["code"]) and re.fullmatch("[0-9a-f]{64}", b["sha256"])
                          and re.fullmatch("[0-9a-f]{40}", b["commit"]) and b["code"] <= s["started"])
+        # And next to each other: what is ready is the build that began last, and each was told after the one before.
+        ready, up, before = (s.get(k) and s[k]["code"] for k in ("ready", "up", "before"))
+        ok = ok and (not ready or ready == s["started"] and ready > (up or 0)) and (not before or bool(up) and before < up)
     except (AttributeError, KeyError, TypeError, ValueError):
         ok = False
     if not ok:
@@ -129,6 +132,9 @@ def put_up(site, code, apk, commit, words, wait=5.0):
 
     def is_told(build):
         return whole("version.json", hashlib.sha256(told(build).encode()).hexdigest())
+
+    if page["files"].get("version.json") and not any(b and is_told(b) for b in (s.get("ready"), s.get("up"))):
+        raise Stop("phones are told about a build the page's record doesn't know. Nothing was changed: somebody has to look at it")
 
     # A run that broke off after phones were told, and before it could write that down.
     caught_up = bool(s.get("ready")) and is_told(s["ready"])

@@ -174,14 +174,34 @@ for _ in range(6000):
     q.go(top + 1)
     n += 1
 
-# A page whose record is gone or makes no sense is left alone.
-good = start.text
-for bad in ("", "words only", "<!-- builds: {} -->", "<!-- builds: [] -->", '<!-- builds: {"started": "9"} -->', good.replace('"started": 9', '"started": 7'), good.replace("-9.apk", "-8.apk"), good[:-9]):
-    q = start.copy()
-    q.text = bad
-    was = (dict(q.files), q.changes)
-    q.top = 99           # every run has to be refused
-    check(not q.go(10) and (q.files, q.changes) == was, "a page with this record was written to: " + bad[-60:])
+# A page whose record is gone or makes no sense is left alone, whichever build asks.
+real = json.loads(P.STATE.search(start.text).group(1))
+eight, nine, ten = real["before"], real["up"], {"code": 10, "apk": "%s-10.apk" % P.PRE, "sha256": "0" * 64, "commit": COMMIT}
+line = lambda **s: "Words.\n\n<!-- builds: %s -->" % json.dumps({k: v for k, v in s.items() if v is not None})
+nonsense = {
+    "nothing": "", "words only": "words only", "an empty record": line(), "a list": "<!-- builds: [] -->", "a cut record": start.text[:-9],
+    "a number in words": line(started="9", up=nine), "no start": line(up=nine, before=eight), "a start of 0": line(started=0),
+    "up after the last start": line(started=8, up=nine), "another build's file": line(started=9, up={**nine, "apk": eight["apk"]}),
+    "no checksum": line(started=9, up={**nine, "sha256": "x"}), "a build 0": line(started=9, up=nine, before={**eight, "code": 0, "apk": "%s-0.apk" % P.PRE}),
+    # Codex, PR #48: each part fine, and not together. This one took phones from 9 back to 8.
+    "an old build ready": line(started=10, up=nine, before=eight, ready=eight), "ready below the start": line(started=11, up=nine, before=eight, ready=ten),
+    "ready is what is up": line(started=9, up=nine, before=eight, ready=nine), "ready below what is up": line(started=9, up=nine, ready=eight),
+    "before without up": line(started=9, before=eight), "before is what is up": line(started=9, up=nine, before=nine),
+    "before after up": line(started=9, up=eight, before=nine),
+    # Fine by itself, and not next to the page: phones are told about 9.
+    "a record behind the page": line(started=9, up=eight), "a record that knows no build": line(started=9), "a record ahead of the page": line(started=10, up=ten, before=nine)}
+for what, text in nonsense.items():
+    for code in (8, 9, 10, 11, 12):
+        q = start.copy()
+        q.text = text
+        was = (dict(q.files), q.changes)
+        try:
+            P.put_up(q, code, "%s/10-one" % room.name, COMMIT, "", wait=0)
+            check(False, "%s: build %d went up on a page with this record" % (what, code))
+        except P.Stop:
+            pass
+        check((q.files, q.changes, q.text) == was + (text,), "%s: build %d changed a page with this record" % (what, code))
+
 # The page lost the APK phones are told about: the same build leaves it, the next one puts it right.
 q = start.copy()
 del q.files["%s-9.apk" % P.PRE]
