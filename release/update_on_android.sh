@@ -40,9 +40,15 @@ for t, a, b, c, d in re.findall(r"text=\"([^\"]*)\"[^>]*bounds=\"\[(\d+),(\d+)\]
   done
   echo "never saw \"$1\""; return 1
 }
-start() { adb logcat -c; adb shell monkey -p $pkg -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1; }
+start() { # opens the app, again if Android was too busy to do it the first time
+  adb logcat -c
+  for _ in $(seq 10); do
+    adb shell monkey -p $pkg -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1; sleep 5
+    adb shell dumpsys window | grep -m1 mCurrentFocus | grep -q "$pkg" && return 0
+  done
+}
 
-adb root > /dev/null; adb wait-for-device; sleep 3
+adb root > /dev/null; adb wait-for-device; sleep 20      # a phone that has just started is still busy
 adb uninstall $pkg > /dev/null 2>&1
 
 say "the old app: $(aapt2 dump badging "$old" 2>/dev/null | grep -m1 ^package)"
@@ -58,6 +64,7 @@ tap 350 910; sleep 10; shot old_difficulty      # NEW CAMPAIGN
 tap 687 350; sleep 20; shot old_playing         # Normal
 kept=$(sum)
 check "there is a save" '[ -n "$kept" ]'
+[ -n "$kept" ] || { shot no_save; echo "UPDATE ON ANDROID FAIL: no save, so nothing to try"; exit 1; }
 adb shell am force-stop $pkg
 
 if [ "$how" = over ]; then
