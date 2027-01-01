@@ -29,9 +29,10 @@ var on := false                 # this build can update itself
 var mine := 0
 var offer := {}                 # what version.json said, when it is newer than this build
 var put_off := 0                # the newest build the player said Later to, until the app restarts
-var state := "idle"             # idle, looking, offered, loading, ready, failed
+var state := "idle"             # idle, looking, offered, loading, asking, ready, failed
 var said := ""                  # one line for the settings page
 var last := -1e9
+var asked_again := false        # this press has already gone back to the page once
 var handed := 0                 # times a checked file went to Android
 var http: HTTPRequest
 var sheet: Control
@@ -81,7 +82,7 @@ func _on_title() -> bool:
 
 ## Looks at the page now. `asked`: the player pressed Check for updates, so a build put off counts again.
 func look(asked := false) -> void:
-	if not on or state in ["looking", "loading"]:
+	if not on or state in ["looking", "loading", "asking"]:
 		return
 	if asked:
 		put_off = 0
@@ -97,9 +98,9 @@ func _fetch(what: String, done: Callable, wait: float, file := "") -> void:
 	http.max_redirects = 8
 	http.timeout = wait
 	http.download_file = file
-	# Off the main thread, a megabyte at a time: by default it takes one 64 KB piece a drawn frame, which at 30 frames
-	# a second is a minute and a half for this game however good the signal is.
-	http.use_threads = true
+	# A megabyte a frame: by default it takes one 64 KB piece, which at 30 frames a second is a minute and a half for this
+	# game however good the signal is. Not on a thread of its own: then calling it off waits for the thread, and the
+	# thread for the other end's next byte, so Later on a dead signal would freeze the game.
 	http.download_chunk_size = 1 << 20
 	add_child(http)
 	http.request_completed.connect(done, CONNECT_ONE_SHOT)
@@ -183,7 +184,7 @@ func _button(on_what: Control, text: String, r: Rect2, k: float, action: Callabl
 	return b
 
 func _shut() -> void:
-	if state == "loading":
+	if state in ["loading", "asking"]:
 		http.cancel_request()
 	if state != "idle":
 		state = "offered"
@@ -194,13 +195,47 @@ func _shut() -> void:
 	go = null
 
 func _go() -> void:
+	asked_again = false
 	if state == "ready":
 		_install()
-	elif state != "loading":
-		state = "loading"
-		go.disabled = true
-		words.text = "Downloading build %d…" % offer.code
-		_fetch(offer.apk, _on_apk, 0.0, APK)
+	elif state == "failed":
+		_ask_again()
+	elif not state in ["loading", "asking"]:
+		_download()
+
+func _download() -> void:
+	state = "loading"
+	go.disabled = true
+	words.text = "Downloading build %d…" % offer.code
+	_fetch(offer.apk, _on_apk, 0.0, APK)
+
+## The offer may be old by now: a game left open, or played for a while, and the page only keeps the last two builds. So
+## after a download that failed the page is read again, and whatever it names now is what gets downloaded.
+func _ask_again() -> void:
+	state = "asking"
+	go.disabled = true
+	words.text = "Looking for the newest build…"
+	_fetch("version.json?t=%d" % int(Time.get_unix_time_from_system()), _on_page_again, 20.0)
+
+func _on_page_again(result: int, code: int, _h: PackedStringArray, body: PackedByteArray) -> void:
+	if sheet == null:
+		return
+	if not _on_title():
+		_shut()
+		return
+	var d := read_page(body.get_string_from_utf8()) if result == HTTPRequest.RESULT_SUCCESS and code == 200 else {}
+	if d.is_empty():
+		go.disabled = false
+		state = "failed"
+		words.text = "The download stopped. Check your signal, then press Update now again."
+	elif d.code <= mine:           # taken back since: there is nothing to update to
+		_shut()
+		state = "idle"
+		offer = {}
+		said = "You have the newest build."
+	else:
+		offer = d
+		_download()
 
 func _on_apk(result: int, code: int, _h: PackedStringArray, _b: PackedByteArray) -> void:
 	if sheet == null:
@@ -209,7 +244,10 @@ func _on_apk(result: int, code: int, _h: PackedStringArray, _b: PackedByteArray)
 		_shut()
 		return
 	go.disabled = false
-	if result != HTTPRequest.RESULT_SUCCESS or code != 200:
+	if result == HTTPRequest.RESULT_SUCCESS and code == 404 and not asked_again:
+		asked_again = true          # once a press, so a broken page can't send it round and round
+		_ask_again()
+	elif result != HTTPRequest.RESULT_SUCCESS or code != 200:
 		state = "failed"
 		words.text = "The download stopped. Check your signal, then press Update now again."
 	else:
