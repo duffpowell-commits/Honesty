@@ -130,6 +130,60 @@ jobs:
           name: wide-screens
           path: wide/
 
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Stamp the Web build with the head commit
+        run: bash project/tools/stamp_build.sh
+      - *engine
+      - name: Install the matching single-threaded Web release template
+        run: |
+          template_dir="$HOME/.local/share/godot/export_templates/${GODOT_VERSION/-/.}"
+          mkdir -p "$template_dir"
+          curl -fsSL --retry 5 -o "$RUNNER_TEMP/web.tpz" "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_export_templates.tpz"
+          unzip -qj "$RUNNER_TEMP/web.tpz" templates/web_nothreads_release.zip -d "$template_dir"
+      - name: Export the release browser game
+        run: |
+          mkdir -p build/web web-proof
+          godot --headless --path project --export-release Web "$PWD/build/web/index.html"
+          for file in index.html index.js index.wasm index.pck; do
+            test -s "build/web/$file"
+          done
+          sha256sum build/web/* | tee web-proof/SHA256SUMS
+      - name: Start a campaign, close Chrome and Continue on the same profile
+        shell: bash
+        env:
+          ONLY: campaign
+          SHOTS: ${{ github.workspace }}/web-proof
+          PLAYWRIGHT_CORE: ${{ runner.temp }}/browser/node_modules/playwright-core
+        run: |
+          npm install --prefix "$RUNNER_TEMP/browser" --ignore-scripts --no-audit --no-fund playwright-core@1.56.1
+          chrome=$(command -v google-chrome)
+          "$chrome" --version
+          timeout 600 node project/tools/web_close_check.mjs "$PWD/build/web" "$chrome" 2>&1 | tee web-proof/campaign.log
+          grep -q '^PASS  campaign: its first save' web-proof/campaign.log
+          grep -q '^PASS  campaign: closed at once, Continue' web-proof/campaign.log
+          grep -qx 'WEB CLOSE PASS' web-proof/campaign.log
+          test -s web-proof/campaign_back.png
+          test -s web-proof/campaign_on.png
+          sha256sum -c web-proof/SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: web-proof
+          path: web-proof/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web
+          path: build/web/
+          if-no-files-found: error
+          retention-days: 90
+
   android:
     needs: checks
     runs-on: ubuntu-latest
