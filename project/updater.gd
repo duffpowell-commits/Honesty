@@ -199,6 +199,7 @@ func _go() -> void:
 	if state == "ready":
 		_install()
 	elif state == "failed":
+		asked_again = true
 		_ask_again()
 	elif not state in ["loading", "asking"]:
 		_download()

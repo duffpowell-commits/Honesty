@@ -220,6 +220,10 @@ func _run() -> void:
 	await until(func(): return up.state == "failed")
 	check(up.state == "failed" and not up.go.disabled, "a page with a missing file left the button dead: " + up.state)
 	check(asked.count("version.json") == looked + 1, "a page with a missing file was read %d times for one press" % (asked.count("version.json") - looked))
+	looked = asked.count("version.json")
+	up.go.pressed.emit()
+	await until(func(): return up.state == "failed")
+	check(asked.count("version.json") == looked + 1, "pressed again, it read the page %d times for one press" % (asked.count("version.json") - looked))
 	# No page at all, then a page that took the build back.
 	files.erase("version.json")
 	up.go.pressed.emit()

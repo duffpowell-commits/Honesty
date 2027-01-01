@@ -4,15 +4,17 @@
   python3 release/gate.py            in the publish job, inside its queue
   python3 release/gate_tests.py      the rules, tried one at a time
 
-Duff, Jan 1, 2027: every game's phone app updates itself, so every build of main goes up. (Until then each build
-waited for a tag and his approval of that one build; PR #32's gate is in this file's history.) The reviews and the
+Duff, Jan 1, 2027, asked whether every finished build should go public by itself once its checks pass: "Yes, by itself".
+(Until then each build waited for a tag and his approval of that one build; PR #32's gate is in this file's history.) The reviews and the
 play test happen before a pull request is merged, so what is left to check here is that this really is main's build:
   1. the run is for the main branch: a push, or somebody starting the workflow by hand on it. Never a pull request.
   2. the commit it built is on main. (Not "is main's newest": a later merge that only touches notes starts no build.)
-  3. the build is newer than the one on the page, or is that same build being put up again after a broken upload.
+  3. no newer build was ever started on the page. That goes by the numbered files there, finished or not, and never by
+     version.json, which is missing for as long as a broken upload leaves it missing. The same build may run again:
+     release/put_up.sh sends only what didn't arrive, and nothing of a build that is finished.
 Checks, screens and android passing on the same commit is the job's `needs`; one publish at a time is its `concurrency`.
 """
-import json, os, sys, urllib.error, urllib.request
+import json, os, re, sys, urllib.error, urllib.request
 
 MAIN = "refs/heads/main"
 
@@ -24,23 +26,18 @@ def refusals(f):
         no.append("not a build of main: %s %s" % (f["event"], f["ref"]))
     if f["main_is"] not in ("ahead", "identical"):      # main, next to this commit
         no.append("%s isn't on main (%s)" % (f["sha"], f["main_is"]))
-    if not isinstance(f["live_code"], int):
-        no.append("can't tell which build is on the page now")
-    elif f["code"] < f["live_code"] or f["code"] == f["live_code"] and f["sha"] != f["live_sha"]:
-        no.append("build %d isn't newer than build %d on the page" % (f["code"], f["live_code"]))
+    if not isinstance(f["newest"], int):
+        no.append("can't tell which builds are on the page")
+    elif f["code"] < f["newest"]:
+        no.append("build %d is older than build %d on the page" % (f["code"], f["newest"]))
     return no
 
 
-def live(release, read):
-    """(build number, commit) on the page: (0, None) with no page or nothing up yet, (None, None) if it can't be read."""
+def newest(release):
+    """The highest build number any file on the page has: 0 with no page or an empty one, None if it holds files and no build."""
     names = [a["name"] for a in release.get("assets", [])]
-    if "version.json" not in names:
-        return 0, None
-    try:
-        page = read()
-        return int(page["code"]), page["commit"]
-    except (ValueError, KeyError, TypeError, OSError):
-        return None, None
+    codes = [int(m.group(1)) for m in (re.match(r"^total-foxup-(\d+)\.(?:apk|json)$", n) for n in names) if m]
+    return max(codes) if codes else (None if names else 0)
 
 
 def get(path, missing=None):
@@ -54,15 +51,10 @@ def get(path, missing=None):
         raise
 
 
-def page():
-    return json.load(urllib.request.urlopen("https://github.com/%s/releases/download/play/version.json" % os.environ["GITHUB_REPOSITORY"], timeout=30))
-
-
 def facts():
-    code, sha = live(get("releases/tags/play", {}), page)
     return {"event": os.environ["GITHUB_EVENT_NAME"], "ref": os.environ["GITHUB_REF"], "sha": os.environ["GITHUB_SHA"],
             "main_is": get("compare/%s...main" % os.environ["GITHUB_SHA"]).get("status"), "code": int(os.environ["GITHUB_RUN_NUMBER"]),
-            "live_code": code, "live_sha": sha}
+            "newest": newest(get("releases/tags/play", {}))}
 
 
 if __name__ == "__main__":

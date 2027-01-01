@@ -37,38 +37,36 @@ for where, text in (("the update screen", read("project", "updater.gd")), ("the 
 # The rules.
 sys.path.insert(0, here)
 import gate
-SHA, OLD = "a" * 40, "b" * 40
-good = {"event": "push", "ref": "refs/heads/main", "sha": SHA, "main_is": "identical", "code": 60, "live_code": 59, "live_sha": OLD}
+SHA = "a" * 40
+good = {"event": "push", "ref": "refs/heads/main", "sha": SHA, "main_is": "identical", "code": 60, "newest": 59}
 check(gate.refusals(good) == [], "a build that has everything was refused: %s" % gate.refusals(good))
-allowed = {"a build of main started by hand": {"event": "workflow_dispatch"}, "a first page": {"live_code": 0, "live_sha": None},
-           "a build overtaken by a merge": {"main_is": "ahead"}, "the same build after a broken upload": {"live_code": 60, "live_sha": SHA}}
+allowed = {"a build of main started by hand": {"event": "workflow_dispatch"}, "a first page": {"newest": 0},
+           "a build overtaken by a merge": {"main_is": "ahead"}, "the same build after a broken upload": {"newest": 60}}
 for what, change in allowed.items():
     check(gate.refusals({**good, **change}) == [], "%s was refused: %s" % (what, gate.refusals({**good, **change})))
 broken = {"a pull request": {"event": "pull_request", "ref": "refs/pull/50/merge"}, "a pull request that says it is main": {"event": "pull_request"},
           "another branch by hand": {"event": "workflow_dispatch", "ref": "refs/heads/try"}, "a tag": {"ref": "refs/tags/main"}, "a branch named after main": {"ref": "refs/heads/main-2"},
           "a commit that isn't on main": {"main_is": "diverged"}, "a commit main hasn't got yet": {"main_is": "behind"}, "no word on main": {"main_is": None},
-          "an older build": {"live_code": 61}, "another commit with the same number": {"live_code": 60}, "an unreadable page": {"live_code": None, "live_sha": None}}
+          "an older build": {"newest": 61}, "an unreadable page": {"newest": None}}
 for what, change in broken.items():
     check(gate.refusals({**good, **change}) != [], "%s was let through" % what)
 
 
-def gone():
-    raise OSError("no answer")
-
-
-up = {"assets": [{"name": "total-foxup-59.apk"}, {"name": "version.json"}]}
-check(gate.live({}, gone) == (0, None) and gate.live({"assets": []}, gone) == (0, None), "a first page isn't build 0")
-check(gate.live(up, lambda: {"code": 59, "commit": OLD}) == (59, OLD), "the build on the page is misread")
-for what, answer in {"a page that doesn't answer": gone, "a page without a number": lambda: {"commit": OLD}, "a page that isn't one": lambda: []}.items():
-    check(gate.live(up, answer) == (None, None), "%s counts as readable" % what)
+up = lambda *names: {"assets": [{"name": n} for n in names]}
+check(gate.newest({}) == 0 and gate.newest(up()) == 0, "a first page isn't build 0")
+check(gate.newest(up("total-foxup-59.apk", "total-foxup-59.json", "total-foxup-8.apk", "version.json")) == 59, "the newest build on the page is misread")
+# Codex, PR #48: an upload that broke off leaves builds and no version.json. That page isn't a new one.
+check(gate.newest(up("total-foxup-133.apk", "total-foxup-133.json", "total-foxup-134.apk")) == 134, "without version.json the page counts as empty")
+check(gate.refusals({**good, "code": 132, "newest": gate.newest(up("total-foxup-133.apk", "total-foxup-134.apk"))}) != [], "an older build gets in while version.json is missing")
+check(gate.newest(up("version.json")) is None, "a page with a version.json and no build counts as readable")
 
 # What the gate asks GitHub.
-kept, real = dict(os.environ), (gate.get, gate.page)
+kept, real = dict(os.environ), gate.get
 os.environ.update(GITHUB_REF="refs/heads/main", GITHUB_SHA=SHA, GITHUB_EVENT_NAME="push", GITHUB_RUN_NUMBER="60")
-answers = {"releases/tags/play": up, "compare/%s...main" % SHA: {"status": "ahead"}}
-gate.get, gate.page = (lambda path, missing=None: answers[path]), (lambda: {"code": 59, "commit": OLD})
+answers = {"releases/tags/play": up("total-foxup-59.apk", "version.json"), "compare/%s...main" % SHA: {"status": "ahead"}}
+gate.get = lambda path, missing=None: answers[path]
 check(gate.refusals(gate.facts()) == [], "a good build was refused from GitHub's own answers")
-gate.get, gate.page = real
+gate.get = real
 os.environ.clear(); os.environ.update(kept)
 print("%d broken facts tried" % len(broken))
 print("GATE TESTS PASS" if not fails else "GATE TESTS FAIL (%d)" % len(fails))
