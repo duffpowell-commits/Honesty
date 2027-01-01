@@ -77,7 +77,7 @@ jobs:
           grep -q '^CAMPAIGN AUTOPLAY PASS' autoplay.log
           ! grep -E 'SCRIPT ERROR|Parse Error' autoplay.log
       - name: The publish gate's own rules
-        run: python3 release/gate_tests.py && python3 release/put_up_tests.py
+        run: python3 release/gate_tests.py && python3 release/put_up_tests.py && python3 release/page_builds_tests.py
       - name: The updater, against a pretend download page
         run: |
           timeout 300 godot --headless --path project --script res://tests/updater_tests.gd 2>&1 | tee updater.log
@@ -254,8 +254,8 @@ jobs:
           bash release/page_words.sh "$CODE" "$GITHUB_SHA" > page.md
           python3 release/put_up.py "$CODE" apk/slop-wars.apk "$GITHUB_SHA" page.md
 
-  # An update on a real Android, in GitHub's emulator: only when somebody starts this workflow by hand. On main it lets the
-  # page's last build find the new one by itself. With from_run it installs this run's APK over that run's.
+  # An update on a real Android, in GitHub's emulator: only when somebody starts this workflow by hand. It lets the build
+  # before the page's newest find the newest by itself. With from_run it installs this run's APK over that run's.
   emulator:
     if: always() && github.event_name == 'workflow_dispatch' && needs.android.result == 'success' && needs.publish.result != 'failure'
     needs: [android, publish]
@@ -295,13 +295,13 @@ jobs:
           gh run download "$FROM_RUN" -n slop-wars-campaign-apk -D old
           gh run download "$GITHUB_RUN_ID" -n slop-wars-campaign-apk -D new
           bash release/update_on_android.sh over old/slop-wars.apk new/slop-wars.apk
-      - name: The page's last build finds this one by itself
-        if: github.ref == 'refs/heads/main'
+      - name: The build before the page's newest finds the newest by itself
         run: |
-          LAST=$(gh release view play --json assets --jq '.assets[].name' | sed -n 's/^total-foxup-\([0-9]*\)\.apk$/\1/p' | { grep -vx "$CODE" || true; } | sort -n | tail -1)
-          if [ -z "$LAST" ]; then echo "Only one build on the page so far: nothing to update from."; exit 0; fi
-          gh release download play -p "total-foxup-$LAST.apk" -O last.apk
-          bash release/update_on_android.sh live last.apk "$CODE"
+          python3 release/page_builds.py two.txt
+          [ -s two.txt ] || { echo "Nothing to update from yet."; exit 0; }
+          read -r OLD NEW < two.txt
+          gh release download play -p "total-foxup-$OLD.apk" -O last.apk
+          bash release/update_on_android.sh live last.apk "$NEW"
       - name: What the emulator said
         if: failure()
         run: tail -20 emulator.log; adb logcat -d | grep -iE "godot|AndroidRuntime|PackageInstaller" | tail -60

@@ -59,6 +59,9 @@ check "it gets to the title" 'title'
 read -r W H <<< "$(adb exec-out screencap -p | python3 -c 'import io, sys; from PIL import Image; print(*Image.open(io.BytesIO(sys.stdin.buffer.read())).size)')"
 say "the screen is $W x $H"
 shot old_title
+if [ "$how" = live ]; then       # it offers the newer build straight away: Later, so there is a save to keep first
+  sleep 12; shot offered; tap 589 659; sleep 3; shot later
+fi
 tap 500 920; sleep 25; shot old_campaign       # The campaign
 tap 350 910; sleep 10; shot old_difficulty      # NEW CAMPAIGN
 tap 687 350; sleep 20; shot old_playing         # Normal
