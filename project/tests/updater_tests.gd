@@ -34,11 +34,18 @@ func _process(_delta: float) -> bool:
 		peers.append([server.take_connection(), ""])
 	for p in peers.duplicate():
 		p[0].poll()
+		if p[0].get_status() != StreamPeerTCP.STATUS_CONNECTED:      # hung up before it asked
+			peers.erase(p)
+			continue
 		if p[0].get_available_bytes() > 0:
 			p[1] += p[0].get_utf8_string(p[0].get_available_bytes())
 		if "\r\n\r\n" in p[1]:
 			var path: String = p[1].split(" ")[1].split("?")[0].trim_prefix("/")
 			asked.append(path)
+			if mute:
+				peers.erase(p)
+				held.append(p[0])
+				continue
 			var body: PackedByteArray = files.get(path, PackedByteArray())
 			var head := "HTTP/1.1 %s\r\nContent-Length: %d\r\nConnection: close\r\n\r\n" % ["200 OK" if files.has(path) else "404 Not Found", body.size()]
 			peers.erase(p)
@@ -52,6 +59,8 @@ func _process(_delta: float) -> bool:
 			s[2] += sent[1]
 	return false
 var sending: Array = []
+var held: Array = []
+var mute := false              # takes the question and never answers, like a signal that died
 
 func post(code: int, sum: String) -> void:
 	files["version.json"] = JSON.stringify({"code": code, "apk": "slop-wars-%d.apk" % code, "sha256": sum}).to_utf8_buffer()
@@ -190,6 +199,65 @@ func _run() -> void:
 	check(took < 150, "a 24 MB file took %d frames" % took)
 	files["slop-wars-50.apk"] = apk
 	post(50, sum)
+
+	# The page moved on while the offer was up, and the build it names is gone: the newest one is fetched instead.
+	fresh(44)
+	await until(func(): return up.sheet != null)
+	files.erase("slop-wars-50.apk")
+	files["slop-wars-52.apk"] = apk
+	post(52, sum)
+	var looked := asked.count("version.json")
+	up.go.pressed.emit()
+	check(await until(func(): return up.state == "ready"), "an offer whose file is gone never found the newer build: " + up.words.text)
+	check(up.offer.code == 52 and up.get("handed") == 1, "it handed over build %s" % [up.offer.get("code")])
+	check(asked.count("version.json") == looked + 1, "it read the page %d times for one press" % (asked.count("version.json") - looked))
+	# Gone with nothing newer on the page: it says so and can be pressed again, and doesn't go round and round.
+	fresh(44)
+	await until(func(): return up.sheet != null)
+	files.erase("slop-wars-52.apk")
+	looked = asked.count("version.json")
+	up.go.pressed.emit()
+	await until(func(): return up.state == "failed")
+	check(up.state == "failed" and not up.go.disabled, "a page with a missing file left the button dead: " + up.state)
+	check(asked.count("version.json") == looked + 1, "a page with a missing file was read %d times for one press" % (asked.count("version.json") - looked))
+	looked = asked.count("version.json")
+	up.go.pressed.emit()
+	await until(func(): return up.state == "failed")
+	check(asked.count("version.json") == looked + 1, "pressed again, it read the page %d times for one press" % (asked.count("version.json") - looked))
+	# No page at all, then a page that took the build back.
+	files.erase("version.json")
+	up.go.pressed.emit()
+	await until(func(): return up.state == "failed")
+	check(up.state == "failed" and not up.go.disabled, "no page left the button dead: " + up.state)
+	post(44, sum)
+	up.go.pressed.emit()
+	check(await until(func(): return up.sheet == null), "an offer the page took back stayed up")
+	check("newest" in up.said and up.offer.is_empty(), "after a build was taken back it says: " + up.said)
+	if shots == "":
+		post(50, sum)
+		fresh(44)
+		await until(func(): return up.sheet != null)
+		up.go.pressed.emit()
+		await until(func(): return up.state == "asking")
+		stage.title = false
+		await frames(30)
+		check(up.sheet == null and up.get("handed") == 0, "it went on looking for a build over play")
+		stage.title = true
+	files["slop-wars-50.apk"] = apk
+	post(50, sum)
+
+	# The signal dies in the middle: Later lets go at once. (On a thread of its own the request froze the game here.)
+	fresh(44)
+	await until(func(): return up.sheet != null)
+	mute = true
+	up.go.pressed.emit()
+	await until(func(): return not held.is_empty())
+	await frames(5)
+	check(up.state == "loading", "it isn't waiting for an answer that never comes: " + up.state)
+	var t := Time.get_ticks_msec()
+	up.sheet.find_children("*", "Button", true, false)[1].pressed.emit()
+	check(up.sheet == null and Time.get_ticks_msec() - t < 200, "calling off a dead download took %d ms" % (Time.get_ticks_msec() - t))
+	mute = false
 
 	# Later holds until the player asks.
 	fresh(44)
