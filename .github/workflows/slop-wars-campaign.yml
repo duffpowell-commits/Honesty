@@ -5,19 +5,25 @@ name: slop-wars-campaign
 # failure names the command that failed. Builds the PR head exactly, not the merge commit.
 #
 # Publishing: the last job puts the APK on the public download page (the "play" release), which is where
-# the game itself looks for updates (project/updater.gd). It only runs for a tag named slop-wars-play-*,
-# pushed by hand on the commit the owner said yes to. Pull requests and plain pushes never publish.
+# the game itself looks for updates (project/updater.gd). It runs for every build of main once every other job
+# has passed (Duff, Jan 1, 2027: every game's phone app updates itself). Pull requests never publish.
 on:
   pull_request:
   workflow_dispatch:
+    inputs:
+      from_run:
+        description: "Also try this build as an update over the APK of this earlier run (its run id)"
+        required: false
+        default: ""
   push:
-    tags: ["slop-wars-play-*"]
+    branches: [main]
+    paths: ["project/**", "release/**", "signing/**", ".github/workflows/slop-wars-campaign.yml"]
 
 permissions:
   contents: read
 concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 env:
   GODOT_VERSION: 4.8-stable
 
@@ -166,16 +172,16 @@ jobs:
           export/android/debug_keystore_pass = "android"
           TRES
           cp ~/.config/godot/editor_settings-$MM.tres ~/.config/godot/editor_settings-4.tres
-      - name: Export the APK
+      - name: Export the APK (a release build, signed with the keystone; the "debug" in its name is only a name)
         env:
-          GODOT_ANDROID_KEYSTORE_DEBUG_PATH: ${{ github.workspace }}/debug.keystore
-          GODOT_ANDROID_KEYSTORE_DEBUG_USER: androiddebugkey
-          GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
+          GODOT_ANDROID_KEYSTORE_RELEASE_PATH: ${{ github.workspace }}/debug.keystore
+          GODOT_ANDROID_KEYSTORE_RELEASE_USER: androiddebugkey
+          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: android
         run: |
           mkdir -p build/android
           sed -i "s/^version\/code=1$/version\/code=$GITHUB_RUN_NUMBER/" project/export_presets.cfg
           set +e
-          godot --headless --path project --export-debug Android "$PWD/build/android/slop-wars.apk" > export.log 2>&1
+          godot --headless --path project --export-release Android "$PWD/build/android/slop-wars.apk" > export.log 2>&1
           code=$?
           set -e
           grep -E 'ERROR|Signed|DONE' export.log | head -20
@@ -217,13 +223,11 @@ jobs:
             build/android/slop-wars.apk.sha256
           if-no-files-found: error
 
-  # The public download page. It never starts by itself: it takes a slop-wars-play-<number> tag pushed on purpose, every
-  # other job passing on that commit, the owner's approval in the "play" environment, and release/gate.py, which
-  # checks the reviewer passed this exact commit and the build is newer than the page's. One at a time, in order.
+  # The public download page: every build of main, once every other job has passed on that commit. release/gate.py
+  # refuses anything that isn't main's newest commit or isn't newer than the build on the page.
   publish:
-    if: github.event_name == 'push' && github.ref_type == 'tag' && startsWith(github.ref, 'refs/tags/slop-wars-play-')
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     needs: [checks, screens, android]
-    environment: play
     concurrency:
       group: slop-wars-publish
       cancel-in-progress: false
@@ -231,9 +235,6 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: write
-      actions: read
-      pull-requests: read
-      issues: read
     env:
       GH_TOKEN: ${{ github.token }}
       CODE: ${{ github.run_number }}
@@ -250,19 +251,56 @@ jobs:
       - name: Write the page and version.json
         run: bash release/make_page.sh apk/slop-wars.apk "$CODE" "$GITHUB_SHA" out
       - name: Put it on the page, version.json last
+        run: bash release/put_up.sh "$CODE" out
+
+  # An update on a real Android, in GitHub's emulator: only when somebody starts this workflow by hand. On main it lets the
+  # page's last build find the new one by itself. With from_run it installs this run's APK over that run's.
+  emulator:
+    if: always() && github.event_name == 'workflow_dispatch' && needs.android.result == 'success' && needs.publish.result != 'failure'
+    needs: [android, publish]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      CODE: ${{ github.run_number }}
+      FROM_RUN: ${{ inputs.from_run }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start an emulator
         run: |
-          set -euo pipefail
-          title="Total Foxup: test build"
-          if gh release view play > /dev/null 2>&1; then
-            gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/play" -f sha="$GITHUB_SHA" -F force=true > /dev/null
-          else
-            gh release create play --prerelease --target "$GITHUB_SHA" --title "$title" --notes "Uploading."
-          fi
-          gh release upload play "out/slop-wars-$CODE.apk" --clobber
-          gh release upload play out/version.json --clobber
-          gh release edit play --prerelease --title "$title" --notes-file out/page.md
-          # Older APKs go once nothing points at them.
-          gh release view play --json assets --jq '.assets[].name' | grep '^slop-wars-.*\.apk$' | grep -vx "slop-wars-$CODE.apk" |
-            while read -r old; do gh release delete-asset play "$old" --yes; done || true
-          curl -fsSL --retry 5 "https://github.com/$GITHUB_REPOSITORY/releases/download/play/version.json" | tee live.json
-          cmp live.json out/version.json
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules > /dev/null
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          IMG="system-images;android-34;google_apis;x86_64"   # this one also runs arm64 apps, which is what the APK is
+          TOOLS=$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin | sort -V | tail -1)
+          (yes || true) | "$TOOLS/sdkmanager" "emulator" "platform-tools" "$IMG" > sdk.log 2>&1 || { tail -20 sdk.log; exit 1; }
+          echo no | "$TOOLS/avdmanager" create avd -n phone -k "$IMG"
+          CFG=$(find ~ -path '*phone.avd/config.ini' 2>/dev/null | head -1)
+          printf 'hw.lcd.width=1080\nhw.lcd.height=2400\nhw.lcd.density=420\nhw.ramSize=4096\ndisk.dataPartition.size=8G\n' >> "$CFG"
+          export ANDROID_AVD_HOME=$(dirname "$(dirname "$CFG")")
+          nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > emulator.log 2>&1 &
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1 >> "$GITHUB_PATH"
+          "$ANDROID_HOME/platform-tools/adb" wait-for-device
+          for _ in $(seq 120); do [ "$("$ANDROID_HOME/platform-tools/adb" shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break; sleep 3; done
+          "$ANDROID_HOME/platform-tools/adb" shell getprop ro.product.cpu.abilist
+          python3 -m pip install --quiet --break-system-packages pillow
+      - name: This build over an earlier run's
+        if: env.FROM_RUN != ''
+        run: |
+          gh run download "$FROM_RUN" -n slop-wars-campaign-apk -D old
+          gh run download "$GITHUB_RUN_ID" -n slop-wars-campaign-apk -D new
+          bash release/update_on_android.sh over old/slop-wars.apk new/slop-wars.apk
+      - name: The page's last build finds this one by itself
+        if: github.ref == 'refs/heads/main'
+        run: |
+          LAST=$(gh release view play --json assets --jq '.assets[].name' | sed -n 's/^total-foxup-\([0-9]*\)\.apk$/\1/p' | { grep -vx "$CODE" || true; } | sort -n | tail -1)
+          if [ -z "$LAST" ]; then echo "Only one build on the page so far: nothing to update from."; exit 0; fi
+          gh release download play -p "total-foxup-$LAST.apk" -O last.apk
+          bash release/update_on_android.sh live last.apk "$CODE"
+      - name: What the emulator said
+        if: failure()
+        run: tail -20 emulator.log; adb logcat -d | grep -iE "godot|AndroidRuntime|PackageInstaller" | tail -60

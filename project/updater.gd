@@ -8,8 +8,8 @@ extends CanvasLayer
 ## Later turns down that one build: it keeps looking, and offers the next one. The file is checked against the page's
 ## SHA-256 every time it is handed to Android, not only when it arrives.
 ##
-## The page is only written by the `publish` job in .github/workflows/slop-wars-campaign.yml, for a build
-## somebody chose by tagging it. Every build is signed with the studio key, so an update keeps the save.
+## The page is only written by the `publish` job in .github/workflows/slop-wars-campaign.yml, for every build of main
+## that passed its checks. Every build is signed with the studio key, so an update keeps the save.
 ## Tried without a phone by tests/updater_tests.gd against a local server.
 
 const Kit = preload("res://episode/kit.gd")
@@ -50,7 +50,7 @@ func start(code: int) -> void:
 	if FileAccess.file_exists(APK):       # the last update's file: installed by now, or unwanted
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(APK))
 
-## A page is only believed if it names a build, a size and a checksum.
+## A page is only believed if it names a build, a file and a checksum.
 static func read_page(text: String) -> Dictionary:
 	var j := JSON.new()
 	var d = j.data if j.parse(text) == OK else null
