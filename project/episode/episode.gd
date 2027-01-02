@@ -1055,7 +1055,7 @@ func outage() -> void:
 		"Torque: He's offline. Budget ran out.",
 		speaker_shot(V),
 		"Vig: Duff, we've got a slightly bigger problem than the printer.",
-		"Duff: Hang on. Give me three rounds.",
+		"Duff (O.S.): Hang on. Give me three rounds.",
 		"Vig: Okay. Lads, we're on our own for a minute.",
 		speaker_shot(B),
 		"Blitzo: He had the patches! Who's got the patches?",
@@ -1072,7 +1072,7 @@ func fable_returns() -> void:
 	stage.close_up(C, 0.6, true)
 	sfx("good", 1.5)
 	await scene([0.5,
-		"Duff: Right. He's back. Might've upgraded him a little.",
+		"Duff (O.S.): Right. He's back. Might've upgraded him a little.",
 		func():
 			boom(0.3, Color(0.4, 0.95, 1.0))
 			sfx("up")

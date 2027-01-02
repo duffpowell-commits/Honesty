@@ -152,7 +152,7 @@ static func tip(enc: String, b: Core) -> Array:
 	var u: Dictionary = b.units[b.cur]
 	var foes := b.alive(1)
 	if b.extra and b.all_down():
-		return ["ship", "They can't hit back from the floor. Tap SHIP IT! and everyone piles on."]
+		return ["ship", "Tap SHIP IT! Everyone piles on. Anyone with HP left gets back up."]
 	var hit := weak_move(b, b.cur)
 	var up := foes.filter(func(i): return not b.units[i].down)
 	for i in up:
