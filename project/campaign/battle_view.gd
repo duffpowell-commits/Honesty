@@ -600,7 +600,7 @@ func _tip_words() -> String:
 	if a.is_empty():
 		return coach.call() if coach.is_valid() else ""
 	if a.kind == "all_out":
-		return "They're all on the floor, so nobody can hit back. Tap SHIP IT! and everyone piles on at once."
+		return "Tap SHIP IT! Everyone piles on. Anyone with HP left gets back up."
 	var foe: Dictionary = core.units[a.target]
 	if a.get("ready", false):
 		return "%s is set up: the next hit is sure to knock it over. Tap ATTACK, then %s." % [foe.name, foe.name]
@@ -1134,7 +1134,7 @@ func _one_more(e: Dictionary) -> void:
 	t.tween_property(layer, "modulate:a", 0.0, 0.18)
 	t.tween_callback(layer.queue_free)
 	if e.all_down:
-		_banner("Everyone's down! SHIP IT?", UI.RED)
+		_banner("All down! SHIP IT for team damage?", UI.RED)
 		await _wait(0.5)
 
 func _baton(e: Dictionary) -> void:
@@ -1233,7 +1233,9 @@ func _all_out(e: Dictionary, ev: Array, k: int) -> void:
 		j += 1
 	arena.hit_stop(0.1)
 	arena.shake = 1.2
-	_banner("SHIPPED", UI.GOLD)
+	# Only a win immediately following this pile-on belongs to it.
+	var won: bool = j < ev.size() and ev[j].t == "win"
+	_banner("SHIPPED" if won else "STILL IN IT!", UI.GOLD)
 	await _wait(0.9)
 	for i in core.alive(1):      # whoever is left gets up: the rules have him on his feet, and he lay there for the rest of the fight
 		arena.stand_up(keys[i])
